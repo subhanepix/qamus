@@ -1,0 +1,827 @@
+import Foundation
+import FoundationModels
+import Observation
+
+enum AIBackendMode: String, CaseIterable, Identifiable, Codable {
+    case appleOnDevice = "Apple On-Device"
+    case localOpenAI = "Local MLX / Ollama"
+
+    var id: String { rawValue }
+}
+
+@MainActor
+@Observable
+final class ScholarAIEngine {
+    /// Unified Ollama context size shared across grammar, OCR, streaming, page brief, and pre-warm
+    /// so Ollama never evicts & reloads `gemma4:26b` due to a `num_ctx` mismatch between requests.
+    nonisolated static let sharedOllamaNumCtx = 8192
+
+    var backendMode: AIBackendMode {
+        didSet { UserDefaults.standard.set(backendMode.rawValue, forKey: "qamus.mac.ai.backend") }
+    }
+    var localEndpoint: String {
+        didSet { UserDefaults.standard.set(localEndpoint, forKey: "qamus.mac.ai.endpoint") }
+    }
+    var localModelName: String {
+        didSet {
+            UserDefaults.standard.set(localModelName, forKey: "qamus.mac.ai.model")
+            probeModelVisionCapability(localModelName)
+        }
+    }
+    var enableGrammarReasoning: Bool {
+        didSet { UserDefaults.standard.set(enableGrammarReasoning, forKey: "qamus.mac.ai.reasoning") }
+    }
+
+    var availableOllamaModels: [String] = []
+    /// Cached `/api/show` vision capability map so Ollama's live metadata drives vision detection.
+    private var visionSupportByModel: [String: Bool] = [:]
+    /// Models whose Ollama runner returned HTTP 501 for structured JSON `format` (e.g. Gemma 4 MLX).
+    private var formatUnsupportedModels: Set<String> = []
+    private var didPrewarmThisSession = false
+    var isGenerating = false
+    var structuredAnalysis: ContextualWordAnalysis?
+    var outputText = ""
+    var activeTitle = ""
+    var statusLabel = ""
+    var errorMessage: String?
+
+    /// Bounded in-memory LRU cache so stepping back & forth (`← / →`) over already-parsed words returns in 0 ms.
+    private static let maxCacheEntries = 120
+    private var analysisCache: [String: ContextualWordAnalysis] = [:]
+    private var analysisCacheOrder: [String] = []
+    private(set) var cachedEntryCount: Int = 0
+
+    private var currentTask: Task<Void, Never>?
+    /// Bumped on every run and cancel. A task only writes results/state while its run is still the latest, so a
+    /// superseded request (e.g. clicking a second word before the first finishes) can never mark the new run as
+    /// finished or overwrite it with its own "cancelled" error.
+    private var runID = 0
+    let morphAnalyzer = BuckwalterAnalyzer()
+    let camelClient = CamelSidecarClient()
+    let pageBriefService = PageBriefService()
+
+    func loadMorphology(from webRootURL: URL) {
+        let analyzer = morphAnalyzer
+        Task.detached(priority: .utility) {
+            await analyzer.load(from: webRootURL)
+        }
+        camelClient.startIfNeeded()
+    }
+
+    init() {
+        let savedMode = UserDefaults.standard.string(forKey: "qamus.mac.ai.backend")
+        self.backendMode = AIBackendMode(rawValue: savedMode ?? "") ?? .localOpenAI
+        self.localEndpoint = UserDefaults.standard.string(forKey: "qamus.mac.ai.endpoint") ?? "http://127.0.0.1:11434/v1/chat/completions"
+        self.localModelName = UserDefaults.standard.string(forKey: "qamus.mac.ai.model") ?? "gemma4:26b"
+        if UserDefaults.standard.object(forKey: "qamus.mac.ai.reasoning") != nil {
+            self.enableGrammarReasoning = UserDefaults.standard.bool(forKey: "qamus.mac.ai.reasoning")
+        } else {
+            self.enableGrammarReasoning = false
+        }
+    }
+
+    // MARK: - In-Memory Analysis Cache
+
+    func analysisCacheKey(word: String, line: String, surrounding: String) -> String {
+        let w = word.trimmingCharacters(in: .whitespacesAndNewlines)
+        let l = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        let s = surrounding.trimmingCharacters(in: .whitespacesAndNewlines)
+        let camelActive = camelClient.isEnabled && camelClient.isReady
+        let modelKey = backendMode == .appleOnDevice ? "apple" : localModelName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reasonKey = (backendMode == .localOpenAI && isReasoningModel && enableGrammarReasoning) ? "1" : "0"
+        return "\(backendMode.rawValue)|\(modelKey)|r\(reasonKey)|c\(camelActive ? "1" : "0")|\(w)|\(l)|\(s)"
+    }
+
+    func cachedAnalysis(word: String, line: String, surrounding: String) -> ContextualWordAnalysis? {
+        let key = analysisCacheKey(word: word, line: line, surrounding: surrounding)
+        guard let hit = analysisCache[key] else { return nil }
+        if let idx = analysisCacheOrder.firstIndex(of: key) {
+            analysisCacheOrder.remove(at: idx)
+            analysisCacheOrder.append(key)
+        }
+        return hit
+    }
+
+    private func storeCachedAnalysis(_ analysis: ContextualWordAnalysis, forKey key: String) {
+        analysisCache[key] = analysis
+        if let idx = analysisCacheOrder.firstIndex(of: key) {
+            analysisCacheOrder.remove(at: idx)
+        }
+        analysisCacheOrder.append(key)
+        while analysisCacheOrder.count > Self.maxCacheEntries {
+            let evicted = analysisCacheOrder.removeFirst()
+            analysisCache.removeValue(forKey: evicted)
+        }
+        cachedEntryCount = analysisCache.count
+    }
+
+    func clearCache() {
+        analysisCache.removeAll()
+        analysisCacheOrder.removeAll()
+        cachedEntryCount = 0
+        pageBriefService.clearCache()
+    }
+
+    // MARK: - Backend & Model Capabilities
+
+    var appleAvailabilityLabel: String {
+        let model = SystemLanguageModel.default
+        switch model.availability {
+        case .available:
+            return "Apple Intelligence Ready"
+        case .unavailable(.appleIntelligenceNotEnabled):
+            return "Enable Apple Intelligence in System Settings"
+        case .unavailable(.modelNotReady):
+            return "Apple on-device model is still preparing…"
+        case .unavailable(.deviceNotEligible):
+            return "Device not eligible for Apple Intelligence"
+        @unknown default:
+            return "Apple Intelligence unavailable"
+        }
+    }
+
+    var isAppleAvailable: Bool {
+        if case .available = SystemLanguageModel.default.availability { return true }
+        return false
+    }
+
+    /// True when the active model supports an interactive thinking toggle in Settings (`qwen3` non-instruct / `deepseek-r1`).
+    /// Note: Gemma 4 supports `think: false` (which we always pass for speed & JSON reliability), so we do not expose a slow thinking toggle for it.
+    var isReasoningModel: Bool {
+        let lower = localModelName.lowercased()
+        // Instruct-only checkpoints (e.g. qwen3:30b-a3b-instruct-2507) do NOT support Ollama's `think` parameter,
+        // even when Ollama's /api/show falsely advertises "thinking".
+        if lower.contains("instruct") { return false }
+        return lower.contains("qwen3") || lower.contains("deepseek-r1")
+    }
+
+    /// True when Ollama accepts `"think": false/true` on this model.
+    var supportsThinkParam: Bool {
+        let lower = localModelName.lowercased()
+        if lower.contains("instruct") { return false }
+        return lower.contains("gemma4") || lower.contains("qwen3") || lower.contains("deepseek-r1")
+    }
+
+    /// True when Ollama's runner for the active model supports constrained JSON `format` decoding.
+    /// Gemma 4's MLX runner currently returns HTTP 501 ("structured output is unavailable"), so we use prompted JSON directly.
+    var modelSupportsStructuredFormat: Bool {
+        let lower = localModelName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lower.contains("gemma4") { return false }
+        return !formatUnsupportedModels.contains(lower)
+    }
+
+    /// Base Ollama server URL derived from `localEndpoint`.
+    var ollamaBaseURL: String {
+        let trimmed = localEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
+            return trimmed
+                .replacingOccurrences(of: "/v1/chat/completions", with: "")
+                .replacingOccurrences(of: "/api/chat", with: "")
+                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        }
+        return "http://127.0.0.1:11434"
+    }
+
+    /// True if `localEndpoint` looks like an Ollama server (port 11434 or `/api/chat`).
+    var isOllamaEndpoint: Bool {
+        let lower = localEndpoint.lowercased()
+        return lower.contains("11434") || lower.contains("/api/chat")
+    }
+
+    /// True when the active Ollama model supports native image input.
+    /// Prefers live `/api/show` capabilities when available, falling back to known multimodal model families.
+    var activeModelSupportsVision: Bool {
+        let trimmed = localModelName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        guard !lower.isEmpty else { return false }
+        if let cached = visionSupportByModel[lower] {
+            return cached
+        }
+        let visionHints = ["gemma4", "gemma3", "vision", "vl", "llava", "minicpm", "pixtral", "qwen3.5"]
+        return visionHints.contains(where: { lower.contains($0) })
+    }
+
+    /// Multimodal vision model used when Hybrid Visual or Multimodal Vision OCR is selected.
+    var visionModelName: String {
+        let trimmed = localModelName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if activeModelSupportsVision { return trimmed }
+        if availableOllamaModels.contains("gemma4:26b") { return "gemma4:26b" }
+        if let anyGemma4 = availableOllamaModels.first(where: { $0.lowercased().hasPrefix("gemma4") }) { return anyGemma4 }
+        return "gemma4:26b"
+    }
+
+    /// Refreshes installed Ollama models, migrates removed legacy defaults cleanly to `gemma4:26b` if installed,
+    /// probes `/api/show` for vision capabilities, and optionally pre-warms the active model.
+    func refreshOllamaModels(prewarmIfAutoAnalyze autoAnalyzeEnabled: Bool = false) {
+        guard isOllamaEndpoint, let url = URL(string: "\(ollamaBaseURL)/api/tags") else { return }
+        Task {
+            do {
+                var req = URLRequest(url: url)
+                req.timeoutInterval = 3
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                      let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let models = json["models"] as? [[String: Any]] else { return }
+                let names = models.compactMap { $0["name"] as? String }
+                if !names.isEmpty {
+                    self.availableOllamaModels = names
+                    // If the saved model was removed (e.g., migrating off qwen3:30b / gemma3:12b) and gemma4:26b is installed, switch cleanly.
+                    let current = self.localModelName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !names.contains(current) {
+                        if names.contains("gemma4:26b") {
+                            self.localModelName = "gemma4:26b"
+                        } else if let g4 = names.first(where: { $0.lowercased().hasPrefix("gemma4") }) {
+                            self.localModelName = g4
+                        }
+                    }
+                    self.probeModelVisionCapability(self.localModelName)
+                    if autoAnalyzeEnabled {
+                        self.prewarmModelIfNeeded()
+                    }
+                }
+            } catch {
+                // Silent if Ollama isn't running
+            }
+        }
+    }
+
+    /// Queries Ollama's `/api/show` for live `capabilities` (reliable for `"vision"`).
+    private func probeModelVisionCapability(_ modelName: String) {
+        let trimmed = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        guard isOllamaEndpoint, !lower.isEmpty, visionSupportByModel[lower] == nil,
+              let url = URL(string: "\(ollamaBaseURL)/api/show") else { return }
+        Task {
+            do {
+                var req = URLRequest(url: url)
+                req.httpMethod = "POST"
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                req.timeoutInterval = 4
+                req.httpBody = try JSONSerialization.data(withJSONObject: ["model": trimmed])
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                      let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let caps = json["capabilities"] as? [String] else { return }
+                self.visionSupportByModel[lower] = caps.contains("vision")
+            } catch {
+                // Keep hint-based fallback
+            }
+        }
+    }
+
+    /// Pre-loads the active Ollama model into Unified Memory once per launch (only when auto-analyze is enabled)
+    /// using the exact shared `num_ctx` so the very first word click or scan has zero cold-load stall.
+    private func prewarmModelIfNeeded() {
+        guard !didPrewarmThisSession,
+              backendMode == .localOpenAI,
+              isOllamaEndpoint,
+              !isGenerating,
+              let url = URL(string: "\(ollamaBaseURL)/api/chat") else { return }
+        let model = localModelName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !model.isEmpty else { return }
+        didPrewarmThisSession = true
+        let sendThinkFalse = supportsThinkParam
+
+        Task.detached(priority: .utility) {
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.timeoutInterval = 30
+            var body: [String: Any] = [
+                "model": model,
+                "stream": false,
+                "keep_alive": "30m",
+                "options": [
+                    "num_ctx": ScholarAIEngine.sharedOllamaNumCtx,
+                    "num_predict": 1
+                ],
+                "messages": [
+                    ["role": "user", "content": "hi"]
+                ]
+            ]
+            if sendThinkFalse { body["think"] = false }
+            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+            _ = try? await URLSession.shared.data(for: req)
+        }
+    }
+
+    /// URLSession reports a cancelled request as URLError.cancelled ("cancelled"), not CancellationError.
+    private static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        let ns = error as NSError
+        return ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled
+    }
+
+    func cancel() {
+        runID &+= 1
+        currentTask?.cancel()
+        currentTask = nil
+        isGenerating = false
+        statusLabel = ""
+    }
+
+    func clear() {
+        cancel()
+        structuredAnalysis = nil
+        outputText = ""
+        activeTitle = ""
+        errorMessage = nil
+    }
+
+    // MARK: - Action Execution
+
+    func run(action: ScholarAction, snapshot: CurrentLookupSnapshot) {
+        cancel()
+        let myRun = runID
+        activeTitle = action.title
+        outputText = ""
+        errorMessage = nil
+
+        switch action {
+        case .analyzeInContext(let word, let line, let surrounding, let bypassCache):
+            let cacheKey = analysisCacheKey(word: word, line: line, surrounding: surrounding)
+            if !bypassCache, let cached = cachedAnalysis(word: word, line: line, surrounding: surrounding) {
+                structuredAnalysis = cached
+                isGenerating = false
+                statusLabel = ""
+                return
+            }
+
+            isGenerating = true
+            structuredAnalysis = nil
+            statusLabel = (backendMode == .localOpenAI && isReasoningModel && enableGrammarReasoning)
+                ? "Parsing grammar & context (\(localModelName))…"
+                : "Analyzing word in context…"
+
+            let instructions = ScholarPrompts.structuredSystemInstructions()
+            let analyzer = morphAnalyzer
+            let camel = camelClient
+            let activeBackend = backendMode
+            let camelSentence = surrounding.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? line : surrounding
+            let activeBrief = pageBriefService.activeBrief()
+
+            currentTask = Task {
+                do {
+                    async let bwTask = analyzer.analyze(word)
+                    async let camelTask = camel.analyze(sentence: camelSentence, targetWord: word)
+                    let candidates = await bwTask
+                    let camelResult = await camelTask
+
+                    let prompt = ScholarPrompts.structuredPrompt(
+                        word: word,
+                        line: line,
+                        surrounding: surrounding,
+                        snapshot: snapshot,
+                        backendMode: activeBackend,
+                        morphCandidates: candidates,
+                        camelResult: camelResult,
+                        pageBrief: activeBrief
+                    )
+                    let rawResult: ContextualWordAnalysis
+                    switch activeBackend {
+                    case .appleOnDevice:
+                        rawResult = try await callAppleStructured(instructions: instructions, prompt: prompt)
+                    case .localOpenAI:
+                        rawResult = try await callLocalStructured(instructions: instructions, prompt: prompt)
+                    }
+                    try Task.checkCancellation()
+                    let checked = rawResult.crossChecked(with: candidates, camel: camelResult)
+                    self.storeCachedAnalysis(checked, forKey: cacheKey)
+                    guard self.runID == myRun else { return }
+                    self.structuredAnalysis = checked
+                } catch {
+                    guard self.runID == myRun else { return }   // superseded: the newer run owns the state
+                    if !Self.isCancellation(error) { self.errorMessage = error.localizedDescription }
+                }
+                guard self.runID == myRun else { return }
+                self.isGenerating = false
+                self.statusLabel = ""
+            }
+
+        default:
+            isGenerating = true
+            structuredAnalysis = nil
+            statusLabel = "Generating…"
+            let instructions = ScholarPrompts.freeformSystemInstructions()
+            let prompt = ScholarPrompts.freeformPrompt(action: action, snapshot: snapshot, backendMode: backendMode)
+
+            currentTask = Task {
+                do {
+                    switch backendMode {
+                    case .appleOnDevice:
+                        try await streamAppleOnDevice(instructions: instructions, prompt: prompt)
+                    case .localOpenAI:
+                        try await streamLocalOpenAIEndpoint(instructions: instructions, prompt: prompt)
+                    }
+                } catch {
+                    guard self.runID == myRun else { return }
+                    if !Self.isCancellation(error) { self.errorMessage = error.localizedDescription }
+                }
+                guard self.runID == myRun else { return }
+                self.isGenerating = false
+                self.statusLabel = ""
+            }
+        }
+    }
+
+    // MARK: - Structured JSON-Schema Analysis
+
+    private func callLocalStructured(instructions: String, prompt: String) async throws -> ContextualWordAnalysis {
+        if isOllamaEndpoint {
+            return try await callOllamaStructuredChat(instructions: instructions, prompt: prompt)
+        } else {
+            return try await callGenericOpenAIStructured(instructions: instructions, prompt: prompt)
+        }
+    }
+
+    private func callOllamaStructuredChat(
+        instructions: String,
+        prompt: String,
+        forcePromptedJSON: Bool = false
+    ) async throws -> ContextualWordAnalysis {
+        guard let url = URL(string: "\(ollamaBaseURL)/api/chat") else {
+            throw NSError(domain: "QamusAI", code: 2, userInfo: [NSLocalizedDescriptionKey: "Invalid Ollama URL."])
+        }
+
+        let useThinking = isReasoningModel && enableGrammarReasoning
+        let useSchemaFormat = !useThinking && !forcePromptedJSON && modelSupportsStructuredFormat
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.timeoutInterval = useThinking ? 240 : 120
+
+        let finalPrompt: String
+        if useSchemaFormat {
+            finalPrompt = prompt
+        } else {
+            finalPrompt = "\(prompt)\n\n\(ScholarPrompts.promptedJSONSuffix(useThinking: useThinking))"
+        }
+
+        var options: [String: Any] = [
+            "temperature": 0.1,
+            "num_ctx": Self.sharedOllamaNumCtx
+        ]
+        if !useThinking {
+            options["num_predict"] = 750
+        }
+
+        var body: [String: Any] = [
+            "model": localModelName,
+            "stream": false,
+            "keep_alive": "30m",
+            "options": options,
+            "messages": [
+                ["role": "system", "content": instructions],
+                ["role": "user", "content": finalPrompt]
+            ]
+        ]
+        if supportsThinkParam {
+            body["think"] = useThinking
+        }
+        if useSchemaFormat {
+            body["format"] = ScholarPrompts.analysisJSONSchema()
+        }
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await URLSession.shared.data(for: req)
+        try Task.checkCancellation()
+
+        guard let http = response as? HTTPURLResponse else {
+            throw NSError(domain: "QamusAI", code: 3, userInfo: [NSLocalizedDescriptionKey: "No HTTP response from Ollama."])
+        }
+        // Graceful fallback if Ollama's runner (e.g. MLX runner for Gemma 4) returns HTTP 501 on `format`.
+        if http.statusCode == 501 && useSchemaFormat {
+            formatUnsupportedModels.insert(localModelName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+            return try await callOllamaStructuredChat(instructions: instructions, prompt: prompt, forcePromptedJSON: true)
+        }
+        guard (200...299).contains(http.statusCode) else {
+            let text = String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)"
+            throw NSError(domain: "QamusAI", code: 3, userInfo: [NSLocalizedDescriptionKey: "Ollama error (\(http.statusCode)): \(text.prefix(240))"])
+        }
+
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let message = json["message"] as? [String: Any] else {
+            throw NSError(domain: "QamusAI", code: 4, userInfo: [NSLocalizedDescriptionKey: "Unexpected empty response from Ollama."])
+        }
+
+        let content = (message["content"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if content.isEmpty {
+            let thinking = (message["thinking"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !thinking.isEmpty {
+                if let recovered = try? decodeAnalysis(from: thinking) {
+                    return recovered
+                }
+                throw NSError(
+                    domain: "QamusAI",
+                    code: 4,
+                    userInfo: [NSLocalizedDescriptionKey: "\(localModelName) finished thinking without outputting a JSON card. Try turning off 'Grammar reasoning pass' for fast schema-guaranteed output."]
+                )
+            }
+            throw NSError(domain: "QamusAI", code: 4, userInfo: [NSLocalizedDescriptionKey: "Ollama returned an empty response."])
+        }
+
+        return try decodeAnalysis(from: content)
+    }
+
+    private func callGenericOpenAIStructured(instructions: String, prompt: String) async throws -> ContextualWordAnalysis {
+        guard let url = URL(string: localEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            throw NSError(domain: "QamusAI", code: 2, userInfo: [NSLocalizedDescriptionKey: "Invalid local endpoint URL."])
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.timeoutInterval = 120
+
+        let body: [String: Any] = [
+            "model": localModelName,
+            "temperature": 0.1,
+            "stream": false,
+            "response_format": [
+                "type": "json_schema",
+                "json_schema": [
+                    "name": "contextual_word_analysis",
+                    "strict": true,
+                    "schema": ScholarPrompts.analysisJSONSchema()
+                ]
+            ],
+            "messages": [
+                ["role": "system", "content": instructions],
+                ["role": "user", "content": prompt]
+            ]
+        ]
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await URLSession.shared.data(for: req)
+        try Task.checkCancellation()
+
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let text = String(data: data, encoding: .utf8) ?? "Server error"
+            throw NSError(domain: "QamusAI", code: 3, userInfo: [NSLocalizedDescriptionKey: "Local LLM error: \(text.prefix(240))"])
+        }
+
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let choices = json["choices"] as? [[String: Any]],
+              let message = choices.first?["message"] as? [String: Any],
+              let content = message["content"] as? String else {
+            throw NSError(domain: "QamusAI", code: 4, userInfo: [NSLocalizedDescriptionKey: "Unexpected response from local server."])
+        }
+
+        return try decodeAnalysis(from: content)
+    }
+
+    private func callAppleStructured(instructions: String, prompt: String) async throws -> ContextualWordAnalysis {
+        let model = SystemLanguageModel(
+            useCase: .general,
+            guardrails: .permissiveContentTransformations
+        )
+        guard case .available = model.availability else {
+            throw NSError(
+                domain: "QamusAI",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "\(appleAvailabilityLabel). Switch to Local MLX / Ollama in Engine Settings."]
+            )
+        }
+
+        let schema = try ScholarPrompts.buildAppleGenerationSchema()
+        let session = LanguageModelSession(model: model, instructions: instructions)
+        let response = try await session.respond(
+            to: prompt,
+            schema: schema,
+            options: GenerationOptions(temperature: 0.15)
+        )
+        try Task.checkCancellation()
+        return try decodeAnalysis(from: response.content.jsonString)
+    }
+
+    // MARK: - JSON Extraction & Sanitization
+
+    private func decodeAnalysis(from raw: String) throws -> ContextualWordAnalysis {
+        let cleaned = stripThinkTags(raw)
+            .replacingOccurrences(of: "```json", with: "")
+            .replacingOccurrences(of: "```JSON", with: "")
+            .replacingOccurrences(of: "```", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let candidates = Self.extractBalancedJSONObjects(from: cleaned)
+        var lastError: Error?
+        for candidate in candidates.reversed() {
+            let sanitized = Self.removeTrailingCommas(in: candidate)
+            if let data = sanitized.data(using: .utf8) {
+                do {
+                    return try JSONDecoder().decode(ContextualWordAnalysis.self, from: data)
+                } catch {
+                    lastError = error
+                }
+            }
+        }
+
+        let detail = lastError?.localizedDescription ?? "No JSON object found"
+        throw NSError(
+            domain: "QamusAI",
+            code: 5,
+            userInfo: [NSLocalizedDescriptionKey: "Could not parse structured output (\(detail)).\nRaw: \(cleaned.prefix(260))"]
+        )
+    }
+
+    /// Extracts all top-level balanced `{ ... }` JSON object substrings while respecting quoted strings & escapes.
+    private static func extractBalancedJSONObjects(from text: String) -> [String] {
+        var results: [String] = []
+        var depth = 0
+        var inString = false
+        var escaped = false
+        var startIdx: String.Index?
+
+        for idx in text.indices {
+            let ch = text[idx]
+            if inString {
+                if escaped {
+                    escaped = false
+                } else if ch == "\\" {
+                    escaped = true
+                } else if ch == "\"" {
+                    inString = false
+                }
+                continue
+            }
+            if ch == "\"" {
+                inString = true
+            } else if ch == "{" {
+                if depth == 0 { startIdx = idx }
+                depth += 1
+            } else if ch == "}" {
+                if depth > 0 {
+                    depth -= 1
+                    if depth == 0, let s = startIdx {
+                        results.append(String(text[s...idx]))
+                        startIdx = nil
+                    }
+                }
+            }
+        }
+        return results
+    }
+
+    private static func removeTrailingCommas(in json: String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: ",\\s*([\\]\\}])") else { return json }
+        let range = NSRange(json.startIndex..<json.endIndex, in: json)
+        return regex.stringByReplacingMatches(in: json, options: [], range: range, withTemplate: "$1")
+    }
+
+    // MARK: - Freeform Streaming (Secondary Tools & Custom Questions)
+
+    private func streamAppleOnDevice(instructions: String, prompt: String) async throws {
+        let model = SystemLanguageModel(
+            useCase: .general,
+            guardrails: .permissiveContentTransformations
+        )
+        guard case .available = model.availability else {
+            throw NSError(
+                domain: "QamusAI",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "\(appleAvailabilityLabel). Switch to Local MLX / Ollama in Engine Settings."]
+            )
+        }
+
+        let session = LanguageModelSession(model: model, instructions: instructions)
+        let stream = session.streamResponse(
+            to: prompt,
+            options: GenerationOptions(temperature: 0.25)
+        )
+        for try await partial in stream {
+            try Task.checkCancellation()
+            self.outputText = partial.content
+        }
+    }
+
+    private func streamLocalOpenAIEndpoint(instructions: String, prompt: String) async throws {
+        // When talking to Ollama, stream via native `/api/chat` with the exact same `num_ctx: 8192`
+        // so secondary tools (TL;DR, Flashcard, Ask) never trigger a model reload!
+        if isOllamaEndpoint {
+            try await streamOllamaNativeChat(instructions: instructions, prompt: prompt)
+            return
+        }
+
+        guard let url = URL(string: localEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            throw NSError(domain: "QamusAI", code: 2, userInfo: [NSLocalizedDescriptionKey: "Invalid local endpoint URL."])
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.timeoutInterval = 120
+
+        let body: [String: Any] = [
+            "model": localModelName,
+            "temperature": 0.25,
+            "stream": true,
+            "messages": [
+                ["role": "system", "content": instructions],
+                ["role": "user", "content": prompt]
+            ]
+        ]
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (bytes, response) = try await URLSession.shared.bytes(for: req)
+        try Task.checkCancellation()
+
+        guard let http = response as? HTTPURLResponse else {
+            throw NSError(domain: "QamusAI", code: 3, userInfo: [NSLocalizedDescriptionKey: "No HTTP response from local model server."])
+        }
+        guard (200...299).contains(http.statusCode) else {
+            var errData = Data()
+            for try await b in bytes {
+                errData.append(b)
+                if errData.count > 1024 { break }
+            }
+            let text = String(data: errData, encoding: .utf8) ?? "HTTP \(http.statusCode)"
+            throw NSError(domain: "QamusAI", code: 3, userInfo: [NSLocalizedDescriptionKey: "Local LLM server error (\(http.statusCode)): \(text.prefix(240))"])
+        }
+
+        var rawAccumulated = ""
+        for try await line in bytes.lines {
+            try Task.checkCancellation()
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("data:") else { continue }
+            let payload = String(trimmed.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+            if payload == "[DONE]" { break }
+            guard let data = payload.data(using: .utf8),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let choices = json["choices"] as? [[String: Any]],
+                  let delta = choices.first?["delta"] as? [String: Any],
+                  let token = delta["content"] as? String else { continue }
+            rawAccumulated += token
+            self.outputText = stripThinkTags(rawAccumulated)
+        }
+    }
+
+    private func streamOllamaNativeChat(instructions: String, prompt: String) async throws {
+        guard let url = URL(string: "\(ollamaBaseURL)/api/chat") else {
+            throw NSError(domain: "QamusAI", code: 2, userInfo: [NSLocalizedDescriptionKey: "Invalid Ollama URL."])
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.timeoutInterval = 120
+
+        var body: [String: Any] = [
+            "model": localModelName,
+            "stream": true,
+            "keep_alive": "30m",
+            "options": [
+                "temperature": 0.25,
+                "num_ctx": Self.sharedOllamaNumCtx
+            ],
+            "messages": [
+                ["role": "system", "content": instructions],
+                ["role": "user", "content": prompt]
+            ]
+        ]
+        if supportsThinkParam {
+            body["think"] = false
+        }
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (bytes, response) = try await URLSession.shared.bytes(for: req)
+        try Task.checkCancellation()
+
+        guard let http = response as? HTTPURLResponse else {
+            throw NSError(domain: "QamusAI", code: 3, userInfo: [NSLocalizedDescriptionKey: "No HTTP response from Ollama."])
+        }
+        guard (200...299).contains(http.statusCode) else {
+            var errData = Data()
+            for try await b in bytes {
+                errData.append(b)
+                if errData.count > 1024 { break }
+            }
+            let text = String(data: errData, encoding: .utf8) ?? "HTTP \(http.statusCode)"
+            throw NSError(domain: "QamusAI", code: 3, userInfo: [NSLocalizedDescriptionKey: "Ollama error (\(http.statusCode)): \(text.prefix(240))"])
+        }
+
+        var rawAccumulated = ""
+        for try await line in bytes.lines {
+            try Task.checkCancellation()
+            guard let data = line.data(using: .utf8),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+            if let message = json["message"] as? [String: Any],
+               let token = message["content"] as? String, !token.isEmpty {
+                rawAccumulated += token
+                self.outputText = stripThinkTags(rawAccumulated)
+            }
+            if (json["done"] as? Bool) == true { break }
+        }
+    }
+
+    private func stripThinkTags(_ s: String) -> String {
+        var text = s
+        while let start = text.range(of: "<think>") {
+            if let end = text.range(of: "</think>", range: start.upperBound..<text.endIndex) {
+                text.removeSubrange(start.lowerBound..<end.upperBound)
+            } else {
+                text = String(text[..<start.lowerBound])
+                break
+            }
+        }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
