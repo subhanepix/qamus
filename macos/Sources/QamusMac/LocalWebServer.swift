@@ -212,6 +212,53 @@ final class LocalWebServer: @unchecked Sendable {
             return
         }
 
+        // Serve PDF Book library REST-like endpoints & cover thumbnails
+        if trimmed == "api/books" {
+            let books = PDFBookStore.shared.listBooks()
+            let data = (try? JSONEncoder().encode(books)) ?? Data("[]".utf8)
+            send(status: "200 OK", contentType: "application/json; charset=utf-8", body: data, headOnly: method == "HEAD", on: connection)
+            return
+        }
+
+        if trimmed.hasPrefix("api/books/") {
+            let segs = trimmed.dropFirst("api/books/".count).split(separator: "/").map(String.init)
+            // /api/books/<id>/outline
+            if segs.count == 2 && segs[1] == "outline" {
+                let entries = PDFBookStore.shared.outline(for: segs[0])
+                let data = (try? JSONEncoder().encode(entries)) ?? Data("[]".utf8)
+                send(status: "200 OK", contentType: "application/json; charset=utf-8", body: data, headOnly: method == "HEAD", on: connection)
+                return
+            }
+            // /api/books/<id>/cover
+            if segs.count == 2 && segs[1] == "cover" {
+                if let jpg = PDFBookStore.shared.coverJPEG(for: segs[0]) {
+                    send(status: "200 OK", contentType: "image/jpeg", body: jpg, headOnly: method == "HEAD", on: connection)
+                } else {
+                    send(status: "404 Not Found", contentType: "text/plain", body: Data("Not Found".utf8), headOnly: method == "HEAD", on: connection)
+                }
+                return
+            }
+            // /api/books/<id>/page/<n>/image
+            if segs.count == 4 && segs[1] == "page" && segs[3] == "image", let pageNum = Int(segs[2]) {
+                if let jpg = PDFBookStore.shared.renderPageJPEG(bookId: segs[0], page: pageNum) {
+                    send(status: "200 OK", contentType: "image/jpeg", body: jpg, headOnly: method == "HEAD", on: connection)
+                } else {
+                    send(status: "404 Not Found", contentType: "text/plain", body: Data("Not Found".utf8), headOnly: method == "HEAD", on: connection)
+                }
+                return
+            }
+            // /api/books/<id>/page/<n>/overlay
+            if segs.count == 4 && segs[1] == "page" && segs[3] == "overlay", let pageNum = Int(segs[2]) {
+                if let overlay = PDFBookStore.shared.overlayForPage(bookId: segs[0], page: pageNum, triggerPrefetch: true),
+                   let data = try? JSONEncoder().encode(overlay) {
+                    send(status: "200 OK", contentType: "application/json; charset=utf-8", body: data, headOnly: method == "HEAD", on: connection)
+                } else {
+                    send(status: "404 Not Found", contentType: "text/plain", body: Data("Not Found".utf8), headOnly: method == "HEAD", on: connection)
+                }
+                return
+            }
+        }
+
         // Serve persisted scan images from ~/Library/Application Support/Qamus/scans/
         if trimmed.hasPrefix("scans/") {
             let relName = String(trimmed.dropFirst("scans/".count))

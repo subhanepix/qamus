@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 private struct PendingContextAnalysis: Equatable {
     let id: UUID
@@ -25,13 +26,15 @@ struct ContentView: View {
     /// Tracks the last Desk (word, sentence) auto-analyzed so duplicate lookup events don't re-run.
     @State private var lastDeskAutoKey: String = ""
     @State private var showEngineSettingsPopover = false
+    @State private var verifyingBookPageLabel: String?
+    @State private var verifyBookTask: Task<Void, Never>?
 
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
                 // In Reading Desk mode, scanned pages open straight into the Desk reader —
-                // only show a slim status strip while OCR is actively running or reporting an error.
-                if webBridge.isDesk && (scanDock.isScanning || scanDock.errorMessage != nil) {
+                // only show a slim status strip while OCR / PDF verification is actively running or reporting an error.
+                if webBridge.isDesk && (scanDock.isScanning || scanDock.errorMessage != nil || verifyingBookPageLabel != nil) {
                     deskOCRStatusBanner
                     Divider()
                 }
@@ -160,8 +163,29 @@ struct ContentView: View {
             guard let active else { return }
             ai.pageBriefService.scheduleBrief(textId: active.id, body: active.body, ai: ai)
         }
+        // Desk: import PDF book via native file picker.
+        .onChange(of: webBridge.importBookTrigger) { _, _ in
+            importPDFBookWithPanel()
+        }
+        // Desk: verify a PDF book page with Gemma 4 Hybrid Visual OCR and cache permanently.
+        .onChange(of: webBridge.bookVerifyRequest) { _, req in
+            guard let req else { return }
+            runBookPageVerification(bookId: req.bookId, page: req.page)
+        }
+        .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
+            handleDroppedFiles(providers)
+        }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                if webBridge.isDesk {
+                    Button {
+                        importPDFBookWithPanel()
+                    } label: {
+                        Label("Import PDF", systemImage: "book.closed")
+                    }
+                    .help("Import an Arabic PDF book into your Reading Desk library (⌘O)")
+                }
+
                 Button {
                     pasteAndScanFromClipboard()
                 } label: {
@@ -214,7 +238,12 @@ struct ContentView: View {
 
     private var deskOCRStatusBanner: some View {
         HStack(spacing: 8) {
-            if scanDock.isScanning {
+            if let verifyLabel = verifyingBookPageLabel {
+                ProgressView()
+                    .controlSize(.small)
+                Text(verifyLabel)
+                    .font(.caption.weight(.medium))
+            } else if scanDock.isScanning {
                 ProgressView()
                     .controlSize(.small)
                 Text(
@@ -235,7 +264,15 @@ struct ContentView: View {
                     .lineLimit(2)
             }
             Spacer()
-            if !scanDock.isScanning && scanDock.errorMessage != nil {
+            if verifyingBookPageLabel != nil {
+                Button("Cancel") {
+                    verifyBookTask?.cancel()
+                    verifyBookTask = nil
+                    verifyingBookPageLabel = nil
+                }
+                .buttonStyle(.borderless)
+                .font(.caption)
+            } else if !scanDock.isScanning && scanDock.errorMessage != nil {
                 Button {
                     scanDock.errorMessage = nil
                 } label: {
@@ -247,7 +284,87 @@ struct ContentView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(scanDock.errorMessage != nil && !scanDock.isScanning ? Color.orange.opacity(0.10) : Color.teal.opacity(0.08))
+        .background(scanDock.errorMessage != nil && !scanDock.isScanning && verifyingBookPageLabel == nil ? Color.orange.opacity(0.10) : Color.teal.opacity(0.08))
+    }
+
+    private func importPDFBookWithPanel() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.title = "Import Arabic PDF Book"
+        panel.prompt = "Import Book"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        importPDFURL(url)
+    }
+
+    private func importPDFURL(_ url: URL) {
+        guard url.pathExtension.lowercased() == "pdf" else { return }
+        Task {
+            do {
+                let meta = try await Task.detached(priority: .userInitiated) {
+                    try PDFBookStore.shared.importPDF(from: url)
+                }.value
+                webBridge.notifyBooksChanged()
+                webBridge.openBook(meta.id, page: meta.lastPage)
+            } catch {
+                scanDock.errorMessage = "Could not import PDF: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func handleDroppedFiles(_ providers: [NSItemProvider]) -> Bool {
+        guard webBridge.isDesk else { return false }
+        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                let url: URL?
+                if let data = item as? Data {
+                    url = URL(dataRepresentation: data, relativeTo: nil)
+                } else {
+                    url = item as? URL
+                }
+                guard let url, url.pathExtension.lowercased() == "pdf" else { return }
+                Task { @MainActor in
+                    self.importPDFURL(url)
+                }
+            }
+            return true
+        }
+        return false
+    }
+
+    private func runBookPageVerification(bookId: String, page: Int) {
+        verifyBookTask?.cancel()
+        let vModel = ai.visionModelName
+        let ollamaURL = ai.ollamaBaseURL
+        let activeModel = ai.localModelName
+        let supportsVision = ai.activeModelSupportsVision
+        verifyingBookPageLabel = "Verifying page \(page) with \(vModel) Hybrid Visual OCR…"
+
+        verifyBookTask = Task {
+            do {
+                let overlay = try await PDFBookStore.shared.verifyPageWithAI(
+                    bookId: bookId,
+                    page: page,
+                    ollamaBaseURL: ollamaURL,
+                    activeModel: activeModel,
+                    activeModelSupportsVision: supportsVision,
+                    visionFallbackModel: vModel
+                )
+                guard !Task.isCancelled else { return }
+                if let data = try? JSONEncoder().encode(overlay),
+                   let json = String(data: data, encoding: .utf8) {
+                    webBridge.deliverVerifiedBookPage(bookId: bookId, page: page, overlayJSON: json)
+                    webBridge.notifyBooksChanged()
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                webBridge.deliverBookVerifyError(bookId: bookId, page: page, message: error.localizedDescription)
+            }
+            if !Task.isCancelled {
+                verifyingBookPageLabel = nil
+            }
+        }
     }
 
     private func pasteAndScanFromClipboard() {

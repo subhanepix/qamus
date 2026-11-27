@@ -77,12 +77,18 @@ struct QamusMacApp: App {
         }
         .defaultSize(width: 1320, height: 840)
         .commands {
-            // Single-window app: ⌘N makes a new text on the Desk rather than a second window.
+            // Single-window app: ⌘N makes a new text on the Desk; ⌘O imports a PDF book.
             CommandGroup(replacing: .newItem) {
                 Button("New Text") {
                     webBridge.newText()
                 }
                 .keyboardShortcut("n", modifiers: .command)
+                .disabled(!webBridge.isDesk)
+
+                Button("Import PDF Book…") {
+                    webBridge.importBookTrigger += 1
+                }
+                .keyboardShortcut("o", modifiers: .command)
                 .disabled(!webBridge.isDesk)
             }
 

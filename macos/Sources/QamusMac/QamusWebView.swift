@@ -103,6 +103,13 @@ struct ActiveDeskText: Equatable {
     let body: String
 }
 
+/// Request from the PDF reader to verify a page with Gemma 4 Hybrid Visual OCR and cache the result forever.
+struct BookVerifyRequest: Equatable {
+    let id = UUID()
+    let bookId: String
+    let page: Int
+}
+
 @MainActor
 @Observable
 final class WebBridgeController {
@@ -111,6 +118,8 @@ final class WebBridgeController {
     var ui: QamusUI = QamusUI.saved
     var analyzeRequest: DeskAnalyzeRequest?
     var activeDeskText: ActiveDeskText?
+    var bookVerifyRequest: BookVerifyRequest?
+    var importBookTrigger = 0
     var baseURL: URL?
     weak var webView: WKWebView?
 
@@ -177,6 +186,26 @@ final class WebBridgeController {
     func showAnalysis(json: String, word: String) {
         guard isDesk else { return }
         run("window.qamus && window.qamus.showAnalysis(\(json), \(js(word)));")
+    }
+
+    func openBook(_ bookId: String, page: Int = 1) {
+        guard isDesk else { return }
+        run("window.qamus && window.qamus.openBook(\(js(bookId)), \(page));")
+    }
+
+    func notifyBooksChanged() {
+        guard isDesk else { return }
+        run("window.qamus && window.qamus.onBooksChanged && window.qamus.onBooksChanged();")
+    }
+
+    func deliverVerifiedBookPage(bookId: String, page: Int, overlayJSON: String) {
+        guard isDesk else { return }
+        run("window.qamus && window.qamus.onBookPageVerified && window.qamus.onBookPageVerified(\(js(bookId)), \(page), \(overlayJSON));")
+    }
+
+    func deliverBookVerifyError(bookId: String, page: Int, message: String) {
+        guard isDesk else { return }
+        run("window.qamus && window.qamus.onBookPageVerifyError && window.qamus.onBookPageVerifyError(\(js(bookId)), \(page), \(js(message)));")
     }
 
     func focusSearch() {
@@ -292,6 +321,35 @@ struct QamusWebView: NSViewRepresentable {
                     let urls = dict["imageUrls"] as? [String] ?? []
                     Task.detached(priority: .utility) {
                         LocalWebServer.sweepOrphanedScans(keepingUrls: urls)
+                    }
+                case "importBook":
+                    Task { @MainActor in
+                        self.controller.importBookTrigger += 1
+                    }
+                case "deleteBook":
+                    let bookId = dict["bookId"] as? String ?? ""
+                    guard !bookId.isEmpty else { return }
+                    Task {
+                        await Task.detached(priority: .utility) {
+                            PDFBookStore.shared.deleteBook(id: bookId)
+                        }.value
+                        await MainActor.run {
+                            self.controller.notifyBooksChanged()
+                        }
+                    }
+                case "bookProgress":
+                    let bookId = dict["bookId"] as? String ?? ""
+                    let page = dict["page"] as? Int ?? 1
+                    guard !bookId.isEmpty else { return }
+                    Task.detached(priority: .utility) {
+                        PDFBookStore.shared.updateProgress(bookId: bookId, page: page)
+                    }
+                case "verifyBookPage":
+                    let bookId = dict["bookId"] as? String ?? ""
+                    let page = dict["page"] as? Int ?? 1
+                    guard !bookId.isEmpty else { return }
+                    Task { @MainActor in
+                        self.controller.bookVerifyRequest = BookVerifyRequest(bookId: bookId, page: page)
                     }
                 default:
                     break
