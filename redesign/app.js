@@ -528,6 +528,47 @@ function rootLetters(rid) {
   return r ? [...r[1]].join(' ') : '';
 }
 
+function resolveWithHamzaFallback(q) {
+  let res = resolveQuery(q);
+  if (res.kind !== 'fallback') return res;
+  // Classical participles/plurals ending in hamza-on-ya (e.g. المتجرّئين, المستهزئين, المتبرّئين, القارئين)
+  // often miss Buckwalter/index because final أ/ء becomes ئ before ين/ون/ات.
+  const stripped = norm(q);
+  const cands = new Set();
+  const baseNoAl = stripped.replace(/^(?:وال|فال|بال|كال|لل|ال|و|ف|ب|ل|ك)/, '');
+  const stems = [stripped, baseNoAl].filter(Boolean);
+  for (const s of stems) {
+    const noSuf = s.replace(/(?:ين|ون|ان|ات|هما|هم|هن|كم|كن|ها|ه|ة)$/, '');
+    if (noSuf && noSuf !== s) {
+      cands.add(noSuf);
+      if (noSuf.endsWith('ئ')) {
+        cands.add(noSuf.slice(0, -1) + 'أ');
+        cands.add(noSuf.slice(0, -1) + 'ء');
+      }
+      if (noSuf.startsWith('م') && noSuf.length >= 4) {
+        const verb = noSuf.slice(1);
+        cands.add(verb);
+        if (verb.endsWith('ئ')) {
+          cands.add(verb.slice(0, -1) + 'أ');
+          cands.add(verb.slice(0, -1) + 'ء');
+        }
+      }
+    }
+    if (s.includes('ئ')) {
+      cands.add(s.replace(/ئ/g, 'أ'));
+      cands.add(s.replace(/ئ/g, 'ء'));
+    }
+  }
+  for (const cand of cands) {
+    if (!cand || cand.length < 2) continue;
+    const alt = resolveQuery(cand);
+    if (alt.kind === 'roots' && alt.roots?.length) {
+      return { ...alt, q };
+    }
+  }
+  return res;
+}
+
 async function lookup(q, ctx = {}, opts = {}) {
   q = String(q || '').trim();
   if (!q) return;
@@ -539,7 +580,7 @@ async function lookup(q, ctx = {}, opts = {}) {
     renderInspector();
   }
   await ready('morph');
-  const res = resolveQuery(q);
+  const res = resolveWithHamzaFallback(q);
   if (res.kind === 'roots' && res.roots.length) {
     try { await loadHw(res.roots); } catch {}
   }
@@ -854,7 +895,7 @@ function renderGrammarTray() {
       <div class="gt-bar" data-act="toggle-tray">
         <span class="gt-title">Grammar in context</span>
         <span class="gt-word" lang="ar">${esc(word)}</span>
-        <span class="gt-pos muted">Analyzing with CAMeL + local AI…</span>
+        <span class="gt-pos muted">Analyzing with local AI…</span>
         <div class="gt-bar-right"><span class="muted" style="font-size:12px">${chev}</span></div>
       </div>
     </div>`;
@@ -2598,8 +2639,8 @@ window.qamus = {
     return {
       ...rest,
       context: cur.ctx || {},
-      answers: m.answers.map(a => ({ ...a, html: undefined, text: plain(a.html) })),
-      sources: sources ? { roots: sources.roots, wiktionary: sources.wikt.length, lane: sources.laneKeys, arabic: sources.arKeys } : {},
+      answers: (m.answers || []).map(a => ({ ...a, html: undefined, text: plain(a.html) })),
+      sources: sources ? { roots: sources.roots || [], wiktionary: sources.wikt?.length || 0, lane: sources.laneKeys || [], arabic: sources.arKeys || {} } : {},
     };
   },
   // a: a ContextualWordAnalysis, 'pending', { error }, or null. `word` drops results for a word you've moved past.

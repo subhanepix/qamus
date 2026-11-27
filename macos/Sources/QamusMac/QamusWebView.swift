@@ -299,8 +299,10 @@ struct QamusWebView: NSViewRepresentable {
                     let rawSurrounding = dict["surrounding"] as? String ?? ""
                     let surrounding = rawSurrounding.isEmpty ? sentence : rawSurrounding
                     let force = dict["force"] as? Bool ?? false
+                    let freshSnap = (dict["lookup"] as? [String: Any]).map { Self.snapshot(fromDesk: $0) }
                     guard !word.isEmpty else { return }
                     Task { @MainActor in
+                        if let freshSnap { self.controller.snapshot = freshSnap }
                         self.controller.analyzeRequest = DeskAnalyzeRequest(
                             word: word,
                             sentence: sentence,
