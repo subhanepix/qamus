@@ -19,6 +19,7 @@ struct CurrentLookupSnapshot: Equatable, Sendable {
     var deskContextWord: String = ""
     var deskContextSentence: String = ""
     var deskContextSurrounding: String = ""
+    var deskContextOccurrence: Int? = nil
 
     var hasLookup: Bool {
         !heroWord.isEmpty || !query.isEmpty
@@ -402,6 +403,7 @@ struct QamusWebView: NSViewRepresentable {
             let ctxSentence = ctx["sentence"] as? String ?? ""
             let rawSurrounding = ctx["surrounding"] as? String ?? ""
             let ctxSurrounding = rawSurrounding.isEmpty ? ctxSentence : rawSurrounding
+            let ctxOccurrence = ctx["occurrence"] as? Int
             return CurrentLookupSnapshot(
                 query: l["query"] as? String ?? "",
                 heroWord: l["word"] as? String ?? "",
@@ -416,7 +418,8 @@ struct QamusWebView: NSViewRepresentable {
                 theme: "desk",
                 deskContextWord: ctxWord,
                 deskContextSentence: ctxSentence,
-                deskContextSurrounding: ctxSurrounding
+                deskContextSurrounding: ctxSurrounding,
+                deskContextOccurrence: ctxOccurrence
             )
         }
 

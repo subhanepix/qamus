@@ -193,7 +193,7 @@ final class CamelSidecarClient {
         statusLabel = isEnabled ? "Stopped" : "Off"
     }
 
-    func analyze(sentence: String, targetWord: String) async -> CamelAnalysisResponse? {
+    func analyze(sentence: String, targetWord: String, occurrence: Int? = nil) async -> CamelAnalysisResponse? {
         guard isEnabled else { return nil }
         let trimmedSent = sentence.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedSent.isEmpty else { return nil }
@@ -213,10 +213,13 @@ final class CamelSidecarClient {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.timeoutInterval = 4.0
 
-        let payload: [String: String] = [
+        var payload: [String: Any] = [
             "sentence": trimmedSent,
             "targetWord": targetWord
         ]
+        if let occurrence, occurrence >= 1 {
+            payload["occurrence"] = occurrence
+        }
         guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return nil }
         req.httpBody = body
 

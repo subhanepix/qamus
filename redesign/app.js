@@ -1349,23 +1349,29 @@ function tokenize(body) {
   let inFootnotes = false;
   let openedFnWrap = false;
 
-  const renderInlineSegment = (seg, cleanPara, pIdx, inFn) => {
+  const renderInlineSegment = (seg, cleanPara, pIdx, inFn, cursorRef) => {
     let last = 0, h = '';
-    // Map each Arabic word to clickable <span class="w">, while formatting non-word spans (superscripts, brackets) cleanly
+    // Map each Arabic word to clickable <span class="w">, tracking running cleanPara offset so repeated words resolve to their exact occurrence!
     const marks = [];
     seg.replace(WORD_RE, (w, at) => { marks.push([w, at]); return w; });
     for (const [w, at] of marks) {
       if (at > last) h += renderNonWordRich(seg.slice(last, at), inFn);
-      // Locate clean sentence & surrounding window from stripped text so LLM & saved cards never see LaTeX/markdown
-      const cleanAt = cleanPara.indexOf(w);
+      let cleanAt = cleanPara.indexOf(w, cursorRef.pos);
+      if (cleanAt < 0) cleanAt = cleanPara.indexOf(w);
+      if (cleanAt >= 0) cursorRef.pos = cleanAt + w.length;
       let s = cleanAt >= 0 ? cleanAt : 0;
       let e = cleanAt >= 0 ? cleanAt + w.length : cleanPara.length;
       while (s > 0 && !STOP_RE.test(cleanPara[s - 1])) s--;
       while (e < cleanPara.length && !STOP_RE.test(cleanPara[e])) e++;
       const sentence = cleanPara.slice(s, Math.min(cleanPara.length, e + 1)).replace(EDGE_RE, '') || cleanPara;
       const surrounding = surroundingWindow(cleanParas.filter(Boolean), Math.max(0, cleanParas.slice(0, pIdx).filter(Boolean).length), s, e) || sentence;
+      // Count which 1-based occurrence of this normalized word this click is inside `sentence`
+      const wNorm = norm(w);
+      const beforeInSent = cleanAt >= s ? cleanPara.slice(s, cleanAt) : '';
+      const priorMatches = (beforeInSent.match(WORD_RE) || []).filter(pw => norm(pw) === wNorm).length;
+      const occurrence = priorMatches + 1;
       h += `<span class="w" data-i="${out.length}">${esc(w)}</span>`;
-      out.push({ i: out.length, w, sentence, surrounding });
+      out.push({ i: out.length, w, sentence, surrounding, occurrence });
       last = at + w.length;
     }
     if (last < seg.length) h += renderNonWordRich(seg.slice(last), inFn);
@@ -1375,18 +1381,19 @@ function tokenize(body) {
   const renderRichLine = (line, cleanPara, pIdx, inFn) => {
     // Handle **bold**, *italic*, and ﴿...﴾ Qur'anic spans while keeping every Arabic word clickable
     let h = '';
+    const cursorRef = { pos: 0 };
     const SPAN_RE = /(\*\*([^*\n]+?)\*\*|﴿([^﴾]+)﴾)/g;
     let last = 0, m;
     while ((m = SPAN_RE.exec(line))) {
-      if (m.index > last) h += renderInlineSegment(line.slice(last, m.index), cleanPara, pIdx, inFn);
+      if (m.index > last) h += renderInlineSegment(line.slice(last, m.index), cleanPara, pIdx, inFn, cursorRef);
       if (m[2] != null) {
-        h += `<strong>${renderInlineSegment(m[2], cleanPara, pIdx, inFn)}</strong>`;
+        h += `<strong>${renderInlineSegment(m[2], cleanPara, pIdx, inFn, cursorRef)}</strong>`;
       } else if (m[3] != null) {
-        h += `<span class="quran-verse"><span class="q-bracket">﴿</span>${renderInlineSegment(m[3], cleanPara, pIdx, inFn)}<span class="q-bracket">﴾</span></span>`;
+        h += `<span class="quran-verse"><span class="q-bracket">﴿</span>${renderInlineSegment(m[3], cleanPara, pIdx, inFn, cursorRef)}<span class="q-bracket">﴾</span></span>`;
       }
       last = m.index + m[0].length;
     }
-    if (last < line.length) h += renderInlineSegment(line.slice(last), cleanPara, pIdx, inFn);
+    if (last < line.length) h += renderInlineSegment(line.slice(last), cleanPara, pIdx, inFn, cursorRef);
     return h;
   };
 
@@ -1485,6 +1492,7 @@ function selectToken(i, { scroll = false } = {}) {
     word: tk.w,
     sentence: tk.sentence,
     surrounding: tk.surrounding,
+    occurrence: tk.occurrence || 1,
     textId: curText ? curText.id : (curBook ? `book:${curBook.book.id}:${curBook.page}` : undefined),
     index: i,
   });

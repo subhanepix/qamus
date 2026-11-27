@@ -265,7 +265,59 @@ def load_camel_model():
         print(f"[camel-sidecar] Load error: {e}", file=sys.stderr, flush=True)
 
 
-def analyze_sentence(sentence: str, target_word: str) -> dict:
+HARAKAT_SET = set("\u064b\u064c\u064d\u064e\u064f\u0650\u0651\u0652\u0670")
+
+
+def extract_letter_harakat_pairs(word: str):
+    """Map each base Arabic letter in `word` to the set of harakat attached directly after it."""
+    pairs = []
+    for ch in word:
+        if ch in HARAKAT_SET:
+            if pairs:
+                pairs[-1][1].add(ch)
+        elif "\u0621" <= ch <= "\u064a":
+            base = ch.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ٱ", "ا").replace("ى", "ي").replace("ة", "ه")
+            pairs.append([base, set()])
+    return pairs
+
+
+def harakat_compatibility(input_word: str, candidate_diac: str) -> int:
+    """Returns +1 if candidate agrees with explicit printed harakat on input_word,
+    0 if input_word has no explicit harakat, or -1 if candidate contradicts printed harakat (e.g. active over printed passive)."""
+    in_pairs = extract_letter_harakat_pairs(input_word)
+    # Only care if the source word actually has printed vowel marks (fatha/damma/kasra/sukun)
+    vowel_marks = {"\u064e", "\u064f", "\u0650", "\u0652"}
+    if not any(marks & vowel_marks for _, marks in in_pairs):
+        return 0
+    cand_pairs = extract_letter_harakat_pairs(candidate_diac or "")
+    if len(in_pairs) != len(cand_pairs):
+        return 0
+    matched = 0
+    for (_, in_m), (_, c_m) in zip(in_pairs, cand_pairs):
+        in_v = in_m & vowel_marks
+        c_v = c_m & vowel_marks
+        if in_v:
+            if c_v and not (in_v & c_v):
+                return -1
+            if in_v & c_v:
+                matched += 1
+    return 1 if matched > 0 else 0
+
+
+def is_oov_proper_noun_fallback(scored_list) -> bool:
+    """Detects CAMeL's OOV fallback where an unrecognized classical word (e.g. يؤتاه)
+    is emitted as a single unanalyzed `noun_prop` entry with empty/NO_ANALYSIS gloss."""
+    if len(scored_list) != 1:
+        return False
+    a = scored_list[0].analysis
+    if a.get("pos", "") != "noun_prop":
+        return False
+    gloss = (a.get("gloss") or "").strip().lower()
+    src = (a.get("source") or "").strip().lower()
+    return (not gloss) or ("no_analysis" in gloss) or (src == "backoff") or (a.get("bw", "").endswith("/NOUN_PROP") and not gloss)
+
+
+def analyze_sentence(sentence: str, target_word: str, occurrence: int = 1) -> dict:
     if not STATE["ready"]:
         raise RuntimeError(STATE["error"] or "CAMeL model is still loading")
 
@@ -290,38 +342,55 @@ def analyze_sentence(sentence: str, target_word: str) -> dict:
         disambig_words = disambig.disambiguate(raw_tokens)
 
     norm_target = norm_ar(target_word)
+    want_occ = max(1, int(occurrence or 1))
     target_idx = -1
-    # Prefer exact match (with harakat if provided), then normalized exact match, then substring match
-    for idx, dw in enumerate(disambig_words):
-        if dw.word == target_word.strip():
-            target_idx = idx
-            break
-    if target_idx < 0 and norm_target:
-        for idx, dw in enumerate(disambig_words):
-            if norm_ar(dw.word) == norm_target:
-                target_idx = idx
-                break
-    if target_idx < 0 and norm_target:
-        for idx, dw in enumerate(disambig_words):
-            nt = norm_ar(dw.word)
-            if nt and (norm_target in nt or nt in norm_target):
-                target_idx = idx
-                break
+
+    # Match the exact requested 1-based occurrence (falls back to last match if window shifted)
+    exact_hits = [idx for idx, dw in enumerate(disambig_words) if dw.word == target_word.strip()]
+    norm_hits = [idx for idx, dw in enumerate(disambig_words) if norm_target and norm_ar(dw.word) == norm_target]
+    if norm_hits:
+        target_idx = norm_hits[min(want_occ - 1, len(norm_hits) - 1)]
+    elif exact_hits:
+        target_idx = exact_hits[min(want_occ - 1, len(exact_hits) - 1)]
+    elif norm_target:
+        sub_hits = [idx for idx, dw in enumerate(disambig_words) if norm_ar(dw.word) and (norm_target in norm_ar(dw.word) or norm_ar(dw.word) in norm_target)]
+        if sub_hits:
+            target_idx = sub_hits[min(want_occ - 1, len(sub_hits) - 1)]
 
     diac_words = []
     tokens_out = []
     target_parses = []
 
     for idx, dw in enumerate(disambig_words):
-        analyses = deduplicate_analyses(dw.analyses or [])[:3]
+        raw_analyses = deduplicate_analyses(dw.analyses or [])
+        if is_oov_proper_noun_fallback(raw_analyses):
+            # Drop fake [100%] Proper Noun OOV guesses so the LLM gets clean silence instead of noise
+            diac_words.append(dw.word)
+            continue
+
+        # Re-rank candidates by printed harakat compatibility when the input word carries explicit vowels
+        src_word = target_word.strip() if idx == target_idx else dw.word
+        compat_scores = [harakat_compatibility(src_word, sa.analysis.get("diac", "")) for sa in raw_analyses]
+        has_compatible = any(c > 0 for c in compat_scores)
+        all_contradict = bool(compat_scores) and all(c < 0 for c in compat_scores)
+        if has_compatible:
+            paired = sorted(zip(raw_analyses, compat_scores), key=lambda x: (x[1] < 0, -x[1]))
+            raw_analyses = [p[0] for p in paired]
+
+        analyses = raw_analyses[:3]
         confs = normalized_confidences(analyses)
+        if all_contradict:
+            # Printed harakat contradict every MSA parse (e.g. classical printed passive فَلُدِغَ / نُشِطَ):
+            # downgrade confidence so we never broadcast [100%] Active over printed passive vowels!
+            confs = [min(c, 0.35) for c in confs]
+
         if analyses:
             top_a = format_analysis(analyses[0], confs[0], 0)
-            diac_words.append(top_a["diac"] or dw.word)
+            diac_words.append(dw.word if all_contradict else (top_a["diac"] or dw.word))
             if top_a["pos"] != "punc":
                 tokens_out.append({
                     "word": dw.word,
-                    "diac": top_a["diac"] or dw.word,
+                    "diac": dw.word if all_contradict else (top_a["diac"] or dw.word),
                     "pos": top_a["pos"],
                     "englishLabel": top_a["englishLabel"],
                     "arabicLabel": top_a["arabicLabel"],
@@ -332,7 +401,7 @@ def analyze_sentence(sentence: str, target_word: str) -> dict:
                     "confidence": top_a["confidence"],
                     "isTarget": idx == target_idx,
                 })
-            if idx == target_idx:
+            if idx == target_idx and not all_contradict:
                 target_parses = [
                     format_analysis(sa, confs[r], r)
                     for r, sa in enumerate(analyses[:3])
@@ -391,7 +460,8 @@ class CamelHandler(BaseHTTPRequestHandler):
             payload = json.loads(raw.decode("utf-8"))
             sentence = payload.get("sentence", "")
             target_word = payload.get("targetWord", "")
-            result = analyze_sentence(sentence, target_word)
+            occurrence = payload.get("occurrence", 1)
+            result = analyze_sentence(sentence, target_word, occurrence=occurrence)
             self._send_json(200, result)
         except Exception as e:
             self._send_json(500, {"error": str(e)})

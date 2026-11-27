@@ -57,13 +57,16 @@ final class ScholarAIEngine {
     /// finished or overwrite it with its own "cancelled" error.
     private var runID = 0
     let morphAnalyzer = BuckwalterAnalyzer()
+    let classicalLexicon = ClassicalLexiconLoader()
     let camelClient = CamelSidecarClient()
     let pageBriefService = PageBriefService()
 
     func loadMorphology(from webRootURL: URL) {
         let analyzer = morphAnalyzer
+        let lex = classicalLexicon
         Task.detached(priority: .utility) {
             await analyzer.load(from: webRootURL)
+            await lex.configure(webRootURL: webRootURL)
         }
         camelClient.startIfNeeded()
     }
@@ -356,27 +359,41 @@ final class ScholarAIEngine {
 
             let instructions = ScholarPrompts.structuredSystemInstructions()
             let analyzer = morphAnalyzer
+            let lexicon = classicalLexicon
             let camel = camelClient
             let activeBackend = backendMode
             let camelSentence = surrounding.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? line : surrounding
             let activeBrief = pageBriefService.activeBrief()
+            let activeFootnotes = pageBriefService.activeFootnotes()
+            let occurrenceIndex = snapshot.deskContextOccurrence
 
             currentTask = Task {
                 do {
                     async let bwTask = analyzer.analyze(word)
-                    async let camelTask = camel.analyze(sentence: camelSentence, targetWord: word)
+                    async let camelTask = camel.analyze(sentence: camelSentence, targetWord: word, occurrence: occurrenceIndex)
                     let candidates = await bwTask
                     let camelResult = await camelTask
+
+                    // Enrich Desk & PDF clicks with Lane's Lexicon, al-Mufradāt, and Mukhtār al-Ṣiḥāḥ in <0.5 ms!
+                    var enrichedSnapshot = snapshot
+                    if enrichedSnapshot.laneText.isEmpty || enrichedSnapshot.arabicDictsText.isEmpty {
+                        let allRoots = snapshot.roots + candidates.compactMap(\.root)
+                        let classical = await lexicon.lookup(roots: allRoots, targetWord: word)
+                        if enrichedSnapshot.laneText.isEmpty { enrichedSnapshot.laneText = classical.laneText }
+                        if enrichedSnapshot.arabicDictsText.isEmpty { enrichedSnapshot.arabicDictsText = classical.arabicDictsText }
+                    }
 
                     let prompt = ScholarPrompts.structuredPrompt(
                         word: word,
                         line: line,
                         surrounding: surrounding,
-                        snapshot: snapshot,
+                        snapshot: enrichedSnapshot,
                         backendMode: activeBackend,
                         morphCandidates: candidates,
                         camelResult: camelResult,
-                        pageBrief: activeBrief
+                        pageBrief: activeBrief,
+                        pageFootnotes: activeFootnotes,
+                        occurrenceHint: occurrenceIndex
                     )
                     let rawResult: ContextualWordAnalysis
                     switch activeBackend {
@@ -386,7 +403,7 @@ final class ScholarAIEngine {
                         rawResult = try await callLocalStructured(instructions: instructions, prompt: prompt)
                     }
                     try Task.checkCancellation()
-                    let checked = rawResult.crossChecked(with: candidates, camel: camelResult)
+                    let checked = rawResult.crossChecked(with: candidates, camel: camelResult, sourceWord: word)
                     self.storeCachedAnalysis(checked, forKey: cacheKey)
                     guard self.runID == myRun else { return }
                     self.structuredAnalysis = checked

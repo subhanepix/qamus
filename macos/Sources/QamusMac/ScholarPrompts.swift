@@ -206,16 +206,25 @@ enum ScholarPrompts {
         backendMode: AIBackendMode,
         morphCandidates: [BuckwalterCandidate],
         camelResult: CamelAnalysisResponse?,
-        pageBrief: String? = nil
+        pageBrief: String? = nil,
+        pageFootnotes: String? = nil,
+        occurrenceHint: Int? = nil
     ) -> String {
         let grounded = snapshot.groundedContext(maxChars: backendMode == .appleOnDevice ? 2800 : 6500)
         let trimmedSurrounding = surrounding.trimmingCharacters(in: .whitespacesAndNewlines)
         var passageSection = trimmedSurrounding.isEmpty || trimmedSurrounding == line
             ? "Target Line:\n\(line)"
             : "Immediate Passage (surrounding sentences for full clause):\n\(trimmedSurrounding)\n\nTarget Line:\n\(line)"
-        if let brief = pageBrief?.trimmingCharacters(in: .whitespacesAndNewlines), !brief.isEmpty {
-            passageSection = "Page Context Notes (topic, idioms & printed footnotes):\n\(brief)\n\n\(passageSection)"
+        if let fns = pageFootnotes?.trimmingCharacters(in: .whitespacesAndNewlines), !fns.isEmpty {
+            passageSection = "Printed Page Footnotes (authoritative critical-edition glosses — use verbatim if they define the target word):\n\(fns)\n\n\(passageSection)"
         }
+        if let brief = pageBrief?.trimmingCharacters(in: .whitespacesAndNewlines), !brief.isEmpty {
+            passageSection = "Page Context Notes (topic & idioms):\n\(brief)\n\n\(passageSection)"
+        }
+
+        let targetLabel = (occurrenceHint ?? 0) > 1
+            ? "\(word) (occurrence #\(occurrenceHint!) in the target line)"
+            : word
 
         let camelSection: String
         if let camelResult, !camelResult.diacritizedSentence.isEmpty {
@@ -238,7 +247,7 @@ enum ScholarPrompts {
         return """
         \(passageSection)
 
-        Target Word: \(word)\(camelSection)
+        Target Word: \(targetLabel)\(camelSection)
 
         \(morphSection)
 

@@ -12,6 +12,7 @@ import Observation
 final class PageBriefService {
     private static let maxCachedBriefs = 40
     private var cache: [String: String] = [:]
+    private var footnotesCache: [String: String] = [:]
     private var order: [String] = []
     private var activeTextId: String?
     private var debounceTask: Task<Void, Never>?
@@ -26,10 +27,17 @@ final class PageBriefService {
         brief(for: activeTextId)
     }
 
+    /// Returns deterministically extracted printed footnotes for the active page in 0 ms (no AI wait, zero hallucination).
+    func activeFootnotes() -> String? {
+        guard let activeTextId, !activeTextId.isEmpty else { return nil }
+        return footnotesCache[activeTextId]
+    }
+
     func clearCache() {
         debounceTask?.cancel()
         debounceTask = nil
         cache.removeAll()
+        footnotesCache.removeAll()
         order.removeAll()
         isGeneratingBrief = false
     }
@@ -38,6 +46,11 @@ final class PageBriefService {
         activeTextId = textId
         debounceTask?.cancel()
         debounceTask = nil
+
+        // Always extract printed footnotes deterministically in 0 ms so even the very first word click gets them!
+        if footnotesCache[textId] == nil, let fns = Self.extractFootnotes(from: body) {
+            footnotesCache[textId] = fns
+        }
 
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 120,
@@ -88,7 +101,41 @@ final class PageBriefService {
         while order.count > Self.maxCachedBriefs {
             let evicted = order.removeFirst()
             cache.removeValue(forKey: evicted)
+            footnotesCache.removeValue(forKey: evicted)
         }
+    }
+
+    /// Deterministically extracts printed footnotes (e.g. `(١) ... (٦) القلبة: الألم والعلّة`) from a page
+    /// in 0 ms with zero hallucination, either below a horizontal divider or as trailing numbered lines.
+    static func extractFootnotes(from body: String) -> String? {
+        let lines = body
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard lines.count >= 2 else { return nil }
+
+        // 1. Everything below an explicit horizontal divider (`---`, `___`, `───`)
+        if let divIdx = lines.firstIndex(where: { $0.range(of: "^[-_─━═=]{3,}$", options: .regularExpression) != nil }),
+           divIdx + 1 < lines.count {
+            let tail = lines[(divIdx + 1)...].filter {
+                $0.range(of: "^[0-9\\u0660-\\u0669]{1,4}$", options: .regularExpression) == nil
+            }
+            let joined = tail.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !joined.isEmpty { return String(joined.prefix(750)) }
+        }
+
+        // 2. Trailing numbered footnote lines starting with `(١)` / `(1)` / `[١]` / `١-`
+        let fnLinePattern = "^(?:\\([0-9\\u0660-\\u0669]{1,2}\\)|\\[[0-9\\u0660-\\u0669]{1,2}\\]|[0-9\\u0660-\\u0669]{1,2}\\s*[-–.)])\\s+"
+        if let firstFn = lines.firstIndex(where: {
+            $0.range(of: fnLinePattern, options: .regularExpression) != nil
+        }), firstFn > 0 {
+            let tail = lines[firstFn...].filter {
+                $0.range(of: "^[0-9\\u0660-\\u0669]{1,4}$", options: .regularExpression) == nil
+            }
+            let joined = tail.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            if joined.count >= 8 { return String(joined.prefix(750)) }
+        }
+        return nil
     }
 
     private static func fetchBrief(

@@ -134,8 +134,8 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
 
     /// Cross-checks the LLM's analysis against BOTH Buckwalter morphology and CAMeL Tools's
     /// context-aware BERT parser, surfacing confidence and flagging disagreements instead of bluffing.
-    func crossChecked(with candidates: [BuckwalterCandidate], camel: CamelAnalysisResponse?) -> ContextualWordAnalysis {
-        let base = anchored(with: candidates)
+    func crossChecked(with candidates: [BuckwalterCandidate], camel: CamelAnalysisResponse?, sourceWord: String = "") -> ContextualWordAnalysis {
+        let base = anchored(with: candidates, sourceWord: sourceWord)
 
         // Lightweight deterministic i'rab sanity check (catches impossible case/role oxymorons)
         var extraNotes: [String] = []
@@ -281,7 +281,7 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
     /// Anchors mechanical morphology (tense, voice, form, root) against the selected Buckwalter parse
     /// while leaving classical meaning, idioms, modifiers, and deeper nuances free.
     /// If `selectedParseIndex` is nil (escape hatch), returns the LLM's full analysis untouched.
-    func anchored(with candidates: [BuckwalterCandidate]) -> ContextualWordAnalysis {
+    func anchored(with candidates: [BuckwalterCandidate], sourceWord: String = "") -> ContextualWordAnalysis {
         guard let idx = selectedParseIndex, candidates.indices.contains(idx) else {
             return self
         }
@@ -290,15 +290,31 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
 
         if chosen.isVerb {
             // Do not overwrite an explicit classical Passive reading (e.g. printed فَلُدِغَ / نُشِطَ)
-            // when Buckwalter only lists an Active stem.
-            let llmSaidPassive = self.partOfSpeech.lowercased().contains("passive") || self.arabicTag.contains("مبني للمجهول")
+            // when Buckwalter only lists an Active stem — check POS, Arabic tag, syntaxRole, arguments,
+            // AND explicit printed passive harakat (damma followed by kasra in the source word).
+            let roleLower = self.syntaxRole.lowercased()
+            let argsText = self.arguments.map { "\($0.relation.lowercased()) \($0.note?.lowercased() ?? "")" }.joined(separator: " ")
+            let llmSaidPassive =
+                self.partOfSpeech.lowercased().contains("passive") ||
+                self.arabicTag.contains("مبني للمجهول") ||
+                roleLower.contains("passive") ||
+                self.syntaxRole.contains("مبني للمجهول") ||
+                argsText.contains("deputy subject") ||
+                argsText.contains("نائب فاعل")
+            let sourceHasPrintedPassive = Self.hasExplicitPassiveHarakat(sourceWord)
             let bwIsActive = chosen.englishPOS.lowercased().contains("active") || chosen.arabicTag.contains("مبني للمعلوم")
-            if llmSaidPassive && bwIsActive {
+            if (llmSaidPassive || sourceHasPrintedPassive) && bwIsActive {
+                let upgradedPOS = self.partOfSpeech.lowercased().contains("passive")
+                    ? self.partOfSpeech
+                    : (self.partOfSpeech.isEmpty ? "Verb · Passive" : "\(self.partOfSpeech) · Passive")
+                let upgradedAr = self.arabicTag.contains("مبني للمجهول")
+                    ? self.arabicTag
+                    : (self.arabicTag.isEmpty ? "فعل مبني للمجهول" : "\(self.arabicTag) (مبني للمجهول)")
                 return ContextualWordAnalysis(
                     selectedParseIndex: idx,
                     vocalized: self.vocalized == "—" ? chosen.vocalized : self.vocalized,
-                    partOfSpeech: self.partOfSpeech,
-                    arabicTag: self.arabicTag,
+                    partOfSpeech: upgradedPOS,
+                    arabicTag: upgradedAr,
                     root: lockedRoot,
                     meaningHere: self.meaningHere,
                     actingOnIt: self.actingOnIt,
@@ -368,6 +384,17 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
             morphVerified: true,
             diacritizedLine: self.diacritizedLine
         )
+    }
+
+    /// Detects explicit printed Arabic past-passive vocalization (`ُ ... ِ`, e.g. `فَلُدِغَ`, `لُدِغ`, `نُشِطَ`)
+    /// on the stem so Active-only Buckwalter tables never revert printed passives.
+    private static func hasExplicitPassiveHarakat(_ word: String) -> Bool {
+        let scalars = Array(word.unicodeScalars)
+        guard let dammaIdx = scalars.firstIndex(where: { $0.value == 0x064F }),
+              dammaIdx + 1 < scalars.count else {
+            return false
+        }
+        return scalars[(dammaIdx + 1)...].contains(where: { $0.value == 0x0650 })
     }
 
     var plainTextSummary: String {
