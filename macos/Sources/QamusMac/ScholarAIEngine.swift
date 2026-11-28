@@ -481,7 +481,7 @@ final class ScholarAIEngine {
             "num_ctx": Self.sharedOllamaNumCtx
         ]
         if !useThinking {
-            options["num_predict"] = 750
+            options["num_predict"] = 600
         }
 
         var body: [String: Any] = [

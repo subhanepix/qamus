@@ -17,31 +17,52 @@ actor ClassicalLexiconLoader {
 
         let expandedRoots = Self.expandRootKeys(roots)
         guard !expandedRoots.isEmpty else { return ("", "") }
+        let stems = Self.targetStems(targetWord)
         let targetNorm = Self.normAr(targetWord)
+        let isDefiniteNoun = targetNorm.hasPrefix("ال")
+            || targetNorm.hasPrefix("وال")
+            || targetNorm.hasPrefix("فال")
+            || targetNorm.hasPrefix("بال")
+            || targetNorm.hasPrefix("كال")
+            || targetNorm.hasPrefix("لل")
 
-        // 1. Lane's Lexicon (prioritize entries whose headword matches the target word, then root head)
+        // 1. Lane's Lexicon — stem/plural-aware ranking, noun-vs-verb disambiguation, and sigla stripping
         var laneParts: [String] = []
         for rKey in expandedRoots.prefix(2) {
             guard let hex = Self.firstLetterHex(rKey) else { continue }
             let shard = loadLaneShard(hex: hex, rootURL: webRootURL)
             guard let entries = shard[rKey], !entries.isEmpty else { continue }
 
-            // Reorder so exact/substring match for the clicked word (e.g. قَلَبَة or مُغَلّ) comes first
-            let matching = entries.filter { pair in
-                guard let hw = pair.first else { return false }
-                let n = Self.normAr(hw)
-                return !targetNorm.isEmpty && (n == targetNorm || targetNorm.contains(n) || n.contains(targetNorm))
+            let scored: [(score: Int, pair: [String])] = entries.map { pair in
+                let hwNorm = Self.normAr(pair.first ?? "")
+                let bodyPlain = Self.stripHTML(pair.count > 1 ? pair[1] : "")
+                let bodyNorm = Self.normAr(String(bodyPlain.prefix(350)))
+                let isLaneVerb = Self.isLaneVerbEntry(bodyPlain)
+                var sc = 0
+                if stems.contains(hwNorm) {
+                    sc += 6
+                } else if !hwNorm.isEmpty && stems.contains(where: { $0.hasSuffix(hwNorm) || hwNorm == $0 }) {
+                    sc += 4
+                } else if stems.contains(where: { $0.count >= 3 && bodyNorm.contains($0) }) {
+                    sc += 3
+                }
+                if isDefiniteNoun {
+                    sc += isLaneVerb ? -4 : 3
+                }
+                let headLower = String(bodyPlain.prefix(70)).lowercased()
+                if headLower.contains("see art.") || headLower.contains("q. v.") {
+                    sc -= 3
+                }
+                return (sc, pair)
             }
-            let ordered = matching + entries.filter { pair in
-                !matching.contains(where: { $0.first == pair.first && $0.last == pair.last })
-            }
+            let ordered = scored.sorted { $0.score > $1.score }.map(\.pair)
 
             var rootChunks: [String] = []
-            for pair in ordered.prefix(4) {
+            for pair in ordered.prefix(3) {
                 let hw = pair.first ?? rKey
-                let def = Self.stripHTML(pair.count > 1 ? pair[1] : "")
+                let def = Self.compactLaneDefinition(pair.count > 1 ? pair[1] : "")
                 if !def.isEmpty {
-                    rootChunks.append("\(hw): \(def.prefix(420))")
+                    rootChunks.append("\(hw): \(def)")
                 }
             }
             if !rootChunks.isEmpty {
@@ -49,23 +70,23 @@ actor ClassicalLexiconLoader {
             }
         }
 
-        // 2. Classical Arabic Dictionaries: al-Mufradāt + Mukhtār al-Ṣiḥāḥ
+        // 2. Classical Arabic Dictionaries: al-Mufradāt + Mukhtār al-Ṣiḥāḥ (lean cap for fast local prefill)
         var arParts: [String] = []
         for (folder, label) in [("mukhtar", "Mukhtār al-Ṣiḥāḥ"), ("mufradat", "al-Mufradāt")] {
-            for rKey in expandedRoots.prefix(2) {
+            for rKey in expandedRoots.prefix(1) {
                 guard let hex = Self.firstLetterHex(rKey) else { continue }
                 let shard = loadArabicShard(folder: folder, hex: hex, rootURL: webRootURL)
                 guard let entries = shard[rKey], !entries.isEmpty else { continue }
-                let plain = entries.prefix(2).map { Self.stripHTML($0) }.filter { !$0.isEmpty }.joined(separator: " ")
+                let plain = entries.prefix(1).map { Self.stripHTML($0) }.filter { !$0.isEmpty }.joined(separator: " ")
                 if !plain.isEmpty {
-                    arParts.append("[\(label) · \(rKey)] \(plain.prefix(650))")
+                    arParts.append("[\(label) · \(rKey)] \(plain.prefix(360))")
                 }
             }
         }
 
         return (
-            laneText: String(laneParts.joined(separator: "\n\n").prefix(1400)),
-            arabicDictsText: String(arParts.joined(separator: "\n\n").prefix(1400))
+            laneText: String(laneParts.joined(separator: "\n\n").prefix(1150)),
+            arabicDictsText: String(arParts.joined(separator: "\n\n").prefix(800))
         )
     }
 
@@ -134,6 +155,61 @@ actor ClassicalLexiconLoader {
 
     private static let htmlTagRegex = try! NSRegularExpression(pattern: "<[^>]+>")
     private static let multiSpaceRegex = try! NSRegularExpression(pattern: "\\s+")
+    private static let laneSiglaRegex = try! NSRegularExpression(pattern: "\\((?:[A-Z][a-zA-Z\\-']*[,.;:*& ]*)+\\)")
+    private static let laneVerbHeadRegex = try! NSRegularExpression(pattern: "^\\S+\\s+(?:1[0-2]|[1-9])\\b")
+    private static let procliticRegex = try! NSRegularExpression(pattern: "^(?:وال|فال|بال|كال|لل|ال|و|ف|ب|ل|ك)")
+    private static let suffixRegex = try! NSRegularExpression(pattern: "(?:هما|هم|هن|كم|كن|نا|ها|ات|ين|ون|ان|ت|ه|ة)$")
+
+    /// Generates normalized stem candidates (stripping ال/proclitics, suffixes, and mapping فُعْل -> أَفْعَل singulars).
+    private static func targetStems(_ word: String) -> [String] {
+        let n = normAr(word)
+        guard !n.isEmpty else { return [] }
+        var out: [String] = [n]
+        let r0 = NSRange(n.startIndex..<n.endIndex, in: n)
+        let stripped = procliticRegex.stringByReplacingMatches(in: n, range: r0, withTemplate: "")
+        if !stripped.isEmpty && !out.contains(stripped) { out.append(stripped) }
+        for base in out {
+            let r1 = NSRange(base.startIndex..<base.endIndex, in: base)
+            let s2 = suffixRegex.stringByReplacingMatches(in: base, range: r1, withTemplate: "")
+            if s2.count >= 2 && !out.contains(s2) { out.append(s2) }
+            if base.count == 3 {
+                let af = "ا" + base
+                if !out.contains(af) { out.append(af) }
+            }
+        }
+        return out
+    }
+
+    private static func isLaneVerbEntry(_ plainBody: String) -> Bool {
+        let prefix = String(plainBody.prefix(40))
+        let range = NSRange(prefix.startIndex..<prefix.endIndex, in: prefix)
+        return laneVerbHeadRegex.firstMatch(in: prefix, range: range) != nil
+    }
+
+    /// Strips medieval lexicographer citation clusters like `(S, M, A, K, TA.)` and packs multi-sense `===`/`___` glosses cleanly.
+    private static func compactLaneDefinition(_ html: String) -> String {
+        var s = stripHTML(html)
+        let range = NSRange(s.startIndex..<s.endIndex, in: s)
+        s = laneSiglaRegex.stringByReplacingMatches(in: s, range: range, withTemplate: "")
+        let r2 = NSRange(s.startIndex..<s.endIndex, in: s)
+        s = multiSpaceRegex.stringByReplacingMatches(in: s, range: r2, withTemplate: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.count > 290 && (s.contains("===") || s.contains("___")) {
+            let parts = s
+                .replacingOccurrences(of: "___", with: "===")
+                .components(separatedBy: "===")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            if let first = parts.first {
+                var compact = String(first.prefix(240))
+                for extra in parts.dropFirst().prefix(2) where compact.count < 340 {
+                    compact += " ; " + String(extra.prefix(100))
+                }
+                return compact
+            }
+        }
+        return String(s.prefix(300))
+    }
 
     private static func stripHTML(_ html: String) -> String {
         let range = NSRange(html.startIndex..<html.endIndex, in: html)

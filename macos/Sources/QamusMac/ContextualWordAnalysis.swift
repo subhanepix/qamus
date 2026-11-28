@@ -136,6 +136,7 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
     /// context-aware BERT parser, surfacing confidence and flagging disagreements instead of bluffing.
     func crossChecked(with candidates: [BuckwalterCandidate], camel: CamelAnalysisResponse?, sourceWord: String = "") -> ContextualWordAnalysis {
         let base = anchored(with: candidates, sourceWord: sourceWord)
+            .sanitizedForDisplay(sourceWord: sourceWord)
 
         // Lightweight deterministic i'rab sanity check (catches impossible case/role oxymorons)
         var extraNotes: [String] = []
@@ -384,6 +385,125 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
             morphVerified: true,
             diacritizedLine: self.diacritizedLine
         )
+    }
+
+    /// Deterministic display & fidelity post-guard:
+    /// 1. Ensures `vocalized` is a single word matching `sourceWord` (recovers from phrase/clause spillover).
+    /// 2. Preserves explicit printed harakat on `sourceWord` verbatim (e.g. `فلُدِغَ` never drifts to `فُلِدِغَ`).
+    /// 3. Fixes feminine past `-تْ` tense slips (e.g. `مِيطَتْ` / `حُمَّتْ` mislabeled as imperfect/present).
+    private func sanitizedForDisplay(sourceWord: String) -> ContextualWordAnalysis {
+        let cleanSource = sourceWord.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanSource.isEmpty else { return self }
+
+        let srcNorm = Self.bareArabicSkeleton(cleanSource)
+        var fixedVoc = vocalized.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // 1. Single-word spillover recovery
+        if fixedVoc.isEmpty || fixedVoc == "—" || fixedVoc.contains(where: \.isWhitespace)
+            || (!srcNorm.isEmpty && Self.bareArabicSkeleton(fixedVoc) != srcNorm && fixedVoc.count > cleanSource.count + 6) {
+            let pool = (fixedVoc + " " + (diacritizedLine ?? ""))
+                .components(separatedBy: .whitespacesAndNewlines)
+            let trimSet = CharacterSet(charactersIn: "«»\"'،.؛:!؟()[]")
+            if let hit = pool
+                .map({ $0.trimmingCharacters(in: trimSet) })
+                .first(where: { !srcNorm.isEmpty && Self.bareArabicSkeleton($0) == srcNorm }) {
+                fixedVoc = hit
+            } else if fixedVoc.contains(where: \.isWhitespace) || fixedVoc == "—" || fixedVoc.isEmpty {
+                fixedVoc = cleanSource
+            }
+        }
+
+        // 2. Letter-by-letter printed-harakat preservation
+        fixedVoc = Self.preservePrintedHarakat(modelVoc: fixedVoc, sourceWord: cleanSource)
+
+        // 3. Feminine past `-تْ` tense guard (cannot be present/imperfect without imperfect prefix ي/ت/أ/ن)
+        var fixedPosEn = partOfSpeech
+        var fixedPosAr = arabicTag
+        let vocNorm = Self.bareArabicSkeleton(fixedVoc)
+        let endsPastFemTa = fixedVoc.hasSuffix("تْ") || fixedVoc.hasSuffix("تِ") || fixedVoc.hasSuffix("ت")
+        let startsImperfectPrefix = vocNorm.first.map { "يتأن".contains($0) } ?? false
+        if endsPastFemTa && !startsImperfectPrefix && vocNorm.count >= 3 {
+            let lower = fixedPosEn.lowercased()
+            if lower.contains("imperfect") || lower.contains("present") {
+                fixedPosEn = fixedPosEn
+                    .replacingOccurrences(of: "imperfect", with: "past", options: .caseInsensitive)
+                    .replacingOccurrences(of: "present", with: "past", options: .caseInsensitive)
+                fixedPosAr = fixedPosAr.replacingOccurrences(of: "مضارع", with: "ماضٍ")
+            }
+        }
+
+        if fixedVoc == vocalized && fixedPosEn == partOfSpeech && fixedPosAr == arabicTag {
+            return self
+        }
+        return ContextualWordAnalysis(
+            selectedParseIndex: selectedParseIndex,
+            vocalized: fixedVoc,
+            partOfSpeech: fixedPosEn,
+            arabicTag: fixedPosAr,
+            root: root,
+            meaningHere: meaningHere,
+            actingOnIt: actingOnIt,
+            syntaxRole: syntaxRole,
+            arguments: arguments,
+            clauseTranslation: clauseTranslation,
+            ambiguityNote: ambiguityNote,
+            morphVerified: morphVerified,
+            diacritizedLine: diacritizedLine,
+            camelConfidence: camelConfidence,
+            camelAgreement: camelAgreement,
+            camelAlternative: camelAlternative
+        )
+    }
+
+    private static func bareArabicSkeleton(_ s: String) -> String {
+        let filtered = s.unicodeScalars.filter { sc in
+            let v = sc.value
+            if (0x064B...0x065F).contains(v) || v == 0x0670 || v == 0x0640 { return false }
+            return (0x0621...0x064A).contains(v)
+        }
+        return String(String.UnicodeScalarView(filtered))
+            .replacingOccurrences(of: "أ", with: "ا")
+            .replacingOccurrences(of: "إ", with: "ا")
+            .replacingOccurrences(of: "آ", with: "ا")
+            .replacingOccurrences(of: "ٱ", with: "ا")
+            .replacingOccurrences(of: "ى", with: "ي")
+            .replacingOccurrences(of: "ة", with: "ه")
+    }
+
+    private static func splitArabicLetters(_ s: String) -> [(base: UnicodeScalar, marks: String)] {
+        var out: [(base: UnicodeScalar, marks: String)] = []
+        for sc in s.unicodeScalars {
+            let v = sc.value
+            if (0x064B...0x065F).contains(v) || v == 0x0670 {
+                if !out.isEmpty {
+                    out[out.count - 1].marks.unicodeScalars.append(sc)
+                }
+            } else {
+                out.append((base: sc, marks: ""))
+            }
+        }
+        return out
+    }
+
+    private static func preservePrintedHarakat(modelVoc: String, sourceWord: String) -> String {
+        guard bareArabicSkeleton(modelVoc) == bareArabicSkeleton(sourceWord) else { return modelVoc }
+        let srcL = splitArabicLetters(sourceWord)
+        let modL = splitArabicLetters(modelVoc)
+        guard srcL.count == modL.count, !srcL.isEmpty else { return modelVoc }
+        var out = ""
+        for i in 0..<srcL.count {
+            var marks = srcL[i].marks.isEmpty ? modL[i].marks : srcL[i].marks
+            // If unvoweled prefix ف/و precedes a letter with printed damma (فلُدِغَ), prevent فُ drift
+            if i == 0 && srcL[i].marks.isEmpty
+                && (srcL[i].base.value == 0x0641 || srcL[i].base.value == 0x0648)
+                && srcL.count > 1 && srcL[1].marks.unicodeScalars.contains(where: { $0.value == 0x064F })
+                && marks == "\u{064F}" {
+                marks = "\u{064E}"
+            }
+            out.unicodeScalars.append(srcL[i].base)
+            out += marks
+        }
+        return out
     }
 
     /// Detects explicit printed Arabic past-passive vocalization (`ُ ... ِ`, e.g. `فَلُدِغَ`, `لُدِغ`, `نُشِطَ`)
