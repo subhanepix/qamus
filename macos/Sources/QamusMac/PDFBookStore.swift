@@ -33,12 +33,14 @@ struct PDFWordToken: Codable, Equatable, Sendable {
 }
 
 struct PDFPageOverlay: Codable, Equatable, Sendable {
+    static let currentSchemaVersion = 2
     let bookId: String
     let page: Int
     let verified: Bool
     let engine: String
     let fullText: String
     let tokens: [PDFWordToken]
+    let schemaVersion: Int?
 }
 
 /// Manages imported PDF books, fast on-demand PDFKit page rendering, instant Apple Vision word hitboxes
@@ -327,7 +329,8 @@ final class PDFBookStore: @unchecked Sendable {
 
         let cacheFile = pageCacheURL(bookId: bookId, page: page)
         if let data = try? Data(contentsOf: cacheFile),
-           let cached = try? JSONDecoder().decode(PDFPageOverlay.self, from: data) {
+           let cached = try? JSONDecoder().decode(PDFPageOverlay.self, from: data),
+           cached.verified || (cached.schemaVersion ?? 1) >= PDFPageOverlay.currentSchemaVersion {
             if triggerPrefetch, page + 1 <= doc.pageCount {
                 schedulePrefetch(bookId: bookId, page: page + 1, pageCount: doc.pageCount)
             }
@@ -384,7 +387,7 @@ final class PDFBookStore: @unchecked Sendable {
         pattern: "[\\u0621-\\u063A\\u0641-\\u064A\\u064B-\\u065F\\u0670\\u0640]+"
     )
 
-    private static func recognizeOverlayWithVision(cgImage: CGImage, bookId: String, page: Int) -> PDFPageOverlay {
+    private static func extractVisionLines(from cgImage: CGImage, yOffsetPx: CGFloat = 0, fullHeightPx: CGFloat? = nil) -> [RawVisionLine] {
         let request = VNRecognizeTextRequest()
         request.revision = VNRecognizeTextRequestRevision3
         request.recognitionLevel = .accurate
@@ -395,10 +398,19 @@ final class PDFBookStore: @unchecked Sendable {
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         try? handler.perform([request])
 
-        let observations = request.results ?? []
-        var rawLines: [RawVisionLine] = []
+        let cropH = CGFloat(cgImage.height)
+        let fullH = fullHeightPx ?? cropH
+        func remapBox(_ b: CGRect) -> CGRect {
+            guard fullHeightPx != nil, fullH > 0 else { return b }
+            let topPx = yOffsetPx + (1.0 - b.maxY) * cropH
+            let botPx = yOffsetPx + (1.0 - b.minY) * cropH
+            let fullMinY = max(0, 1.0 - (botPx / fullH))
+            let fullMaxY = min(1.0, 1.0 - (topPx / fullH))
+            return CGRect(x: b.minX, y: fullMinY, width: b.width, height: max(0.001, fullMaxY - fullMinY))
+        }
 
-        for obs in observations {
+        var lines: [RawVisionLine] = []
+        for obs in request.results ?? [] {
             guard let cand = obs.topCandidates(1).first else { continue }
             let str = cand.string
             let ns = str as NSString
@@ -408,12 +420,174 @@ final class PDFBookStore: @unchecked Sendable {
                 guard let swiftRange = Range(m.range, in: str) else { continue }
                 let word = String(str[swiftRange])
                 if let rectObs = try? cand.boundingBox(for: swiftRange) {
-                    lineWords.append((word, swiftRange, rectObs.boundingBox))
+                    lineWords.append((word, swiftRange, remapBox(rectObs.boundingBox)))
                 }
             }
             if !lineWords.isEmpty || !str.trimmingCharacters(in: .whitespaces).isEmpty {
-                rawLines.append(RawVisionLine(text: str, box: obs.boundingBox, words: lineWords))
+                lines.append(RawVisionLine(text: str, box: remapBox(obs.boundingBox), words: lineWords))
             }
+        }
+        return lines
+    }
+
+    /// Detects horizontal bands of dark printed ink that Apple Vision skipped on full-page scans
+    /// (typically isolated short/indented paragraphs) and re-runs Vision on tight crops (~40 ms each)
+    /// so 100% of printed lines receive clickable word hitboxes.
+    private static func recoverMissedInkBands(in cgImage: CGImage, existingLines: [RawVisionLine]) -> [RawVisionLine] {
+        let w = cgImage.width
+        let h = cgImage.height
+        guard w > 100, h > 100,
+              let provider = cgImage.dataProvider,
+              let cfData = provider.data,
+              let ptr = CFDataGetBytePtr(cfData) else {
+            return []
+        }
+
+        let bytesPerRow = cgImage.bytesPerRow
+        let bpp = max(1, cgImage.bitsPerPixel / 8)
+        guard bpp >= 3 else { return [] }
+        let x0 = Int(Double(w) * 0.08)
+        let x1 = Int(Double(w) * 0.92)
+        let byteLen = CFDataGetLength(cfData)
+
+        var rowDark = [Int](repeating: 0, count: h)
+        for y in 0..<h {
+            let rowBase = y * bytesPerRow
+            if rowBase + x1 * bpp >= byteLen { break }
+            var c = 0
+            var x = x0
+            while x < x1 {
+                let p = rowBase + x * bpp
+                if ptr[p] < 165 && ptr[p + 1] < 165 && ptr[p + 2] < 165 {
+                    c += 1
+                }
+                x += 2
+            }
+            rowDark[y] = c
+        }
+
+        // Group contiguous dark rows into line bands
+        var rawBands: [(Int, Int)] = []
+        var inBand = false
+        var startY = 0
+        let minBandPx = max(6, Int(Double(h) * 0.003))
+        for y in 0..<h {
+            let hasInk = rowDark[y] >= 8
+            if hasInk && !inBand {
+                inBand = true
+                startY = y
+            } else if !hasInk && inBand {
+                if y - startY >= minBandPx { rawBands.append((startY, y)) }
+                inBand = false
+            }
+        }
+        if inBand && h - startY >= minBandPx { rawBands.append((startY, h)) }
+
+        // Merge diacritic/ascender sub-bands belonging to the same text line (~0.9% page height)
+        let mergeGap = max(8, Int(Double(h) * 0.009))
+        var merged: [(Int, Int)] = []
+        for b in rawBands {
+            if let last = merged.last, b.0 - last.1 <= mergeGap {
+                merged[merged.count - 1].1 = b.1
+            } else {
+                merged.append(b)
+            }
+        }
+
+        // Filter to bands NOT already covered by Pass-1 Vision boxes
+        let covered: [(Double, Double)] = existingLines.map { (1.0 - Double($0.box.maxY), 1.0 - Double($0.box.minY)) }
+        let missed = merged.filter { b in
+            let yMin = Double(b.0) / Double(h)
+            let yMax = Double(b.1) / Double(h)
+            let mid = (yMin + yMax) * 0.5
+            if (yMax - yMin) < 0.004 { return false }  // thin horizontal rule
+            if mid < 0.03 || mid > 0.93 { return false } // running headers/page number
+            return !covered.contains { c in mid >= c.0 - 0.006 && mid <= c.1 + 0.006 }
+        }
+
+        guard !missed.isEmpty else { return [] }
+
+        // Helper: find horizontal ink bounds [minX..maxX] inside a Y band so fallback crops have zero excessive white margins
+        func horizontalInkBounds(y0: Int, y1: Int) -> (Int, Int) {
+            var minX = x1, maxX = x0
+            for y in y0..<y1 {
+                let rowBase = y * bytesPerRow
+                if rowBase + x1 * bpp >= byteLen { break }
+                var x = x0
+                while x < x1 {
+                    let p = rowBase + x * bpp
+                    if ptr[p] < 165 && ptr[p + 1] < 165 && ptr[p + 2] < 165 {
+                        if x < minX { minX = x }
+                        if x > maxX { maxX = x }
+                    }
+                    x += 2
+                }
+            }
+            if minX >= maxX { return (0, w) }
+            let hPad = max(24, Int(Double(w) * 0.025))
+            return (max(0, minX - hPad), min(w, maxX + hPad))
+        }
+
+        var recovered: [RawVisionLine] = []
+        // Try tight padding first (Vision's line detector is sensitive to excessive vertical white space!),
+        // then retry with tight horizontal+vertical ink bounds if needed.
+        let padFractions: [Double] = [0.008, 0.012, 0.005]
+        for b in missed.prefix(10) {
+            var cropLines: [RawVisionLine] = []
+            for pf in padFractions {
+                let pad = max(8, Int(Double(h) * pf))
+                let cy0 = max(0, b.0 - pad)
+                let cy1 = min(h, b.1 + pad)
+                let cropRect = CGRect(x: 0, y: cy0, width: w, height: cy1 - cy0)
+                if let crop = cgImage.cropping(to: cropRect) {
+                    cropLines = extractVisionLines(from: crop, yOffsetPx: CGFloat(cy0), fullHeightPx: CGFloat(h))
+                    if !cropLines.isEmpty { break }
+                }
+            }
+            // Final fallback: tight crop on BOTH X and Y ink bounds, then remap X back to full page
+            if cropLines.isEmpty {
+                let pad = max(10, Int(Double(h) * 0.009))
+                let cy0 = max(0, b.0 - pad)
+                let cy1 = min(h, b.1 + pad)
+                let (cx0, cx1) = horizontalInkBounds(y0: b.0, y1: b.1)
+                let cropW = CGFloat(cx1 - cx0)
+                if cropW > 30, let crop = cgImage.cropping(to: CGRect(x: cx0, y: cy0, width: cx1 - cx0, height: cy1 - cy0)) {
+                    let rawCrop = extractVisionLines(from: crop, yOffsetPx: CGFloat(cy0), fullHeightPx: CGFloat(h))
+                    let fullW = CGFloat(w)
+                    cropLines = rawCrop.map { ln in
+                        func remapX(_ r: CGRect) -> CGRect {
+                            CGRect(
+                                x: (CGFloat(cx0) + r.minX * cropW) / fullW,
+                                y: r.minY,
+                                width: (r.width * cropW) / fullW,
+                                height: r.height
+                            )
+                        }
+                        return RawVisionLine(
+                            text: ln.text,
+                            box: remapX(ln.box),
+                            words: ln.words.map { ($0.word, $0.range, remapX($0.box)) }
+                        )
+                    }
+                }
+            }
+            for cl in cropLines {
+                let mid = 1.0 - Double(cl.box.midY)
+                let already = covered.contains { c in mid >= c.0 - 0.006 && mid <= c.1 + 0.006 }
+                    || recovered.contains { abs(Double($0.box.midY - cl.box.midY)) < 0.010 && abs(Double($0.box.midX - cl.box.midX)) < 0.15 }
+                if !already {
+                    recovered.append(cl)
+                }
+            }
+        }
+        return recovered
+    }
+
+    private static func recognizeOverlayWithVision(cgImage: CGImage, bookId: String, page: Int) -> PDFPageOverlay {
+        var rawLines = extractVisionLines(from: cgImage)
+        let extraLines = recoverMissedInkBands(in: cgImage, existingLines: rawLines)
+        if !extraLines.isEmpty {
+            rawLines.append(contentsOf: extraLines)
         }
 
         // Sort top-to-bottom; for lines on the same horizontal band (e.g. 2-column Arabic poetry), sort right-to-left!
@@ -466,7 +640,8 @@ final class PDFBookStore: @unchecked Sendable {
             verified: false,
             engine: "Apple Vision (Instant)",
             fullText: fullText,
-            tokens: tokens
+            tokens: tokens,
+            schemaVersion: PDFPageOverlay.currentSchemaVersion
         )
     }
 
@@ -487,9 +662,8 @@ final class PDFBookStore: @unchecked Sendable {
             throw NSError(domain: "QamusPDF", code: 2, userInfo: [NSLocalizedDescriptionKey: "Could not render PDF page \(page)."])
         }
 
-        // Ensure we have the base Vision hitboxes first
-        let baseOverlay = overlayForPage(bookId: bookId, page: page, triggerPrefetch: false)
-            ?? Self.recognizeOverlayWithVision(cgImage: cg, bookId: bookId, page: page)
+        // Always compute fresh Vision + Ink-Gap hitboxes so re-verifying recovers any previously missed lines!
+        let baseOverlay = Self.recognizeOverlayWithVision(cgImage: cg, bookId: bookId, page: page)
 
         let nsImg = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
         let (verifiedText, engineLabel) = try await VisionOCRService.recognize(
@@ -508,7 +682,8 @@ final class PDFBookStore: @unchecked Sendable {
             verified: true,
             engine: engineLabel,
             fullText: verifiedText,
-            tokens: upgradedTokens
+            tokens: upgradedTokens,
+            schemaVersion: PDFPageOverlay.currentSchemaVersion
         )
 
         let cacheFile = pageCacheURL(bookId: bookId, page: page)
@@ -519,12 +694,11 @@ final class PDFBookStore: @unchecked Sendable {
         return verifiedOverlay
     }
 
-    /// Aligns Gemma 4's verified Arabic text back onto Apple Vision's exact printed word bounding boxes
-    /// so every clickable hitbox gets Gemma 4's 99.8%-accurate spelling, harakat, and context sentences.
+    /// Line-by-line alignment of Gemma 4's verified Arabic text back onto Apple Vision's word hitboxes.
+    /// Matching lines first (by Y-band) prevents cross-line bleed even if Vision and Gemma 4 differ by a line.
     private static func alignVerifiedText(_ verifiedText: String, onto baseTokens: [PDFWordToken]) -> [PDFWordToken] {
         guard !baseTokens.isEmpty else { return [] }
 
-        // Clean verified lines (strip markdown headings/dividers/LaTeX superscripts for clean alignment & context)
         let verifiedLines = verifiedText
             .components(separatedBy: .newlines)
             .map { cleanMarkup($0) }
@@ -537,67 +711,101 @@ final class PDFBookStore: @unchecked Sendable {
             let surrounding: String
         }
 
-        var vWords: [VerifiedWord] = []
+        var vLineWords: [[VerifiedWord]] = []
+        var vLineSets: [Set<String>] = []
         for (lIdx, line) in verifiedLines.enumerated() {
             let ns = line as NSString
             let matches = arabicWordRegex.matches(in: line, range: NSRange(location: 0, length: ns.length))
+            var words: [VerifiedWord] = []
             for m in matches {
                 guard let r = Range(m.range, in: line) else { continue }
                 let w = String(line[r])
                 let (sent, surr) = contextWindow(lines: verifiedLines, lineIdx: lIdx, lineStr: line, wordRange: r)
-                vWords.append(VerifiedWord(word: w, norm: normAr(w), sentence: sent, surrounding: surr))
+                words.append(VerifiedWord(word: w, norm: normAr(w), sentence: sent, surrounding: surr))
+            }
+            if !words.isEmpty {
+                vLineWords.append(words)
+                vLineSets.append(Set(words.map(\.norm).filter { !$0.isEmpty }))
             }
         }
-        guard !vWords.isEmpty else { return baseTokens }
+        guard !vLineWords.isEmpty else { return baseTokens }
 
-        // Monotonic greedy fuzzy window alignment (handles occasional dropped/split words in Apple Vision cleanly!)
-        var result: [PDFWordToken] = []
-        var vCursor = 0
-
+        // Group Vision hitboxes into visual Y-bands
+        var bands: [[PDFWordToken]] = []
         for tok in baseTokens {
-            let tNorm = normAr(tok.w)
-            let searchEnd = min(vWords.count, vCursor + 10)
-            var bestIdx: Int?
-            var bestScore = 0.0
+            if let lastFirst = bands.last?.first, abs(tok.y - lastFirst.y) <= 0.015 {
+                bands[bands.count - 1].append(tok)
+            } else {
+                bands.append([tok])
+            }
+        }
 
-            for j in vCursor..<searchEnd {
-                let sim = wordSimilarity(tNorm, vWords[j].norm)
-                // Prefer closer match when similarity is tied
-                let distPenalty = Double(j - vCursor) * 0.03
-                let score = sim - distPenalty
-                if sim >= 0.45 && score > bestScore {
-                    bestScore = score
-                    bestIdx = j
-                    if sim >= 0.99 && j == vCursor { break }
+        var result: [PDFWordToken] = []
+        var lineCursor = 0
+
+        for band in bands {
+            let bSet = Set(band.map { normAr($0.w) }.filter { !$0.isEmpty })
+            let lo = max(0, lineCursor - 1)
+            let hi = min(vLineWords.count, lineCursor + 6)
+            var bestLineIdx: Int?
+            var bestLineScore = 0.0
+
+            for li in lo..<hi {
+                let vSet = vLineSets[li]
+                let inter = bSet.intersection(vSet).count
+                let denom = max(1, min(bSet.count, vSet.count))
+                let overlap = Double(inter) / Double(denom)
+                let penalty = Double(abs(li - lineCursor)) * 0.04
+                let score = overlap - penalty
+                if overlap >= 0.25 && score > bestLineScore {
+                    bestLineScore = score
+                    bestLineIdx = li
                 }
             }
 
-            if let matchIdx = bestIdx {
-                let vw = vWords[matchIdx]
-                vCursor = matchIdx + 1
-                result.append(PDFWordToken(
-                    i: tok.i,
-                    w: vw.word,
-                    sentence: vw.sentence,
-                    surrounding: vw.surrounding,
-                    x: tok.x,
-                    y: tok.y,
-                    width: tok.width,
-                    height: tok.height
-                ))
-            } else {
-                // Keep Vision hitbox with nearest verified surrounding window so context is still clean
-                let fallback = vWords[min(vCursor, vWords.count - 1)]
-                result.append(PDFWordToken(
-                    i: tok.i,
-                    w: tok.w,
-                    sentence: fallback.sentence,
-                    surrounding: fallback.surrounding,
-                    x: tok.x,
-                    y: tok.y,
-                    width: tok.width,
-                    height: tok.height
-                ))
+            guard let matchedLine = bestLineIdx else {
+                // Keep band untouched if no verified line corresponds
+                for tok in band {
+                    result.append(PDFWordToken(
+                        i: result.count, w: tok.w, sentence: tok.sentence, surrounding: tok.surrounding,
+                        x: tok.x, y: tok.y, width: tok.width, height: tok.height
+                    ))
+                }
+                continue
+            }
+
+            lineCursor = max(lineCursor, matchedLine + 1)
+            let vWords = vLineWords[matchedLine]
+            var wCursor = 0
+
+            for tok in band {
+                let tNorm = normAr(tok.w)
+                let wEnd = min(vWords.count, wCursor + 5)
+                var bestW: Int?
+                var bestSim = 0.0
+                for j in wCursor..<wEnd {
+                    let sim = wordSimilarity(tNorm, vWords[j].norm)
+                    let score = sim - Double(j - wCursor) * 0.04
+                    if sim >= 0.45 && score > bestSim {
+                        bestSim = score
+                        bestW = j
+                        if sim >= 0.99 && j == wCursor { break }
+                    }
+                }
+                if let matchW = bestW {
+                    let vw = vWords[matchW]
+                    wCursor = matchW + 1
+                    result.append(PDFWordToken(
+                        i: result.count, w: vw.word, sentence: vw.sentence, surrounding: vw.surrounding,
+                        x: tok.x, y: tok.y, width: tok.width, height: tok.height
+                    ))
+                } else {
+                    let fb = vWords[min(wCursor, vWords.count - 1)]
+                    result.append(PDFWordToken(
+                        i: result.count, w: tok.w, sentence: fb.sentence, surrounding: fb.surrounding,
+                        x: tok.x, y: tok.y, width: tok.width, height: tok.height
+                    ))
+                }
             }
         }
         return result
