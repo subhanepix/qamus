@@ -2651,6 +2651,33 @@ window.qamus = {
     renderGrammarTray();
     syncPrimarySaveBtn();
     if (route().name !== 'text' && route().name !== 'book') renderInspector();
+
+    // Auto-heal the dictionary inspector when an unverified OCR typo (e.g. ددتُ -> وَدِدْتُ)
+    // or rare inflection returned "No entry found", using Gemma 4's verified vocalized word or root!
+    if (a && typeof a === 'object' && !a.error && cur.model?.kind === 'fallback') {
+      const cands = [];
+      if (a.vocalized && a.vocalized !== '—' && norm(a.vocalized) !== norm(cur.q)) cands.push(a.vocalized);
+      if (a.root) {
+        const compactRoot = a.root.replace(/\s+/g, '');
+        if (compactRoot.length >= 2) cands.push(compactRoot);
+      }
+      for (const cand of cands) {
+        const res = resolveWithHamzaFallback(cand);
+        if (res.kind === 'roots' && res.roots?.length) {
+          const targetSeq = lookSeq;
+          const savedCtx = cur.ctx;
+          const savedAnalysis = cur.analysis;
+          loadHw(res.roots).then(() => {
+            if (targetSeq !== lookSeq || !cur) return;
+            const healed = buildModel(cand, res);
+            cur = { ...cur, model: healed, ctx: savedCtx, analysis: savedAnalysis };
+            renderInspector();
+            syncPrimarySaveBtn();
+          }).catch(() => {});
+          break;
+        }
+      }
+    }
   },
   openBook(bookId, page = 1) {
     refreshBooks().then(() => go(`#/book/${encodeURIComponent(bookId)}/${page || 1}`));
