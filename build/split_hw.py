@@ -6,7 +6,7 @@
   data/hw/cNNN.json    {"e": {entryId: definition}, "f": {formIndex: definition}} for the roots of chunk NNN
 
 Roots are taken in id order, ROOTS_PER_CHUNK at a time; a word or verb form goes in its root's chunk.
-Run after build.py (and before deploying):  python3 -I build/split_hw.py data/
+Run after build.py and fix_hw_ocr.py (and before deploying):  python3 -I build/split_hw.py data/
 """
 import json, os, sys
 

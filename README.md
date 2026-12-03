@@ -143,8 +143,9 @@ Each username has one JSON document: `history`, `folders`, `cards`, `reviews` an
 ## Rebuilding the data
 ```
 python3 build/build.py <hanswehr.sqlite> <pyaramorph data dir> data/
+python3 build/fix_hw_ocr.py data/
 python3 build/build_extra.py <wiktionary stardict dir> <lanelexicon.sqlite> data/
 python3 build/build_arabic.py <23636.epub> <23193.epub> data/ [<Mufradat.JK001150-ara1>]
 python3 build/split_hw.py data/
 ```
-Run them in that order: `split_hw.py` makes the app's copy of Hans Wehr (`data/hw/`) from `hw.json`, which the other scripts read; `build_extra.py` adds to the index that `build.py` writes, and `build_arabic.py` files its entries under Hans Wehr's roots. The two EPUBs are at `old.shamela.ws/epubs/236/23636.epub` and `old.shamela.ws/epubs/231/23193.epub`; the optional OpenITI text (for al-Mufradāt's Qur'an quote marks) is in the [0525AH](https://github.com/OpenITI/0525AH/tree/master/data/0502RaghibIsbahani/0502RaghibIsbahani.Mufradat) repository.
+Run them in that order: `fix_hw_ocr.py` corrects scanning errors in Hans Wehr's text inside `hw.json` (transliteration letters, page numbers mixed into definitions, hamzas in vowelled verbs, and the hand-checked misspellings in `build/hw_fixes.tsv`); `split_hw.py` makes the app's copy of Hans Wehr (`data/hw/`) from `hw.json`, which the other scripts read; `build_extra.py` adds to the index that `build.py` writes, and `build_arabic.py` files its entries under Hans Wehr's roots. The two EPUBs are at `old.shamela.ws/epubs/236/23636.epub` and `old.shamela.ws/epubs/231/23193.epub`; the optional OpenITI text (for al-Mufradāt's Qur'an quote marks) is in the [0525AH](https://github.com/OpenITI/0525AH/tree/master/data/0502RaghibIsbahani/0502RaghibIsbahani.Mufradat) repository.
