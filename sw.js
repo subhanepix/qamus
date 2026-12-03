@@ -2,7 +2,7 @@
 // never force devices to re-download ~14 MB of static lexicon JSON.
 const PREFIX = 'qamus-';
 const SHELL_CACHE = PREFIX + 'shell-v32';
-const DATA_CACHE = PREFIX + 'data-v1';
+const DATA_CACHE = PREFIX + 'data-v2';
 
 const SHELL = [
   './',
