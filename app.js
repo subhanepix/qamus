@@ -74,8 +74,10 @@ const loadPill = $('#load-pill');
 const railScroll = $('#rail-scroll');
 
 // ---------- Theme & Typography Preferences ----------
-const THEMES = ['paper', 'sepia', 'night'];
-const THEME_LABELS = { paper: 'Paper', sepia: 'Sepia', night: 'Night' };
+const THEMES = ['paper', 'night', 'sepia'];
+const THEME_LABELS = { paper: 'Washi', night: 'Prussian', sepia: 'Aged' };
+const THEME_COLORS = { paper: '#f3ecda', night: '#0d1d31', sepia: '#e9dec4' };
+const THEME_KEY = 'qamus.ui.theme.v3';
 const AR_FONTS = [
   { id: 'amiri', name: 'Amiri', desc: 'Classical book Naskh', sample: 'الكِتَابُ وَالقَلَمُ' },
   { id: 'scheherazade', name: 'Scheherazade New', desc: 'Crisp scholarly marks', sample: 'الكِتَابُ وَالقَلَمُ' },
@@ -83,16 +85,18 @@ const AR_FONTS = [
 ];
 
 function getTheme() {
-  const saved = lsGet('qamus.ui.theme');
+  const saved = lsGet(THEME_KEY);
   if (THEMES.includes(saved)) return saved;
-  return matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'paper';
+  return 'paper';
 }
-function applyTheme(t) {
+function applyTheme(t, persist = true) {
   const next = THEMES.includes(t) ? t : 'paper';
   document.documentElement.dataset.theme = next;
-  lsSet('qamus.ui.theme', next);
+  if (persist) lsSet(THEME_KEY, next);
   const lbl = $('#theme-label');
   if (lbl) lbl.textContent = THEME_LABELS[next];
+  const meta = $('#meta-theme-color');
+  if (meta) meta.setAttribute('content', THEME_COLORS[next]);
 }
 function getArFont() {
   const f = lsGet('qamus.ui.arFont');
@@ -104,7 +108,7 @@ function applyArFont(f) {
   lsSet('qamus.ui.arFont', next);
 }
 
-applyTheme(getTheme());
+applyTheme(getTheme(), false);
 applyArFont(getArFont());
 
 // ---------- App View State ----------
@@ -2005,15 +2009,15 @@ function renderSettingsView() {
         <div class="theme-swatches">
           <button type="button" class="swatch-btn" data-set-theme="paper" aria-pressed="${curTheme === 'paper'}">
             <span class="swatch-preview sw-paper" lang="ar">قاموس</span>
-            <span>Paper Light</span>
-          </button>
-          <button type="button" class="swatch-btn" data-set-theme="sepia" aria-pressed="${curTheme === 'sepia'}">
-            <span class="swatch-preview sw-sepia" lang="ar">قاموس</span>
-            <span>Parchment Sepia</span>
+            <span>Washi Wave</span>
           </button>
           <button type="button" class="swatch-btn" data-set-theme="night" aria-pressed="${curTheme === 'night'}">
             <span class="swatch-preview sw-night" lang="ar">قاموس</span>
-            <span>Obsidian Night</span>
+            <span>Deep Prussian</span>
+          </button>
+          <button type="button" class="swatch-btn" data-set-theme="sepia" aria-pressed="${curTheme === 'sepia'}">
+            <span class="swatch-preview sw-sepia" lang="ar">قاموس</span>
+            <span>Aged Print</span>
           </button>
         </div>
       </section>

@@ -40,6 +40,7 @@ final class ScholarAIEngine {
     private var didPrewarmThisSession = false
     var isGenerating = false
     var structuredAnalysis: ContextualWordAnalysis?
+    var partialAnalysis: PartialWordAnalysis?
     var outputText = ""
     var activeTitle = ""
     var statusLabel = ""
@@ -49,6 +50,9 @@ final class ScholarAIEngine {
     private static let maxCacheEntries = 120
     private var analysisCache: [String: ContextualWordAnalysis] = [:]
     private var analysisCacheOrder: [String] = []
+    /// Per-line clause translation + vocalized clause, shared by every word clicked in that line. The first word's
+    /// answer generates them; later words get them as input instead of re-writing ~60 output tokens (~1 s of decode).
+    private var clauseCache: [String: ClauseContext] = [:]
     private(set) var cachedEntryCount: Int = 0
 
     private var currentTask: Task<Void, Never>?
@@ -60,6 +64,9 @@ final class ScholarAIEngine {
     let classicalLexicon = ClassicalLexiconLoader()
     let camelClient = CamelSidecarClient()
     let pageBriefService = PageBriefService()
+    let rootEssenceService = RootEssenceService()
+    /// Eval/debug hook: receives (system instructions, user prompt) for each word analysis. Nil in the app.
+    var promptObserver: ((String, String) -> Void)?
 
     func loadMorphology(from webRootURL: URL) {
         let analyzer = morphAnalyzer
@@ -118,10 +125,15 @@ final class ScholarAIEngine {
         cachedEntryCount = analysisCache.count
     }
 
-    func clearCache() {
+    func invalidateCachesForContextChange() {
+        clauseCache.removeAll()
         analysisCache.removeAll()
         analysisCacheOrder.removeAll()
         cachedEntryCount = 0
+    }
+
+    func clearCache() {
+        invalidateCachesForContextChange()
         pageBriefService.clearCache()
     }
 
@@ -320,6 +332,7 @@ final class ScholarAIEngine {
         runID &+= 1
         currentTask?.cancel()
         currentTask = nil
+        partialAnalysis = nil
         isGenerating = false
         statusLabel = ""
     }
@@ -327,6 +340,7 @@ final class ScholarAIEngine {
     func clear() {
         cancel()
         structuredAnalysis = nil
+        partialAnalysis = nil
         outputText = ""
         activeTitle = ""
         errorMessage = nil
@@ -351,64 +365,39 @@ final class ScholarAIEngine {
                 return
             }
 
+            pageBriefService.yieldToWordAnalysis()
+            rootEssenceService.yieldToWordAnalysis()
             isGenerating = true
             structuredAnalysis = nil
+            partialAnalysis = nil
             statusLabel = (backendMode == .localOpenAI && isReasoningModel && enableGrammarReasoning)
                 ? "Parsing grammar & context (\(localModelName))…"
                 : "Analyzing word in context…"
 
-            let instructions = ScholarPrompts.structuredSystemInstructions()
-            let analyzer = morphAnalyzer
-            let lexicon = classicalLexicon
-            let camel = camelClient
-            let activeBackend = backendMode
-            let camelSentence = surrounding.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? line : surrounding
-            let activeBrief = pageBriefService.activeBrief()
-            let activeFootnotes = pageBriefService.activeFootnotes()
-            let occurrenceIndex = snapshot.deskContextOccurrence
-
             currentTask = Task {
+                var stats = HarnessStats(word: word, model: self.activeModelLabel)
                 do {
-                    async let bwTask = analyzer.analyze(word)
-                    async let camelTask = camel.analyze(sentence: camelSentence, targetWord: word, occurrence: occurrenceIndex)
-                    let candidates = await bwTask
-                    let camelResult = await camelTask
-
-                    // Enrich Desk & PDF clicks with Lane's Lexicon, al-Mufradāt, and Mukhtār al-Ṣiḥāḥ in <0.5 ms!
-                    var enrichedSnapshot = snapshot
-                    if enrichedSnapshot.laneText.isEmpty || enrichedSnapshot.arabicDictsText.isEmpty {
-                        let allRoots = snapshot.roots + candidates.compactMap(\.root)
-                        let classical = await lexicon.lookup(roots: allRoots, targetWord: word)
-                        if enrichedSnapshot.laneText.isEmpty { enrichedSnapshot.laneText = classical.laneText }
-                        if enrichedSnapshot.arabicDictsText.isEmpty { enrichedSnapshot.arabicDictsText = classical.arabicDictsText }
-                    }
-
-                    let prompt = ScholarPrompts.structuredPrompt(
-                        word: word,
-                        line: line,
-                        surrounding: surrounding,
-                        snapshot: enrichedSnapshot,
-                        backendMode: activeBackend,
-                        morphCandidates: candidates,
-                        camelResult: camelResult,
-                        pageBrief: activeBrief,
-                        pageFootnotes: activeFootnotes,
-                        occurrenceHint: occurrenceIndex
+                    let (checked, runStats) = try await self.analyzeWord(
+                        word: word, line: line, surrounding: surrounding, snapshot: snapshot,
+                        reuseClause: !bypassCache,   // "Re-run" regenerates the clause too
+                        onPartial: { partial in
+                            guard self.runID == myRun, self.structuredAnalysis == nil else { return }
+                            self.partialAnalysis = partial
+                        }
                     )
-                    let rawResult: ContextualWordAnalysis
-                    switch activeBackend {
-                    case .appleOnDevice:
-                        rawResult = try await callAppleStructured(instructions: instructions, prompt: prompt)
-                    case .localOpenAI:
-                        rawResult = try await callLocalStructured(instructions: instructions, prompt: prompt)
-                    }
-                    try Task.checkCancellation()
-                    let checked = rawResult.crossChecked(with: candidates, camel: camelResult, sourceWord: word)
+                    stats = runStats
                     self.storeCachedAnalysis(checked, forKey: cacheKey)
+                    HarnessLog.append(stats)
                     guard self.runID == myRun else { return }
+                    self.partialAnalysis = nil
                     self.structuredAnalysis = checked
                 } catch {
+                    if !Self.isCancellation(error) {
+                        stats.error = error.localizedDescription
+                        HarnessLog.append(stats)
+                    }
                     guard self.runID == myRun else { return }   // superseded: the newer run owns the state
+                    self.partialAnalysis = nil
                     if !Self.isCancellation(error) { self.errorMessage = error.localizedDescription }
                 }
                 guard self.runID == myRun else { return }
@@ -442,27 +431,143 @@ final class ScholarAIEngine {
         }
     }
 
+    var activeModelLabel: String {
+        backendMode == .appleOnDevice ? "apple-on-device" : localModelName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The whole word-in-context pipeline (Buckwalter + CAMeL + classical lexicons -> prompt -> LLM -> deterministic
+    /// cross-checks), awaitable and with timings. `run(action:)` wraps it for the UI; the eval runner calls it directly.
+    func analyzeWord(
+        word: String,
+        line: String,
+        surrounding: String,
+        snapshot: CurrentLookupSnapshot,
+        reuseClause: Bool = true,
+        readingContextOverride: ReadingContext? = nil,
+        onPartial: (@MainActor @Sendable (PartialWordAnalysis) -> Void)? = nil
+    ) async throws -> (ContextualWordAnalysis, HarnessStats) {
+        let clock = ContinuousClock()
+        let t0 = clock.now
+        var stats = HarnessStats(word: word, model: activeModelLabel)
+        let instructions = ScholarPrompts.structuredSystemInstructions()
+        let activeBackend = backendMode
+        let camelSentence = surrounding.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? line : surrounding
+        let activeCtx = readingContextOverride ?? pageBriefService.activeContext()
+        let activeFootnotes = pageBriefService.activeFootnotes()
+        let occurrenceIndex = snapshot.deskContextOccurrence
+        let clauseKey = "\(activeModelLabel)|\(line.trimmingCharacters(in: .whitespacesAndNewlines))"
+        // Apple's on-device schema is fixed, so reuse is local-model only.
+        let knownClause = (reuseClause && activeBackend == .localOpenAI) ? clauseCache[clauseKey] : nil
+
+        async let bwTask = morphAnalyzer.analyze(word)
+        async let camelTask = camelClient.analyze(sentence: camelSentence, targetWord: word, occurrence: occurrenceIndex)
+        let candidates = await bwTask
+        let camelResult = await camelTask
+
+        // Enrich Desk & PDF clicks with Lane's Lexicon, al-Mufradāt, and Mukhtār al-Ṣiḥāḥ.
+        var enrichedSnapshot = snapshot
+        if enrichedSnapshot.laneText.isEmpty || enrichedSnapshot.arabicDictsText.isEmpty {
+            let allRoots = snapshot.roots + candidates.compactMap(\.root)
+            let classical = await classicalLexicon.lookup(roots: allRoots, targetWord: word)
+            if enrichedSnapshot.laneText.isEmpty { enrichedSnapshot.laneText = classical.laneText }
+            if enrichedSnapshot.arabicDictsText.isEmpty { enrichedSnapshot.arabicDictsText = classical.arabicDictsText }
+        }
+
+        let prompt = ScholarPrompts.structuredPrompt(
+            word: word,
+            line: line,
+            surrounding: surrounding,
+            snapshot: enrichedSnapshot,
+            backendMode: activeBackend,
+            morphCandidates: candidates,
+            camelResult: camelResult,
+            readingContext: activeCtx,
+            pageFootnotes: activeFootnotes,
+            occurrenceHint: occurrenceIndex,
+            knownClause: knownClause
+        )
+        promptObserver?(instructions, prompt)
+        stats.prepMs = Self.ms(clock.now - t0)
+        stats.promptChars = instructions.count + prompt.count
+        stats.buckwalterParses = candidates.count
+        stats.camelUsed = camelResult != nil
+        stats.clauseReused = knownClause != nil
+
+        let tLLM = clock.now
+        let rawResult: ContextualWordAnalysis
+        switch activeBackend {
+        case .appleOnDevice:
+            rawResult = try await callAppleStructured(instructions: instructions, prompt: prompt)
+        case .localOpenAI:
+            let streamObserver: (@MainActor @Sendable (PartialWordAnalysis) -> Void)? = onPartial.map { cb in
+                { @MainActor @Sendable partial in
+                    let merged = PartialWordAnalysis(
+                        clauseTranslation: partial.clauseTranslation ?? knownClause?.translation,
+                        meaningHere: partial.meaningHere,
+                        contextNote: partial.contextNote
+                    )
+                    cb(merged)
+                }
+            }
+            let (result, timings) = try await callLocalStructured(
+                instructions: instructions, prompt: prompt, includeClause: knownClause == nil, onPartial: streamObserver
+            )
+            rawResult = knownClause.map { result.withClause($0, sourceWord: word) } ?? result
+            stats.apply(timings)
+        }
+        try Task.checkCancellation()
+        stats.llmMs = Self.ms(clock.now - tLLM)
+        if knownClause != nil {
+            clauseCache[clauseKey] = ClauseContext(translation: rawResult.clauseTranslation, vocalized: rawResult.diacritizedLine)
+        } else if activeBackend == .localOpenAI, !rawResult.clauseTranslation.isEmpty {
+            if clauseCache.count > 300 { clauseCache.removeAll() }
+            clauseCache[clauseKey] = ClauseContext(translation: rawResult.clauseTranslation, vocalized: rawResult.diacritizedLine)
+        }
+        let checked = rawResult.withPhraseNote(from: activeCtx, sourceWord: word)
+            .crossChecked(with: candidates, camel: camelResult, sourceWord: word)
+        stats.totalMs = Self.ms(clock.now - t0)
+        return (checked, stats)
+    }
+
+    nonisolated private static func ms(_ d: Duration) -> Int {
+        let c = d.components
+        return Int(c.seconds * 1000 + c.attoseconds / 1_000_000_000_000_000)
+    }
+
     // MARK: - Structured JSON-Schema Analysis
 
-    private func callLocalStructured(instructions: String, prompt: String) async throws -> ContextualWordAnalysis {
+    private func callLocalStructured(
+        instructions: String,
+        prompt: String,
+        includeClause: Bool,
+        onPartial: (@MainActor @Sendable (PartialWordAnalysis) -> Void)? = nil
+    ) async throws -> (ContextualWordAnalysis, OllamaTimings?) {
         if isOllamaEndpoint {
-            return try await callOllamaStructuredChat(instructions: instructions, prompt: prompt)
+            return try await callOllamaStructuredChat(
+                instructions: instructions,
+                prompt: prompt,
+                includeClause: includeClause,
+                onPartial: onPartial
+            )
         } else {
-            return try await callGenericOpenAIStructured(instructions: instructions, prompt: prompt)
+            return (try await callGenericOpenAIStructured(instructions: instructions, prompt: prompt, includeClause: includeClause), nil)
         }
     }
 
     private func callOllamaStructuredChat(
         instructions: String,
         prompt: String,
-        forcePromptedJSON: Bool = false
-    ) async throws -> ContextualWordAnalysis {
+        includeClause: Bool = true,
+        forcePromptedJSON: Bool = false,
+        onPartial: (@MainActor @Sendable (PartialWordAnalysis) -> Void)? = nil
+    ) async throws -> (ContextualWordAnalysis, OllamaTimings?) {
         guard let url = URL(string: "\(ollamaBaseURL)/api/chat") else {
             throw NSError(domain: "QamusAI", code: 2, userInfo: [NSLocalizedDescriptionKey: "Invalid Ollama URL."])
         }
 
         let useThinking = isReasoningModel && enableGrammarReasoning
         let useSchemaFormat = !useThinking && !forcePromptedJSON && modelSupportsStructuredFormat
+        let wantsStream = (onPartial != nil)
 
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -473,11 +578,13 @@ final class ScholarAIEngine {
         if useSchemaFormat {
             finalPrompt = prompt
         } else {
-            finalPrompt = "\(prompt)\n\n\(ScholarPrompts.promptedJSONSuffix(useThinking: useThinking))"
+            finalPrompt = "\(prompt)\n\n\(ScholarPrompts.promptedJSONSuffix(useThinking: useThinking, includeClause: includeClause))"
         }
 
+        // Greedy + fixed seed: the same click always gets the same iʿrāb (and the eval is reproducible).
         var options: [String: Any] = [
-            "temperature": 0.1,
+            "temperature": 0,
+            "seed": 7,
             "num_ctx": Self.sharedOllamaNumCtx
         ]
         if !useThinking {
@@ -486,7 +593,7 @@ final class ScholarAIEngine {
 
         var body: [String: Any] = [
             "model": localModelName,
-            "stream": false,
+            "stream": wantsStream,
             "keep_alive": "30m",
             "options": options,
             "messages": [
@@ -498,9 +605,86 @@ final class ScholarAIEngine {
             body["think"] = useThinking
         }
         if useSchemaFormat {
-            body["format"] = ScholarPrompts.analysisJSONSchema()
+            body["format"] = ScholarPrompts.analysisJSONSchema(includeClause: includeClause)
         }
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        if wantsStream {
+            let (bytes, response) = try await URLSession.shared.bytes(for: req)
+            try Task.checkCancellation()
+
+            guard let http = response as? HTTPURLResponse else {
+                throw NSError(domain: "QamusAI", code: 3, userInfo: [NSLocalizedDescriptionKey: "No HTTP response from Ollama."])
+            }
+            // Check 501 format fallback before reading the stream body.
+            if http.statusCode == 501 && useSchemaFormat {
+                formatUnsupportedModels.insert(localModelName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+                return try await callOllamaStructuredChat(
+                    instructions: instructions,
+                    prompt: prompt,
+                    includeClause: includeClause,
+                    forcePromptedJSON: true,
+                    onPartial: onPartial
+                )
+            }
+            guard (200...299).contains(http.statusCode) else {
+                var errData = Data()
+                for try await b in bytes {
+                    errData.append(b)
+                    if errData.count > 1024 { break }
+                }
+                let text = String(data: errData, encoding: .utf8) ?? "HTTP \(http.statusCode)"
+                throw NSError(domain: "QamusAI", code: 3, userInfo: [NSLocalizedDescriptionKey: "Ollama error (\(http.statusCode)): \(text.prefix(240))"])
+            }
+
+            var contentAcc = ""
+            var thinkingAcc = ""
+            var finalJSON: [String: Any] = [:]
+            var lastPartial: PartialWordAnalysis?
+
+            for try await line in bytes.lines {
+                try Task.checkCancellation()
+                guard let lineData = line.data(using: .utf8),
+                      let obj = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any] else { continue }
+                if let message = obj["message"] as? [String: Any] {
+                    if let chunk = message["content"] as? String, !chunk.isEmpty {
+                        contentAcc += chunk
+                        if !useThinking, let cb = onPartial,
+                           let partial = ContextualWordAnalysis.extractPartialFields(from: contentAcc),
+                           partial != lastPartial {
+                            lastPartial = partial
+                            cb(partial)
+                        }
+                    }
+                    if let th = message["thinking"] as? String, !th.isEmpty {
+                        thinkingAcc += th
+                    }
+                }
+                if (obj["done"] as? Bool) == true {
+                    finalJSON = obj
+                    break
+                }
+            }
+
+            var timings = OllamaTimings(finalJSON)
+            timings.formatFallback = forcePromptedJSON
+            let content = contentAcc.trimmingCharacters(in: .whitespacesAndNewlines)
+            if content.isEmpty {
+                let thinking = thinkingAcc.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !thinking.isEmpty {
+                    if let recovered = try? decodeAnalysis(from: thinking) {
+                        return (recovered, timings)
+                    }
+                    throw NSError(
+                        domain: "QamusAI",
+                        code: 4,
+                        userInfo: [NSLocalizedDescriptionKey: "\(localModelName) finished thinking without outputting a JSON card. Try turning off 'Grammar reasoning pass' for fast schema-guaranteed output."]
+                    )
+                }
+                throw NSError(domain: "QamusAI", code: 4, userInfo: [NSLocalizedDescriptionKey: "Ollama returned an empty response."])
+            }
+            return (try decodeAnalysis(from: content), timings)
+        }
 
         let (data, response) = try await URLSession.shared.data(for: req)
         try Task.checkCancellation()
@@ -511,7 +695,7 @@ final class ScholarAIEngine {
         // Graceful fallback if Ollama's runner (e.g. MLX runner for Gemma 4) returns HTTP 501 on `format`.
         if http.statusCode == 501 && useSchemaFormat {
             formatUnsupportedModels.insert(localModelName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
-            return try await callOllamaStructuredChat(instructions: instructions, prompt: prompt, forcePromptedJSON: true)
+            return try await callOllamaStructuredChat(instructions: instructions, prompt: prompt, includeClause: includeClause, forcePromptedJSON: true)
         }
         guard (200...299).contains(http.statusCode) else {
             let text = String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)"
@@ -522,13 +706,15 @@ final class ScholarAIEngine {
               let message = json["message"] as? [String: Any] else {
             throw NSError(domain: "QamusAI", code: 4, userInfo: [NSLocalizedDescriptionKey: "Unexpected empty response from Ollama."])
         }
+        var timings = OllamaTimings(json)
+        timings.formatFallback = forcePromptedJSON
 
         let content = (message["content"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if content.isEmpty {
             let thinking = (message["thinking"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if !thinking.isEmpty {
                 if let recovered = try? decodeAnalysis(from: thinking) {
-                    return recovered
+                    return (recovered, timings)
                 }
                 throw NSError(
                     domain: "QamusAI",
@@ -539,10 +725,10 @@ final class ScholarAIEngine {
             throw NSError(domain: "QamusAI", code: 4, userInfo: [NSLocalizedDescriptionKey: "Ollama returned an empty response."])
         }
 
-        return try decodeAnalysis(from: content)
+        return (try decodeAnalysis(from: content), timings)
     }
 
-    private func callGenericOpenAIStructured(instructions: String, prompt: String) async throws -> ContextualWordAnalysis {
+    private func callGenericOpenAIStructured(instructions: String, prompt: String, includeClause: Bool) async throws -> ContextualWordAnalysis {
         guard let url = URL(string: localEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)) else {
             throw NSError(domain: "QamusAI", code: 2, userInfo: [NSLocalizedDescriptionKey: "Invalid local endpoint URL."])
         }
@@ -560,7 +746,7 @@ final class ScholarAIEngine {
                 "json_schema": [
                     "name": "contextual_word_analysis",
                     "strict": true,
-                    "schema": ScholarPrompts.analysisJSONSchema()
+                    "schema": ScholarPrompts.analysisJSONSchema(includeClause: includeClause)
                 ]
             ],
             "messages": [

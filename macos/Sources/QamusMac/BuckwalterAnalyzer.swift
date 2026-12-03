@@ -13,8 +13,16 @@ struct BuckwalterCandidate: Equatable, Sendable, Identifiable {
     let englishPOS: String       // e.g. "Verb · Form VIII · Present Passive (3rd m. sg.)"
     let arabicTag: String        // e.g. "فعل مضارع مبني للمجهول (افْتَعَلَ)"
     let affixNote: String?       // e.g. "Prefix يُـ (3rd m. sg.)"
+    /// Not in Buckwalter's table: an imperative reading added because it has the same letters as a listed past form.
+    /// It carries no harakat of its own, so the model's vocalization is kept when it is chosen.
+    var isSyntheticImperative = false
 
     var promptLine: String {
+        if isSyntheticImperative {
+            var parts = ["[\(id)] (imperative reading, same letters; vocalize it yourself) — \(englishPOS) | \(arabicTag)"]
+            if let root, !root.isEmpty { parts.append("Root: \(root)") }
+            return parts.joined(separator: " · ")
+        }
         var parts = ["[\(id)] \(vocalized) — \(englishPOS) | \(arabicTag)"]
         if let root, !root.isEmpty {
             parts.append("Root: \(root)")
@@ -124,23 +132,30 @@ actor BuckwalterAnalyzer {
             return a.stem.vocalized.count > b.stem.vocalized.count
         }
 
-        // Deduplicate by semantic signature so the LLM sees clean, distinct options (max 6)
+        // Deduplicate by semantic signature so the LLM sees clean, distinct options (max 6).
+        // When the source word carries printed harakat, parses that contradict them (يَعْلَم for a printed يُعَلِّمُ)
+        // are held back and only used if nothing fits.
         var candidates: [BuckwalterCandidate] = []
+        var heldBack: [BuckwalterCandidate] = []
         var sigSet = Set<String>()
 
         for m in rawMatches {
             let rootStr: String? = (m.stem.rootIdx >= 0 && m.stem.rootIdx < roots.count && !roots[m.stem.rootIdx].isEmpty)
-                ? roots[m.stem.rootIdx]
+                ? Self.resolveTwoLetterRoot(roots[m.stem.rootIdx], lemma: m.stem.lemma)
                 : nil
             let decoded = Self.decodeMorphology(pre: m.pre, stem: m.stem, suf: m.suf, root: rootStr)
             let vocalized = m.pre.vocalized + m.stem.vocalized + m.suf.vocalized
-            let sig = "\(decoded.englishPOS)|\(decoded.arabicTag)|\(rootStr ?? "")|\(Self.stripHarakat(vocalized))"
+            // Keep harakat in the signature: past-tense labels carry no person, so أَفْسَدْتُ (I) and أَفْسَدَتْ (she/it)
+            // would otherwise collapse into one candidate and hide the reading the sentence needs.
+            let sig = "\(decoded.englishPOS)|\(decoded.arabicTag)|\(rootStr ?? "")|\(vocalized)"
             if sigSet.contains(sig) { continue }
             sigSet.insert(sig)
 
-            candidates.append(
-                BuckwalterCandidate(
-                    id: candidates.count,
+            let fits = Self.fitsPrintedHarakat(source: trimmed, candidate: vocalized)
+            if !fits && heldBack.count >= 6 { continue }
+            let target = fits ? candidates.count : heldBack.count
+            let cand = BuckwalterCandidate(
+                    id: target,
                     vocalized: vocalized,
                     lemma: m.stem.lemma,
                     root: rootStr,
@@ -152,11 +167,92 @@ actor BuckwalterAnalyzer {
                     arabicTag: decoded.arabicTag,
                     affixNote: decoded.affixNote
                 )
-            )
+            if fits { candidates.append(cand) } else { heldBack.append(cand) }
             if candidates.count >= 6 { break }
         }
 
-        return candidates
+        var pool = candidates.isEmpty ? heldBack : candidates
+        if let imp = Self.syntheticImperative(for: trimmed, among: pool) { pool.append(imp) }
+        return pool
+    }
+
+    /// Buckwalter's table lists almost no imperatives, but for Forms II–X the imperative is spelled exactly like a past
+    /// form: أَفْتَوْنا "they gave us a ruling" / أَفْتُونا "give us a ruling", عَلَّمَ / عَلِّمْ, انْصَرَفَ / انْصَرِفْ. When only
+    /// the past is listed, offer the imperative too so the model is not forced to pick the past for a command.
+    /// Skipped where the letters differ: hollow roots (أَعانَ / أَعِنْ) and the bare 3rd m. sg. of weak-final roots (أَفْتَى / أَفْتِ).
+    static func syntheticImperative(for word: String, among pool: [BuckwalterCandidate]) -> BuckwalterCandidate? {
+        guard pool.count < 7,
+              !pool.contains(where: { $0.englishPOS.lowercased().contains("imperative") || $0.arabicTag.contains("أمر") }) else { return nil }
+        let bare = String(String.UnicodeScalarView(word.unicodeScalars.filter { !isDiacritic($0) }))
+        // A printed imperative-incompatible vowel (past ـَ on the last radical, e.g. انْصَرَفَ) rules it out.
+        guard let past = pool.first(where: { c in
+            guard c.isVerb, c.englishPOS.contains("Past"), !c.englishPOS.lowercased().contains("passive"),
+                  let label = c.verbFormLabel, let roman = label.split(separator: " ").dropFirst().first.map(String.init),
+                  ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"].contains(roman) else { return false }
+            return true
+        }) else { return nil }
+        let rootLetters = (past.root ?? "").split(separator: " ").map(String.init)
+        let weakMiddle = rootLetters.count == 3 && ["و", "ي", "ا"].contains(rootLetters[1])
+        let weakFinal = rootLetters.count == 3 && ["و", "ي", "ى"].contains(rootLetters[2])
+        let pastRoman = past.verbFormLabel?.split(separator: " ").dropFirst().first.map(String.init) ?? ""
+        // A hollow middle only changes the letters in Forms IV, VII, VIII and X (أَعانَ / أَعِنْ). In II, III, V and VI
+        // it is a full consonant, so the imperative has the same letters (زَوَّجَنِي / زَوِّجْنِي "marry me").
+        if weakMiddle && ["IV", "VII", "VIII", "X"].contains(pastRoman) { return nil }
+        // Subject: a و ending (with or without an object pronoun) is "you (m. pl.)"; otherwise "you (m. sg.)".
+        let pluralEnding = bare.range(of: "و(?:ا|نا|ني|ه|ها|هم|هما|هن)?$", options: .regularExpression) != nil
+        if !pluralEnding {
+            if weakFinal { return nil }
+            // The past 3rd m. sg. needs its final radical bare or with sukun to read as an imperative.
+            if word.unicodeScalars.last.map({ ["\u{064E}", "\u{064F}", "\u{0650}"].contains($0) }) == true { return nil }
+            if bare.hasSuffix("ت") || bare.hasSuffix("ن") || bare.hasSuffix("ا") { return nil }
+        }
+        let person = pluralEnding ? "2nd m. pl." : "2nd m. sg."
+        let roman = past.verbFormLabel!.split(separator: " ").dropFirst().first.map(String.init) ?? ""
+        let wazn = past.verbFormLabel!.components(separatedBy: "(").dropFirst().first?.replacingOccurrences(of: ")", with: "") ?? ""
+        return BuckwalterCandidate(
+            id: pool.count,
+            vocalized: bare,
+            lemma: past.lemma,
+            root: past.root,
+            isVerb: true,
+            isNoun: false,
+            isParticle: false,
+            verbFormLabel: past.verbFormLabel,
+            englishPOS: "Verb · Form \(roman) · Imperative (\(person))",
+            arabicTag: wazn.isEmpty ? "فعل أمر" : "فعل أمر (\(wazn))",
+            affixNote: nil,
+            isSyntheticImperative: true
+        )
+    }
+
+    /// False when `candidate` contradicts a vowel, sukun or shadda printed on `source` (the last letter is ignored:
+    /// case and mood endings vary and the tables rarely carry them). Unvoweled sources always fit.
+    static func fitsPrintedHarakat(source: String, candidate: String) -> Bool {
+        func letters(_ s: String) -> [(base: UInt32, marks: Set<UInt32>)] {
+            var out: [(base: UInt32, marks: Set<UInt32>)] = []
+            for sc in s.unicodeScalars {
+                let v = sc.value
+                if (0x064B...0x0652).contains(v) {
+                    if !out.isEmpty { out[out.count - 1].marks.insert(v) }
+                } else if (0x0621...0x064A).contains(v) || v == 0x0671 {
+                    out.append((base: v, marks: []))
+                }
+            }
+            return out
+        }
+        let src = letters(source), cand = letters(candidate)
+        guard src.contains(where: { !$0.marks.isEmpty }), src.count == cand.count, src.count >= 2 else { return true }
+        let vowels: Set<UInt32> = [0x064E, 0x064F, 0x0650]
+        for i in 0..<(src.count - 1) {
+            let s = src[i].marks, c = cand[i].marks
+            if s.isEmpty || c.isEmpty { continue }
+            let sv = s.intersection(vowels), cv = c.intersection(vowels)
+            if !sv.isEmpty && !cv.isEmpty && sv != cv { return false }
+            if s.contains(0x0651) && !c.contains(0x0651) { return false }
+            if s.contains(0x0652) && !cv.isEmpty { return false }
+            if !sv.isEmpty && c.contains(0x0652) { return false }
+        }
+        return true
     }
 
     // MARK: - Buckwalter Tag & Verb Form Decoding
@@ -295,14 +391,16 @@ actor BuckwalterAnalyzer {
         )
     }
 
-    private struct VerbFormInfo {
+    struct VerbFormInfo {
         let english: String
         let pattern: String
     }
 
     /// Infers Arabic derived verb Form I–X from the vocalized Buckwalter lemma (e.g. `ٱِفْتَرَض` -> Form VIII).
-    private static func inferVerbForm(lemma: String, root: String?) -> VerbFormInfo? {
-        let clean = lemma.replacingOccurrences(of: "ٱ", with: "ا").trimmingCharacters(in: .whitespacesAndNewlines)
+    static func inferVerbForm(lemma: String, root: String?) -> VerbFormInfo? {
+        // Swap alif wasla per scalar: "ٱِ" is one grapheme with its kasra, so a String replace of "ٱ" never matches.
+        let clean = String(String.UnicodeScalarView(lemma.unicodeScalars.map { $0.value == 0x0671 ? Unicode.Scalar(0x0627)! : $0 }))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return nil }
 
         let baseChars = Array(stripHarakat(clean))
@@ -320,9 +418,18 @@ actor BuckwalterAnalyzer {
             return false
         }
 
-        // Form X: استـ... (6+ base letters)
-        if count >= 6 && baseChars[0] == "ا" && baseChars[1] == "س" && baseChars[2] == "ت" {
-            return VerbFormInfo(english: "Form X", pattern: "اسْتَفْعَلَ")
+        // آ + two letters is Form IV (آمَنَ from أَأْمَنَ) or Form III (آخَذَ from أَاخَذَ): same spelling, so don't guess.
+        if baseChars.first == "آ" { return nil }
+
+        // Form X: استـ... (6+ base letters; or 5 when the root isn't س-initial: اسْتَمَرَّ، اسْتَحَى vs VIII اسْتَمَعَ)
+        if baseChars.count >= 3 && baseChars[0] == "ا" && baseChars[1] == "س" && baseChars[2] == "ت" {
+            if count >= 6 { return VerbFormInfo(english: "Form X", pattern: "اسْتَفْعَلَ") }
+            if count == 5, let r0 = rootLetters.first, r0 != "س" { return VerbFormInfo(english: "Form X", pattern: "اسْتَفْعَلَ") }
+        }
+
+        // Form VIII with the infixed ت assimilated into a doubled letter: ادَّعَى، اطَّلَعَ، اذَّكَرَ، اصَّبَرَ
+        if count == 4 && baseChars[0] == "ا" && ["د", "ذ", "ز", "ص", "ض", "ط", "ظ", "ث"].contains(baseChars[1]) && hasShaddaAfterIndex(1) {
+            return VerbFormInfo(english: "Form VIII", pattern: "افْتَعَلَ")
         }
 
         // Form VII: انـ... (5 base letters, root doesn't start with ن)
@@ -348,8 +455,11 @@ actor BuckwalterAnalyzer {
             return VerbFormInfo(english: "Form V", pattern: "تَفَعَّلَ")
         }
 
-        // Form IV: أفعل (4 base letters, starts with أ)
+        // Form IV: أفعل (4 base letters, starts with أ), or a doubled root's أَحَبَّ (3 letters, shadda on the last)
         if count == 4 && baseChars[0] == "أ" && rootLetters.first != "أ" {
+            return VerbFormInfo(english: "Form IV", pattern: "أَفْعَلَ")
+        }
+        if count == 3 && baseChars[0] == "أ" && hasShaddaAfterIndex(2) {
             return VerbFormInfo(english: "Form IV", pattern: "أَفْعَلَ")
         }
 
@@ -445,10 +555,48 @@ actor BuckwalterAnalyzer {
         return "FW"
     }
 
-    private static func cleanRootString(_ raw: String) -> String {
-        // Strip trailing digits/parens/slashes like "فرض(1)" -> "ف ر ض"
-        let letters = raw.unicodeScalars.filter { (0x0621...0x064A).contains($0.value) }
-        return letters.map { String($0) }.joined(separator: " ")
+    /// "فرض(1)" -> "ف ر ض"; weak alternation "بلو/ي" -> "ب ل و" (not the 4-letter "ب ل و ي");
+    /// Hans Wehr's 2-letter geminates "مر(1)" -> "م ر ر"; hamza-folded "اجر" -> "أ ج ر" (weak radicals are written
+    /// و/ي in these tables, so an ا radical is always a hamza).
+    /// Hans Wehr files both doubled roots (مر = م ر ر) and weak-final ones (بن = ب ن ي, دع = د ع و) under two letters,
+    /// and `cleanRootString` expands every two-letter key as doubled. The stem's lemma settles it: a weak letter right
+    /// after the second radical (بَنَى، بِنْيَة، دَعا) makes it weak-final; a shadda there (مَرّ، مَرَّة) keeps it doubled.
+    static func resolveTwoLetterRoot(_ root: String, lemma: String) -> String {
+        let parts = root.split(separator: " ").map(String.init)
+        guard parts.count == 3, parts[1] == parts[2], !lemma.isEmpty else { return root }
+        let scalars = Array(lemma.unicodeScalars)
+        let second = parts[1].unicodeScalars.first!
+        let first = parts[0] == "أ" ? nil : parts[0].unicodeScalars.first
+        // Find the second radical after the first one (skipping harakat) in the lemma.
+        var i = 0
+        if let first { while i < scalars.count && scalars[i] != first { i += 1 } ; i += 1 }
+        while i < scalars.count && scalars[i] != second { i += 1 }
+        guard i < scalars.count else { return root }
+        var j = i + 1
+        var sawShadda = false
+        while j < scalars.count && isDiacritic(scalars[j]) {
+            if scalars[j] == "\u{0651}" { sawShadda = true }
+            j += 1
+        }
+        if sawShadda { return root }
+        guard j < scalars.count else { return root }
+        let next = scalars[j]
+        let weak: String?
+        switch next {
+        case "ى", "ي": weak = "ي"
+        case "و", "ا": weak = "و"
+        default: weak = nil
+        }
+        guard let weak else { return root }
+        return "\(parts[0]) \(parts[1]) \(weak)"
+    }
+
+    static func cleanRootString(_ raw: String) -> String {
+        let firstAlternative = raw.split(separator: "/", maxSplits: 1).first.map(String.init) ?? raw
+        var letters = firstAlternative.unicodeScalars.filter { (0x0621...0x064A).contains($0.value) }
+            .map { $0 == "ا" ? "أ" : String($0) }
+        if letters.count == 2, let last = letters.last { letters.append(last) }
+        return letters.joined(separator: " ")
     }
 
     private static func isDiacritic(_ scalar: UnicodeScalar) -> Bool {

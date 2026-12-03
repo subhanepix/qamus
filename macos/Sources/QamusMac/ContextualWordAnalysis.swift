@@ -60,6 +60,7 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
     let arabicTag: String
     let root: String?
     let meaningHere: String
+    let contextNote: String?
     let actingOnIt: [ModifierItem]
     let syntaxRole: String
     let arguments: [GrammarArgument]
@@ -78,6 +79,7 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
         arabicTag: String,
         root: String?,
         meaningHere: String,
+        contextNote: String? = nil,
         actingOnIt: [ModifierItem],
         syntaxRole: String,
         arguments: [GrammarArgument],
@@ -95,6 +97,7 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
         self.arabicTag = arabicTag
         self.root = root
         self.meaningHere = meaningHere
+        self.contextNote = contextNote
         self.actingOnIt = actingOnIt
         self.syntaxRole = syntaxRole
         self.arguments = arguments
@@ -107,6 +110,50 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
         self.camelAlternative = camelAlternative
     }
 
+    /// "Why here" is for meaning shifts only. A note that just restates grammar ("Passive voice of the Form I verb حمل")
+    /// adds nothing the grammar tray doesn't already show, so it is dropped unless it also talks about meaning.
+    /// True when `model` spells the same letters as `candidate` (hamza seats and wasla folded) and every short vowel,
+    /// sukūn or shadda the candidate writes is matched (the model may add marks the candidate leaves off).
+    static func vocalizationAgrees(model: String, candidate: String) -> Bool {
+        func clusters(_ s: String) -> [(base: Character, marks: Set<Unicode.Scalar>)] {
+            var out: [(base: Character, marks: Set<Unicode.Scalar>)] = []
+            for sc in s.unicodeScalars {
+                if (0x064B...0x0652).contains(sc.value) || sc.value == 0x0670 {
+                    if !out.isEmpty { out[out.count - 1].marks.insert(sc) }
+                } else if (0x0621...0x064A).contains(sc.value) || sc.value == 0x0671 {
+                    out.append((Character(sc), []))
+                }
+            }
+            return out
+        }
+        func fold(_ c: Character) -> Character {
+            switch c {
+            case "أ", "إ", "آ", "ٱ", "ء", "ؤ", "ئ": return "ا"
+            case "ى": return "ي"
+            default: return c
+            }
+        }
+        let m = clusters(model), c = clusters(candidate)
+        guard !m.isEmpty, m.count == c.count else { return false }
+        for (a, b) in zip(m, c) {
+            if fold(a.base) != fold(b.base) { return false }
+            let vowelsA = a.marks.subtracting(["\u{0651}"]), vowelsB = b.marks.subtracting(["\u{0651}"])
+            if !vowelsB.isEmpty && !vowelsA.isEmpty && vowelsA != vowelsB { return false }
+            if !vowelsB.isEmpty && vowelsA.isEmpty { return false }
+            if b.marks.contains("\u{0651}") && !a.marks.contains("\u{0651}") { return false }
+        }
+        return true
+    }
+
+    static func meaningOnlyNote(_ raw: String?) -> String? {
+        guard let note = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty,
+              note.lowercased() != "null", note.lowercased() != "none" else { return nil }
+        let lower = note.lowercased()
+        let grammarOnly = lower.range(of: #"\b(passive|active)\b|\bvoice\b|\bform (i|ii|iii|iv|v|vi|vii|viii|ix|x)\b|\btense\b|\bi[ʿ']?r[aā]b\b|\bconjugat"#, options: .regularExpression) != nil
+        let aboutMeaning = lower.range(of: #"usual|ordinar|literal|normally|typically|generally|here|in (this|the) (context|passage)|technical|rather than|instead of|not ['"‘“]|means|refers|sense"#, options: .regularExpression) != nil
+        return (grammarOnly && !aboutMeaning) ? nil : note
+    }
+
     /// Forgiving decoder so missing optional keys, null arrays, or snake_case/reasoning-ordered variants parse cleanly.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: DynamicCodingKey.self)
@@ -116,6 +163,7 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
         self.arabicTag = c.decodeString(forAnyOf: ["posArabic", "arabicTag", "arabic_tag", "tag", "irab_tag"]) ?? ""
         self.root = c.decodeString(forAnyOf: ["root", "arabicRoot", "arabic_root"])
         self.meaningHere = c.decodeString(forAnyOf: ["contextualMeaning", "meaningHere", "meaning_here", "meaning", "gloss"]) ?? ""
+        self.contextNote = Self.meaningOnlyNote(c.decodeString(forAnyOf: ["contextualNote", "contextNote", "context_note", "whyHere"]))
         self.actingOnIt = c.decodeArray(ModifierItem.self, forAnyOf: ["modifiersActingOnIt", "actingOnIt", "acting_on_it", "modifiers", "particles", "awamil"])
         self.syntaxRole = c.decodeString(forAnyOf: ["syntaxRole", "syntax_role", "irab", "role", "grammar"]) ?? ""
         self.arguments = c.decodeArray(GrammarArgument.self, forAnyOf: ["syntaxArguments", "arguments", "partners", "dependents", "grammatical_arguments"])
@@ -160,6 +208,7 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
                 arabicTag: base.arabicTag,
                 root: base.root,
                 meaningHere: base.meaningHere,
+                contextNote: base.contextNote,
                 actingOnIt: base.actingOnIt,
                 syntaxRole: base.syntaxRole,
                 arguments: base.arguments,
@@ -196,9 +245,11 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
         }
 
         // If CAMeL and LLM agree with high confidence and the LLM omitted case/final harakah, enrich with CAMeL's context vocalization
+        // Only when CAMeL's word has the same letters, and never at the cost of harakat printed in the source.
         let finalVocalized: String
-        if agreement == "agreed" && !top.diac.isEmpty && base.vocalized.count <= top.diac.count {
-            finalVocalized = top.diac
+        if agreement == "agreed" && !top.diac.isEmpty && base.vocalized.count <= top.diac.count
+            && Self.bareArabicSkeleton(top.diac) == Self.bareArabicSkeleton(base.vocalized) {
+            finalVocalized = sourceWord.isEmpty ? top.diac : Self.preservePrintedHarakat(modelVoc: top.diac, sourceWord: sourceWord)
         } else {
             finalVocalized = base.vocalized
         }
@@ -210,6 +261,7 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
             arabicTag: base.arabicTag,
             root: base.root,
             meaningHere: base.meaningHere,
+            contextNote: base.contextNote,
             actingOnIt: base.actingOnIt,
             syntaxRole: base.syntaxRole,
             arguments: base.arguments,
@@ -223,6 +275,67 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
         )
     }
 
+    /// Fills the line-level fields from an earlier word's analysis of the same line, writing this word's own
+    /// vocalization into the stored line so it improves with every word clicked.
+    /// When the model wrote no "Why here" note but the page's reading context lists a short fixed phrase containing this
+    /// word (سبقه الحدث، يجهر بالقراءة), show the phrase and its meaning: the word is read as part of that phrase here.
+    func withPhraseNote(from context: ReadingContext?, sourceWord: String) -> ContextualWordAnalysis {
+        guard (contextNote ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let context else { return self }
+        func keys(_ w: String) -> Set<String> {
+            let bare = Self.bareArabicSkeleton(w.trimmingCharacters(in: CharacterSet(charactersIn: "«»\"'،.؛:!؟()[]")))
+            guard !bare.isEmpty else { return [] }
+            var out: Set<String> = [bare]
+            if let f = bare.first, "وف".contains(f), bare.count > 2 { out.insert(String(bare.dropFirst())) }
+            return out
+        }
+        let target = keys(sourceWord)
+        guard !target.isEmpty else { return self }
+        guard let term = context.terms.first(where: { t in
+            let words = t.ar.split(separator: " ").map(String.init).filter { !$0.isEmpty }
+            return (2...3).contains(words.count) && words.contains { !keys($0).isDisjoint(with: target) }
+        }) else { return self }
+        return ContextualWordAnalysis(
+            selectedParseIndex: selectedParseIndex, vocalized: vocalized, partOfSpeech: partOfSpeech, arabicTag: arabicTag,
+            root: root, meaningHere: meaningHere,
+            contextNote: "Read as one phrase here: «\(term.ar)» = \(term.en).",
+            actingOnIt: actingOnIt, syntaxRole: syntaxRole, arguments: arguments, clauseTranslation: clauseTranslation,
+            ambiguityNote: ambiguityNote, morphVerified: morphVerified, diacritizedLine: diacritizedLine,
+            camelConfidence: camelConfidence, camelAgreement: camelAgreement, camelAlternative: camelAlternative
+        )
+    }
+
+    func withClause(_ clause: ClauseContext, sourceWord: String) -> ContextualWordAnalysis {
+        var line = clause.vocalized
+        let src = Self.bareArabicSkeleton(sourceWord)
+        if let l = line, !src.isEmpty, !vocalized.isEmpty, vocalized != "—", Self.bareArabicSkeleton(vocalized) == src {
+            let trimSet = CharacterSet(charactersIn: "«»\"'،.؛:!؟()[]")
+            line = l.components(separatedBy: " ").map { tok in
+                let core = tok.trimmingCharacters(in: trimSet)
+                guard !core.isEmpty, Self.bareArabicSkeleton(core) == src else { return tok }
+                return tok.replacingOccurrences(of: core, with: vocalized)
+            }.joined(separator: " ")
+        }
+        return ContextualWordAnalysis(
+            selectedParseIndex: selectedParseIndex,
+            vocalized: vocalized,
+            partOfSpeech: partOfSpeech,
+            arabicTag: arabicTag,
+            root: root,
+            meaningHere: meaningHere,
+            contextNote: contextNote,
+            actingOnIt: actingOnIt,
+            syntaxRole: syntaxRole,
+            arguments: arguments,
+            clauseTranslation: clauseTranslation.isEmpty ? clause.translation : clauseTranslation,
+            ambiguityNote: ambiguityNote,
+            morphVerified: morphVerified,
+            diacritizedLine: (diacritizedLine?.isEmpty == false) ? diacritizedLine : line,
+            camelConfidence: camelConfidence,
+            camelAgreement: camelAgreement,
+            camelAlternative: camelAlternative
+        )
+    }
+
     private func withNotesAppended(_ notes: [String]) -> ContextualWordAnalysis {
         guard !notes.isEmpty else { return self }
         return ContextualWordAnalysis(
@@ -232,6 +345,7 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
             arabicTag: arabicTag,
             root: root,
             meaningHere: meaningHere,
+            contextNote: contextNote,
             actingOnIt: actingOnIt,
             syntaxRole: syntaxRole,
             arguments: arguments,
@@ -287,7 +401,33 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
             return self
         }
         let chosen = candidates[idx]
-        let lockedRoot = (chosen.root?.isEmpty == false) ? chosen.root : self.root
+        // Buckwalter's root strings are hamza-folded ("ا ج ر"); keep the model's spelling ("أ ج ر") when it is the same root.
+        let lockedRoot: String? = {
+            guard let bw = chosen.root, !bw.isEmpty else { return self.root }
+            if let mine = self.root, !mine.isEmpty, Self.bareArabicSkeleton(mine) == Self.bareArabicSkeleton(bw) { return mine }
+            return bw
+        }()
+
+        if chosen.isSyntheticImperative {
+            // An imperative reading added because its letters match a listed past form: there is no table vocalization
+            // to lock to, so the model's harakat stand; only the labels and root come from the candidate.
+            return ContextualWordAnalysis(
+                selectedParseIndex: idx,
+                vocalized: self.vocalized == "—" ? chosen.vocalized : self.vocalized,
+                partOfSpeech: chosen.englishPOS,
+                arabicTag: chosen.arabicTag,
+                root: lockedRoot,
+                meaningHere: self.meaningHere,
+                contextNote: self.contextNote,
+                actingOnIt: self.actingOnIt,
+                syntaxRole: self.syntaxRole,
+                arguments: self.arguments,
+                clauseTranslation: self.clauseTranslation,
+                ambiguityNote: self.ambiguityNote,
+                morphVerified: false,
+                diacritizedLine: self.diacritizedLine
+            )
+        }
 
         if chosen.isVerb {
             // Do not overwrite an explicit classical Passive reading (e.g. printed فَلُدِغَ / نُشِطَ)
@@ -305,12 +445,18 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
             let sourceHasPrintedPassive = Self.hasExplicitPassiveHarakat(sourceWord)
             let bwIsActive = chosen.englishPOS.lowercased().contains("active") || chosen.arabicTag.contains("مبني للمعلوم")
             if (llmSaidPassive || sourceHasPrintedPassive) && bwIsActive {
-                let upgradedPOS = self.partOfSpeech.lowercased().contains("passive")
+                // Swap an explicit "Active" for "Passive" instead of appending, so labels never read "Active … Passive".
+                let posLower = self.partOfSpeech.lowercased()
+                let upgradedPOS = posLower.contains("passive")
                     ? self.partOfSpeech
-                    : (self.partOfSpeech.isEmpty ? "Verb · Passive" : "\(self.partOfSpeech) · Passive")
+                    : posLower.contains("active")
+                        ? self.partOfSpeech.replacingOccurrences(of: "active", with: "Passive", options: .caseInsensitive)
+                        : (self.partOfSpeech.isEmpty ? "Verb · Passive" : "\(self.partOfSpeech) · Passive")
                 let upgradedAr = self.arabicTag.contains("مبني للمجهول")
                     ? self.arabicTag
-                    : (self.arabicTag.isEmpty ? "فعل مبني للمجهول" : "\(self.arabicTag) (مبني للمجهول)")
+                    : self.arabicTag.contains("مبني للمعلوم")
+                        ? self.arabicTag.replacingOccurrences(of: "مبني للمعلوم", with: "مبني للمجهول")
+                        : (self.arabicTag.isEmpty ? "فعل مبني للمجهول" : "\(self.arabicTag) (مبني للمجهول)")
                 return ContextualWordAnalysis(
                     selectedParseIndex: idx,
                     vocalized: self.vocalized == "—" ? chosen.vocalized : self.vocalized,
@@ -318,6 +464,7 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
                     arabicTag: upgradedAr,
                     root: lockedRoot,
                     meaningHere: self.meaningHere,
+                    contextNote: self.contextNote,
                     actingOnIt: self.actingOnIt,
                     syntaxRole: self.syntaxRole,
                     arguments: self.arguments,
@@ -327,8 +474,10 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
                     diacritizedLine: self.diacritizedLine
                 )
             }
-            // Preserve final mood harakah if the LLM simply appended it to Buckwalter's stem
-            let lockedVocalized = self.vocalized.hasPrefix(chosen.vocalized) ? self.vocalized : chosen.vocalized
+            // Keep the model's harakat (incl. the final mood/case vowel Buckwalter leaves off) when they spell the same
+            // letters and never contradict a haraka Buckwalter gives. String.hasPrefix compares grapheme clusters, so
+            // يُفْسِد was never a prefix of يُفْسِدُهَا: that check silently dropped the iʿrāb vowel.
+            let lockedVocalized = Self.vocalizationAgrees(model: self.vocalized, candidate: chosen.vocalized) ? self.vocalized : chosen.vocalized
             return ContextualWordAnalysis(
                 selectedParseIndex: idx,
                 vocalized: lockedVocalized,
@@ -336,6 +485,7 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
                 arabicTag: chosen.arabicTag,
                 root: lockedRoot,
                 meaningHere: self.meaningHere,
+                contextNote: self.contextNote,
                 actingOnIt: self.actingOnIt,
                 syntaxRole: self.syntaxRole,
                 arguments: self.arguments,
@@ -348,7 +498,8 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
 
         if chosen.isNoun {
             // Keep LLM's finer noun subtype (e.g. مصدر / اسم فاعل) unless it contradicted Buckwalter by calling it a Verb
-            let llmSaidVerb = self.partOfSpeech.lowercased().contains("verb") || self.arabicTag.contains("فعل")
+            // ("Verbal Noun" / "Adverb" are not verbs).
+            let llmSaidVerb = Self.labelSaysVerb(en: self.partOfSpeech, ar: self.arabicTag)
             let finalPOS = (llmSaidVerb || self.partOfSpeech.isEmpty) ? chosen.englishPOS : self.partOfSpeech
             let finalAr = (llmSaidVerb || self.arabicTag.isEmpty) ? chosen.arabicTag : self.arabicTag
             return ContextualWordAnalysis(
@@ -358,6 +509,7 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
                 arabicTag: finalAr,
                 root: lockedRoot,
                 meaningHere: self.meaningHere,
+                contextNote: self.contextNote,
                 actingOnIt: self.actingOnIt,
                 syntaxRole: self.syntaxRole,
                 arguments: self.arguments,
@@ -369,7 +521,7 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
         }
 
         // Particle / function word
-        let llmSaidVerb = self.partOfSpeech.lowercased().contains("verb") || self.arabicTag.contains("فعل")
+        let llmSaidVerb = Self.labelSaysVerb(en: self.partOfSpeech, ar: self.arabicTag)
         return ContextualWordAnalysis(
             selectedParseIndex: idx,
             vocalized: self.vocalized == "—" ? chosen.vocalized : self.vocalized,
@@ -377,6 +529,7 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
             arabicTag: (llmSaidVerb || self.arabicTag.isEmpty) ? chosen.arabicTag : self.arabicTag,
             root: lockedRoot,
             meaningHere: self.meaningHere,
+            contextNote: self.contextNote,
             actingOnIt: self.actingOnIt,
             syntaxRole: self.syntaxRole,
             arguments: self.arguments,
@@ -416,16 +569,19 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
         // 2. Letter-by-letter printed-harakat preservation
         fixedVoc = Self.preservePrintedHarakat(modelVoc: fixedVoc, sourceWord: cleanSource)
 
-        // 3. Feminine past `-تْ` tense guard (cannot be present/imperfect without imperfect prefix ي/ت/أ/ن)
+        // 3. Feminine past `-تْ` tense guard (cannot be present/imperfect without imperfect prefix ي/ت/أ/ن).
+        // The prefix is checked after the conjunction/particle proclitics و ف ل س, so فيسكت / وتموت stay present.
         var fixedPosEn = partOfSpeech
         var fixedPosAr = arabicTag
         let vocNorm = Self.bareArabicSkeleton(fixedVoc)
         let endsPastFemTa = fixedVoc.hasSuffix("تْ") || fixedVoc.hasSuffix("تِ") || fixedVoc.hasSuffix("ت")
-        let startsImperfectPrefix = vocNorm.first.map { "يتأن".contains($0) } ?? false
+        let startsImperfectPrefix = Self.imperfectPrefixCandidates(vocNorm).contains { "يتان".contains($0) }
         if endsPastFemTa && !startsImperfectPrefix && vocNorm.count >= 3 {
             let lower = fixedPosEn.lowercased()
             if lower.contains("imperfect") || lower.contains("present") {
                 fixedPosEn = fixedPosEn
+                    .replacingOccurrences(of: "Imperfect", with: "Past")
+                    .replacingOccurrences(of: "Present", with: "Past")
                     .replacingOccurrences(of: "imperfect", with: "past", options: .caseInsensitive)
                     .replacingOccurrences(of: "present", with: "past", options: .caseInsensitive)
                 fixedPosAr = fixedPosAr.replacingOccurrences(of: "مضارع", with: "ماضٍ")
@@ -442,6 +598,7 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
             arabicTag: fixedPosAr,
             root: root,
             meaningHere: meaningHere,
+            contextNote: contextNote,
             actingOnIt: actingOnIt,
             syntaxRole: syntaxRole,
             arguments: arguments,
@@ -455,7 +612,7 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
         )
     }
 
-    private static func bareArabicSkeleton(_ s: String) -> String {
+    static func bareArabicSkeleton(_ s: String) -> String {
         let filtered = s.unicodeScalars.filter { sc in
             let v = sc.value
             if (0x064B...0x065F).contains(v) || v == 0x0670 || v == 0x0640 { return false }
@@ -506,15 +663,48 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
         return out
     }
 
+    /// True for a verb label; "Verbal Noun", "Adverb", "مصدر" and "اسم فعل"-style noun labels are not verbs.
+    static func labelSaysVerb(en: String, ar: String) -> Bool {
+        let e = en.lowercased()
+        let enVerb = e.contains("verb") && !e.contains("verbal noun") && !e.contains("adverb")
+        let arVerb = ar.contains("فعل") && !ar.contains("مصدر") && !ar.contains("اسم")
+        return enVerb || arVerb
+    }
+
+    /// First letters a verb's imperfect prefix could be, skipping up to two proclitics (و/ف then ل/س).
+    /// `bare` is a skeleton from `bareArabicSkeleton` (hamza seats already folded to ا).
+    static func imperfectPrefixCandidates(_ bare: String) -> [Character] {
+        var out: [Character] = []
+        var rest = Substring(bare)
+        if let f = rest.first { out.append(f) }
+        if let f = rest.first, "وف".contains(f), rest.count > 3 { rest = rest.dropFirst(); out.append(rest.first!) }
+        if let f = rest.first, "لس".contains(f), rest.count > 3 { rest = rest.dropFirst(); out.append(rest.first!) }
+        return out
+    }
+
     /// Detects explicit printed Arabic past-passive vocalization (`ُ ... ِ`, e.g. `فَلُدِغَ`, `لُدِغ`, `نُشِطَ`)
     /// on the stem so Active-only Buckwalter tables never revert printed passives.
-    private static func hasExplicitPassiveHarakat(_ word: String) -> Bool {
-        let scalars = Array(word.unicodeScalars)
-        guard let dammaIdx = scalars.firstIndex(where: { $0.value == 0x064F }),
-              dammaIdx + 1 < scalars.count else {
-            return false
+    /// The same u…i shape is also the ACTIVE imperfect of Forms II–IV (`يُكْرِمُ`, `يُعَلِّمُ`, `تُقَاتِلُ`), so a damma on an
+    /// imperfect prefix (after optional و/ف/ل/س) or an indicative final damma does not count.
+    static func hasExplicitPassiveHarakat(_ word: String) -> Bool {
+        let letters = splitArabicLetters(word.trimmingCharacters(in: .whitespacesAndNewlines))
+            .filter { (0x0621...0x064A).contains($0.base.value) }
+        guard letters.count >= 3 else { return false }
+        let damma = "\u{064F}", kasra = "\u{0650}"
+        // Skip proclitics: a و/ف with fatha or no mark, then an optional ل/س with a fatha/kasra or no mark.
+        var i = 0
+        if "وف".unicodeScalars.contains(letters[i].base), !letters[i].marks.contains(damma), letters.count - i > 3 { i += 1 }
+        if "لس".unicodeScalars.contains(letters[i].base), !letters[i].marks.contains(damma), letters.count - i > 3,
+           "يتأن".unicodeScalars.contains(letters[i + 1].base) { i += 1 }
+        let stem = Array(letters[i...])
+        guard let d = stem.firstIndex(where: { $0.marks.contains(damma) }) else { return false }
+        // Imperfect prefix carrying damma: يُفْعِلُ is active Form II–IV; the passive imperfect is يُفْعَلُ (no kasra).
+        if d == 0, "يتأن".unicodeScalars.contains(stem[0].base) {
+            if stem[0].base == "ي" { return false }
+            // تُ / أُ / نُ can also open a past passive (تُرِكَ, أُخِذَ, نُشِطَ); a final damma marks the indicative imperfect.
+            if let last = stem.last, last.marks.contains(damma) || last.marks.contains("\u{064C}") { return false }
         }
-        return scalars[(dammaIdx + 1)...].contains(where: { $0.value == 0x0650 })
+        return stem[(d + 1)...].contains { $0.marks.contains(kasra) }
     }
 
     var plainTextSummary: String {
@@ -522,6 +712,9 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
         let rootPart = (root?.isEmpty == false) ? " | Root: \(root!)" : ""
         lines.append("\(vocalized) — \(partOfSpeech) (\(arabicTag))\(rootPart)")
         lines.append("Meaning here: \(meaningHere)")
+        if let ctxNote = contextNote, !ctxNote.isEmpty {
+            lines.append("Why here: \(ctxNote)")
+        }
         if !actingOnIt.isEmpty {
             lines.append("Acting on it:")
             for m in actingOnIt {
@@ -540,6 +733,155 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
             lines.append("Note: \(amb)")
         }
         return lines.joined(separator: "\n")
+    }
+}
+
+/// Incremental partial payload emitted while Ollama streams JSON tokens, so the Desk's
+/// Grammar Tray can show clause translation and contextual meaning as soon as they finish.
+struct PartialWordAnalysis: Codable, Equatable, Sendable {
+    let partial: Bool
+    let clauseTranslation: String?
+    let meaningHere: String?
+    let contextNote: String?
+
+    init(clauseTranslation: String? = nil, meaningHere: String? = nil, contextNote: String? = nil) {
+        self.partial = true
+        self.clauseTranslation = clauseTranslation
+        self.meaningHere = meaningHere
+        self.contextNote = contextNote
+    }
+}
+
+extension ContextualWordAnalysis {
+    /// Incrementally scans a possibly-truncated JSON object for completed top-level string fields
+    /// (`clauseTranslation`, `contextualMeaning`/`meaningHere`, `contextualNote`/`contextNote`).
+    /// Ignores nested object/array keys and open/truncated strings so UI renders stay flicker-free.
+    static func extractPartialFields(from raw: String) -> PartialWordAnalysis? {
+        guard let braceIdx = raw.firstIndex(of: "{") else { return nil }
+        var idx = raw.index(after: braceIdx)
+        let end = raw.endIndex
+
+        func skipWhitespace() {
+            while idx < end, raw[idx].isWhitespace {
+                idx = raw.index(after: idx)
+            }
+        }
+
+        func readJSONString() -> (value: String, closed: Bool)? {
+            guard idx < end, raw[idx] == "\"" else { return nil }
+            let start = idx
+            idx = raw.index(after: idx)
+            var escaped = false
+            while idx < end {
+                let ch = raw[idx]
+                if escaped {
+                    escaped = false
+                } else if ch == "\\" {
+                    escaped = true
+                } else if ch == "\"" {
+                    let close = idx
+                    idx = raw.index(after: idx)
+                    let slice = String(raw[start...close])
+                    if let data = slice.data(using: .utf8),
+                       let decoded = try? JSONDecoder().decode(String.self, from: data) {
+                        return (decoded.trimmingCharacters(in: .whitespacesAndNewlines), true)
+                    }
+                    return ("", true)
+                }
+                idx = raw.index(after: idx)
+            }
+            return (String(raw[start..<end]), false)
+        }
+
+        func skipNestedValue() -> Bool {
+            guard idx < end else { return false }
+            let open = raw[idx]
+            if open == "[" || open == "{" {
+                var depth = 0
+                var inStr = false
+                var escaped = false
+                while idx < end {
+                    let ch = raw[idx]
+                    if inStr {
+                        if escaped { escaped = false }
+                        else if ch == "\\" { escaped = true }
+                        else if ch == "\"" { inStr = false }
+                    } else {
+                        if ch == "\"" { inStr = true }
+                        else if ch == "{" || ch == "[" { depth += 1 }
+                        else if ch == "}" || ch == "]" {
+                            depth -= 1
+                            if depth == 0 {
+                                idx = raw.index(after: idx)
+                                return true
+                            }
+                        }
+                    }
+                    idx = raw.index(after: idx)
+                }
+                return false
+            }
+            // Bare primitive (null, true, false, number)
+            let tokenStart = idx
+            while idx < end, !raw[idx].isWhitespace, raw[idx] != ",", raw[idx] != "}" {
+                idx = raw.index(after: idx)
+            }
+            return idx < end || String(raw[tokenStart..<idx]) == "null"
+        }
+
+        var clauseTranslation: String?
+        var meaningHere: String?
+        var contextNote: String?
+
+        while idx < end {
+            skipWhitespace()
+            if idx >= end { break }
+            let ch = raw[idx]
+            if ch == "}" { break }
+            if ch == "," {
+                idx = raw.index(after: idx)
+                continue
+            }
+            guard ch == "\"" else { break }
+            guard let keyRes = readJSONString(), keyRes.closed else { break }
+            let key = keyRes.value
+
+            skipWhitespace()
+            guard idx < end, raw[idx] == ":" else { break }
+            idx = raw.index(after: idx)
+            skipWhitespace()
+            guard idx < end else { break }
+
+            var strVal: String?
+            if raw[idx] == "\"" {
+                guard let valRes = readJSONString(), valRes.closed else { break }
+                if !valRes.value.isEmpty && valRes.value.lowercased() != "null" {
+                    strVal = valRes.value
+                }
+            } else {
+                guard skipNestedValue() else { break }
+            }
+
+            switch key {
+            case "clauseTranslation", "clause_translation", "translation", "lineTranslation":
+                if let strVal { clauseTranslation = strVal }
+            case "contextualMeaning", "meaningHere", "meaning_here", "meaning", "gloss":
+                if let strVal { meaningHere = strVal }
+            case "contextualNote", "contextNote", "context_note", "whyHere":
+                contextNote = ContextualWordAnalysis.meaningOnlyNote(strVal)
+            default:
+                break
+            }
+        }
+
+        let hasClause = (clauseTranslation?.isEmpty == false)
+        let hasMeaning = (meaningHere?.isEmpty == false)
+        guard hasClause || hasMeaning else { return nil }
+        return PartialWordAnalysis(
+            clauseTranslation: clauseTranslation,
+            meaningHere: meaningHere,
+            contextNote: contextNote
+        )
     }
 }
 

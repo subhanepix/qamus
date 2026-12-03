@@ -138,6 +138,13 @@ struct ContentView: View {
             )
             triggerContextAnalysis(r, snapshot: webBridge.snapshot)
         }
+        // Stream partial clause + meaning fields live into the Desk's Grammar Tray before iʿrāb finishes.
+        .onChange(of: ai.partialAnalysis) { _, partial in
+            guard let partial, let word = deskAnalysisWord,
+                  let data = try? JSONEncoder().encode(partial),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            webBridge.showPartialAnalysis(json: json, word: word)
+        }
         // Hand the finished analysis back to the Desk's web inspector.
         .onChange(of: ai.isGenerating) { _, generating in
             guard !generating, let word = deskAnalysisWord else { return }
@@ -158,10 +165,50 @@ struct ContentView: View {
             webBridge.openPassage(page.fullText, source: "scan", imageUrl: page.imageUrl)
             showScanDock = false
         }
-        // Desk: schedule the decoupled, debounced background Page Brief (topic, idioms, footnotes) once idle.
+        // Desk: schedule the background Reading Context service (work, genre, topic, terms, footnotes).
         .onChange(of: webBridge.activeDeskText) { _, active in
             guard let active else { return }
+            ai.pageBriefService.onContextUpdated = { textId, ctx in
+                ai.invalidateCachesForContextChange()
+                if let data = try? JSONEncoder().encode(ctx),
+                   let json = String(data: data, encoding: .utf8) {
+                    webBridge.deliverReadingContext(textId: textId, json: json)
+                }
+            }
             ai.pageBriefService.scheduleBrief(textId: active.id, body: active.body, ai: ai)
+        }
+        // Desk: fetch or generate cached core root semantic essence for the Learn page.
+        .onChange(of: webBridge.rootEssenceRequest) { _, req in
+            guard let req else { return }
+            ai.rootEssenceService.requestEssence(
+                root: req.root,
+                letters: req.letters,
+                hwHint: req.hwHint,
+                ai: ai
+            ) { essence in
+                if let data = try? JSONEncoder().encode(essence),
+                   let json = String(data: data, encoding: .utf8) {
+                    webBridge.deliverRootEssence(root: req.root, json: json)
+                }
+            }
+        }
+        // Desk: inline user edits to the "Reading:" bar persist and immediately invalidate stale clauses.
+        .onChange(of: webBridge.setContextRequest) { _, req in
+            guard let req else { return }
+            ai.pageBriefService.onContextUpdated = { textId, ctx in
+                ai.invalidateCachesForContextChange()
+                if let data = try? JSONEncoder().encode(ctx),
+                   let json = String(data: data, encoding: .utf8) {
+                    webBridge.deliverReadingContext(textId: textId, json: json)
+                }
+            }
+            ai.pageBriefService.setUserContext(
+                textId: req.textId,
+                work: req.work,
+                genre: req.genre,
+                topic: req.topic,
+                terms: req.terms
+            )
         }
         // Desk: import PDF book via native file picker.
         .onChange(of: webBridge.importBookTrigger) { _, _ in

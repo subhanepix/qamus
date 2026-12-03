@@ -40,13 +40,16 @@ struct CurrentLookupSnapshot: Equatable, Sendable {
 
     /// Compact grounded context string using proportional per-section budgets so Hans Wehr
     /// never silently crowds out Lane's Lexicon or al-Mufradāt / Mukhtār al-Ṣiḥāḥ.
+    /// Tiers: <= 3200 compact (Apple on-device), <= 4000 lean (word-in-context JSON, where every prompt token is
+    /// re-read on each click because Ollama's MLX runner keeps no prompt cache), otherwise full (TL;DR / Ask).
     func groundedContext(maxChars: Int = 6200) -> String {
         let compact = maxChars <= 3200
-        let particlesCap = compact ? 550 : 1000
-        let hwCap        = compact ? 1100 : 2300
-        let wiktCap      = compact ? 300 : 600
-        let laneCap      = compact ? 600 : 1300
-        let arCap        = compact ? 600 : 1300
+        let lean = !compact && maxChars <= 4000
+        let particlesCap = compact ? 420 : lean ? 420 : 1000
+        let hwCap        = compact ? 900 : lean ? 720 : 2300
+        let wiktCap      = compact ? 220 : lean ? 180 : 600
+        let laneCap      = compact ? 500 : lean ? 520 : 1300
+        let arCap        = compact ? 450 : lean ? 380 : 1300
 
         var chunks: [String] = []
         if !heroWord.isEmpty {
@@ -55,15 +58,27 @@ struct CurrentLookupSnapshot: Equatable, Sendable {
             chunks.append("Query: \(query)")
         }
         if !roots.isEmpty {
-            chunks.append("Root(s): \(roots.joined(separator: ", "))")
+            // The dictionary engine writes roots hamza-folded ("ا ج ر") and can repeat one; in a root an ا is a hamza.
+            var seen = Set<String>()
+            let shown = roots.map { r in
+                r.split(separator: " ").map { $0 == "ا" ? "أ" : String($0) }.joined(separator: " ")
+            }.filter { seen.insert($0).inserted }
+            chunks.append("Root(s): \(shown.joined(separator: ", "))")
         }
         if !particlesText.isEmpty {
             chunks.append("[Particles & Grammar]\n\(particlesText.prefix(particlesCap))")
         }
         if !hansWehrText.isEmpty {
-            chunks.append("[Hans Wehr]\n\(hansWehrText.prefix(hwCap))")
+            // The Desk lists one "Parsed:" line per clitic split (…+ I / + you m. / + you f.); two are plenty.
+            var parsedSeen = 0
+            let hw = hansWehrText.split(separator: "\n", omittingEmptySubsequences: true).filter { line in
+                guard line.hasPrefix("Parsed:") else { return true }
+                parsedSeen += 1
+                return parsedSeen <= 2
+            }.joined(separator: "\n")
+            chunks.append("[Hans Wehr]\n\(hw.prefix(hwCap))")
         }
-        if !wiktionaryText.isEmpty {
+        if !wiktionaryText.isEmpty && !(lean && hansWehrText.count >= 120) {
             chunks.append("[Wiktionary]\n\(wiktionaryText.prefix(wiktCap))")
         }
         if !laneText.isEmpty {
@@ -98,10 +113,28 @@ struct DeskAnalyzeRequest: Equatable {
     let force: Bool
 }
 
-/// Active Desk text currently open in the reader (triggers the debounced background Page Brief).
+/// Active Desk text currently open in the reader (triggers the background Reading Context service).
 struct ActiveDeskText: Equatable {
     let id: String
     let body: String
+}
+
+/// Request from the Desk's inline Reading Context editor to persist a user-edited context.
+struct ReadingContextEditRequest: Equatable {
+    let id = UUID()
+    let textId: String
+    let work: String
+    let genre: String
+    let topic: String
+    let terms: [ReadingContext.Term]
+}
+
+/// Request from the Learn page to fetch/generate a cached root semantic essence summary.
+struct RootEssenceRequest: Equatable {
+    let id = UUID()
+    let root: String
+    let letters: String
+    let hwHint: String
 }
 
 /// Request from the PDF reader to verify a page with Gemma 4 Hybrid Visual OCR and cache the result forever.
@@ -119,6 +152,8 @@ final class WebBridgeController {
     var ui: QamusUI = QamusUI.saved
     var analyzeRequest: DeskAnalyzeRequest?
     var activeDeskText: ActiveDeskText?
+    var setContextRequest: ReadingContextEditRequest?
+    var rootEssenceRequest: RootEssenceRequest?
     var bookVerifyRequest: BookVerifyRequest?
     var importBookTrigger = 0
     var baseURL: URL?
@@ -189,6 +224,12 @@ final class WebBridgeController {
         run("window.qamus && window.qamus.showAnalysis(\(json), \(js(word)));")
     }
 
+    /// Streams partial Grammar Tray fields (clause translation, meaningHere, contextNote) before iʿrāb finishes.
+    func showPartialAnalysis(json: String, word: String) {
+        guard isDesk else { return }
+        run("window.qamus && window.qamus.showPartialAnalysis && window.qamus.showPartialAnalysis(\(json), \(js(word)));")
+    }
+
     func openBook(_ bookId: String, page: Int = 1) {
         guard isDesk else { return }
         run("window.qamus && window.qamus.openBook(\(js(bookId)), \(page));")
@@ -207,6 +248,16 @@ final class WebBridgeController {
     func deliverBookVerifyError(bookId: String, page: Int, message: String) {
         guard isDesk else { return }
         run("window.qamus && window.qamus.onBookPageVerifyError && window.qamus.onBookPageVerifyError(\(js(bookId)), \(page), \(js(message)));")
+    }
+
+    func deliverReadingContext(textId: String, json: String) {
+        guard isDesk else { return }
+        run("window.qamus && window.qamus.onReadingContext && window.qamus.onReadingContext(\(js(textId)), \(json));")
+    }
+
+    func deliverRootEssence(root: String, json: String) {
+        guard isDesk else { return }
+        run("window.qamus && window.qamus.onRootEssence && window.qamus.onRootEssence(\(js(root)), \(json));")
     }
 
     func focusSearch() {
@@ -320,6 +371,10 @@ struct QamusWebView: NSViewRepresentable {
                             self.controller.activeDeskText = active
                         }
                     }
+                case "learnSave":
+                    // Reading-progress data from the Desk's learning layer (redesign/learn.js).
+                    guard let json = dict["data"] as? String, json.utf8.count < 4_000_000 else { return }
+                    LocalWebServer.saveLearnData(json)
                 case "sweepScans":
                     let urls = dict["imageUrls"] as? [String] ?? []
                     Task.detached(priority: .utility) {
@@ -353,6 +408,39 @@ struct QamusWebView: NSViewRepresentable {
                     guard !bookId.isEmpty else { return }
                     Task { @MainActor in
                         self.controller.bookVerifyRequest = BookVerifyRequest(bookId: bookId, page: page)
+                    }
+                case "setReadingContext":
+                    let textId = dict["textId"] as? String ?? ""
+                    guard !textId.isEmpty else { return }
+                    let work = dict["work"] as? String ?? ""
+                    let genre = dict["genre"] as? String ?? "other"
+                    let topic = dict["topic"] as? String ?? ""
+                    let rawTerms = dict["terms"] as? [[String: Any]] ?? []
+                    let terms: [ReadingContext.Term] = rawTerms.compactMap { item in
+                        let ar = item["ar"] as? String ?? ""
+                        let en = item["en"] as? String ?? ""
+                        return (!ar.isEmpty && !en.isEmpty) ? ReadingContext.Term(ar: ar, en: en) : nil
+                    }
+                    Task { @MainActor in
+                        self.controller.setContextRequest = ReadingContextEditRequest(
+                            textId: textId,
+                            work: work,
+                            genre: genre,
+                            topic: topic,
+                            terms: terms
+                        )
+                    }
+                case "rootEssence":
+                    let root = dict["root"] as? String ?? ""
+                    let letters = dict["letters"] as? String ?? root
+                    let hwHint = dict["hwHint"] as? String ?? ""
+                    guard !root.isEmpty else { return }
+                    Task { @MainActor in
+                        self.controller.rootEssenceRequest = RootEssenceRequest(
+                            root: root,
+                            letters: letters,
+                            hwHint: hwHint
+                        )
                     }
                 default:
                     break

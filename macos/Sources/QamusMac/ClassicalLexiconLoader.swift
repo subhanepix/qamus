@@ -26,12 +26,17 @@ actor ClassicalLexiconLoader {
             || targetNorm.hasPrefix("كال")
             || targetNorm.hasPrefix("لل")
 
-        // 1. Lane's Lexicon — stem/plural-aware ranking, noun-vs-verb disambiguation, and sigla stripping
+        // 1. Lane's Lexicon — stem/plural-aware ranking, noun-vs-verb disambiguation, and sigla stripping.
+        // Each root tries its spelling variants (بلو/بلي/بلا, مرر/مر) and uses the first one Lane has.
         var laneParts: [String] = []
-        for rKey in expandedRoots.prefix(2) {
-            guard let hex = Self.firstLetterHex(rKey) else { continue }
-            let shard = loadLaneShard(hex: hex, rootURL: webRootURL)
-            guard let entries = shard[rKey], !entries.isEmpty else { continue }
+        var laneRoots = 0
+        for group in expandedRoots where laneRoots < 2 {
+            guard let (rKey, entries) = group.lazy.compactMap({ key -> (String, [[String]])? in
+                guard let hex = Self.firstLetterHex(key),
+                      let e = self.loadLaneShard(hex: hex, rootURL: webRootURL)[key], !e.isEmpty else { return nil }
+                return (key, e)
+            }).first else { continue }
+            laneRoots += 1
 
             let scored: [(score: Int, pair: [String])] = entries.map { pair in
                 let hwNorm = Self.normAr(pair.first ?? "")
@@ -73,13 +78,15 @@ actor ClassicalLexiconLoader {
         // 2. Classical Arabic Dictionaries: al-Mufradāt + Mukhtār al-Ṣiḥāḥ (lean cap for fast local prefill)
         var arParts: [String] = []
         for (folder, label) in [("mukhtar", "Mukhtār al-Ṣiḥāḥ"), ("mufradat", "al-Mufradāt")] {
-            for rKey in expandedRoots.prefix(1) {
-                guard let hex = Self.firstLetterHex(rKey) else { continue }
-                let shard = loadArabicShard(folder: folder, hex: hex, rootURL: webRootURL)
-                guard let entries = shard[rKey], !entries.isEmpty else { continue }
-                let plain = entries.prefix(1).map { Self.stripHTML($0) }.filter { !$0.isEmpty }.joined(separator: " ")
+            for group in expandedRoots.prefix(1) {
+                guard let (rKey, entries) = group.lazy.compactMap({ key -> (String, [String])? in
+                    guard let hex = Self.firstLetterHex(key),
+                          let e = self.loadArabicShard(folder: folder, hex: hex, rootURL: webRootURL)[key], !e.isEmpty else { return nil }
+                    return (key, e)
+                }).first else { continue }
+                let plain = entries.prefix(1).map { Self.stripQuranRefs(Self.stripHTML($0)) }.filter { !$0.isEmpty }.joined(separator: " ")
                 if !plain.isEmpty {
-                    arParts.append("[\(label) · \(rKey)] \(plain.prefix(360))")
+                    arParts.append("[\(label) · \(rKey)] \(plain.prefix(folder == "mufradat" ? 260 : 360))")
                 }
             }
         }
@@ -117,18 +124,24 @@ actor ClassicalLexiconLoader {
         return parsed
     }
 
-    /// Normalizes spaced roots ("ق ل ب" -> "قلب") and also expands 2-letter Buckwalter geminates ("غ ل" -> "غلل", "ح ث" -> "حثث").
-    private static func expandRootKeys(_ rawRoots: [String]) -> [String] {
-        var out: [String] = []
+    /// Groups each root with the spellings the lexicon shards might file it under (keys are hamza-folded):
+    /// spaced "ق ل ب" -> "قلب"; geminates both ways ("مرر" <-> "مر", "حث" -> "حثث"); weak finals و/ي/ا ("بلو" -> "بلي", "بلا").
+    static func expandRootKeys(_ rawRoots: [String]) -> [[String]] {
+        var out: [[String]] = []
         var seen = Set<String>()
         for r in rawRoots {
             let clean = normAr(r)
-            guard !clean.isEmpty else { continue }
-            if seen.insert(clean).inserted { out.append(clean) }
-            if clean.count == 2, let last = clean.last {
-                let gem = clean + String(last)
-                if seen.insert(gem).inserted { out.append(gem) }
+            guard clean.count >= 2, !seen.contains(clean) else { continue }
+            var group = [clean]
+            let chars = Array(clean)
+            if chars.count == 2 { group.append(clean + String(chars[1])) }
+            if chars.count == 3 && chars[1] == chars[2] { group.append(String(chars[0...1])) }
+            if chars.count >= 3, let last = chars.last, "ويا".contains(last) {
+                let stem = String(chars.dropLast())
+                for alt in ["و", "ي", "ا"] where alt != String(last) { group.append(stem + alt) }
             }
+            group = group.filter { seen.insert($0).inserted }
+            if !group.isEmpty { out.append(group) }
         }
         return out
     }
@@ -149,13 +162,19 @@ actor ClassicalLexiconLoader {
             .replacingOccurrences(of: "إ", with: "ا")
             .replacingOccurrences(of: "آ", with: "ا")
             .replacingOccurrences(of: "ٱ", with: "ا")
+            .replacingOccurrences(of: "ء", with: "ا")
+            .replacingOccurrences(of: "ؤ", with: "ا")
+            .replacingOccurrences(of: "ئ", with: "ا")
             .replacingOccurrences(of: "ى", with: "ي")
             .replacingOccurrences(of: "ة", with: "ه")
     }
 
     private static let htmlTagRegex = try! NSRegularExpression(pattern: "<[^>]+>")
     private static let multiSpaceRegex = try! NSRegularExpression(pattern: "\\s+")
-    private static let laneSiglaRegex = try! NSRegularExpression(pattern: "\\((?:[A-Z][a-zA-Z\\-']*[,.;:*& ]*)+\\)")
+    // Lexicographer citation clusters: "(S, M, O, L, Msb, K, &c.,)", "(TA)", "(Mgh, Msb)".
+    private static let laneSiglaRegex = try! NSRegularExpression(pattern: "\\((?:(?:[A-Z][a-zA-Z\\-']*|&c\\.?|&)[,.;:*& ]*)+\\)")
+    // Qur'an references in al-Mufradāt: "[المؤمنون/ 71]", "[البقرة/ 205]".
+    private static let quranRefRegex = try! NSRegularExpression(pattern: "\\s*\\[[^\\]\\[]{1,40}/\\s*[0-9٠-٩]{1,3}\\]")
     private static let laneVerbHeadRegex = try! NSRegularExpression(pattern: "^\\S+\\s+(?:1[0-2]|[1-9])\\b")
     private static let procliticRegex = try! NSRegularExpression(pattern: "^(?:وال|فال|بال|كال|لل|ال|و|ف|ب|ل|ك)")
     private static let suffixRegex = try! NSRegularExpression(pattern: "(?:هما|هم|هن|كم|كن|نا|ها|ات|ين|ون|ان|ت|ه|ة)$")
@@ -209,6 +228,11 @@ actor ClassicalLexiconLoader {
             }
         }
         return String(s.prefix(300))
+    }
+
+    private static func stripQuranRefs(_ s: String) -> String {
+        let range = NSRange(s.startIndex..<s.endIndex, in: s)
+        return quranRefRegex.stringByReplacingMatches(in: s, range: range, withTemplate: "")
     }
 
     private static func stripHTML(_ html: String) -> String {

@@ -150,8 +150,14 @@ final class CamelSidecarClient {
                 let proc = Process()
                 proc.executableURL = pythonURL
                 proc.arguments = [scriptURL.path, "--host", "127.0.0.1", "--port", "\(port)"]
-                proc.standardOutput = Pipe()
-                proc.standardError = Pipe()
+                // Never hand the child a pipe nobody reads: once its ~64 KB buffer fills (load warnings, tracebacks)
+                // the sidecar blocks on write and every analysis times out. Log to a file instead.
+                let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Qamus/camel-sidecar.log")
+                try? FileManager.default.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                FileManager.default.createFile(atPath: logURL.path, contents: nil)
+                let logHandle = (try? FileHandle(forWritingTo: logURL)) ?? FileHandle.nullDevice
+                proc.standardOutput = logHandle
+                proc.standardError = logHandle
                 do {
                     try proc.run()
                     self.childProcess = proc

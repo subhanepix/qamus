@@ -297,7 +297,13 @@ final class PDFBookStore: @unchecked Sendable {
         return jpg
     }
 
+    /// PDFKit documents are not thread-safe, and pages are drawn from the web server's concurrent queue (page image +
+    /// overlay requests arrive together) and from the prefetch queue at once. Drawing is serialized.
+    private static let renderLock = NSLock()
+
     private static func renderPageCGImage(_ page: PDFPage, targetWidth: CGFloat) -> CGImage? {
+        renderLock.lock()
+        defer { renderLock.unlock() }
         let rect = page.bounds(for: .mediaBox)
         guard rect.width > 1, rect.height > 1 else { return nil }
         let scale = max(1.0, min(3.2, targetWidth / rect.width))

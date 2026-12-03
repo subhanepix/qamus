@@ -25,6 +25,24 @@ final class LocalWebServer: @unchecked Sendable {
         return dir.standardizedFileURL
     }
 
+    /// The Desk's learning progress (lookups, recall results, page scores). Kept in a file rather than only in
+    /// WKWebView local storage, which is per-port and would look empty after a port fallback.
+    static var learnFileURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        let dir = base.appendingPathComponent("Qamus", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("learn.json")
+    }
+
+    private static let learnQueue = DispatchQueue(label: "com.alqamus.learnstore", qos: .utility)
+
+    static func saveLearnData(_ json: String) {
+        guard let data = json.data(using: .utf8),
+              (try? JSONSerialization.jsonObject(with: data)) is [String: Any] else { return }
+        learnQueue.async { try? data.write(to: learnFileURL, options: .atomic) }
+    }
+
     /// Saves a scanned/pasted NSImage as a compact, crisp JPEG in Application Support and returns its `/scans/<id>.jpg` URL path.
     static func saveScanImage(_ image: NSImage) -> String? {
         guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
@@ -62,9 +80,18 @@ final class LocalWebServer: @unchecked Sendable {
         }
     }
 
+    /// The Desk keeps its texts in localStorage, which is per origin (port). Only a page served from the usual port
+    /// sees the real list, so only that page may sweep.
+    static let defaultPort: UInt16 = 41932
+    /// Port the running server actually bound (set by `start`).
+    nonisolated(unsafe) static var activePort: UInt16 = 0
+
     /// Startup garbage collector: removes orphaned scan images not referenced by any saved Desk text.
     /// Keeps files modified within the last 60 seconds so in-flight scans or undo actions are never touched.
+    /// Skipped when the server fell back to another port (that origin's storage is empty, so every scan would look
+    /// orphaned); with an empty keep-list only images older than 30 days go.
     static func sweepOrphanedScans(keepingUrls: [String]) {
+        guard activePort == defaultPort else { return }
         let keepNames = Set(keepingUrls.compactMap { urlStr -> String? in
             let name = URL(fileURLWithPath: urlStr).lastPathComponent
             return name.isEmpty ? nil : name
@@ -74,7 +101,7 @@ final class LocalWebServer: @unchecked Sendable {
         guard let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) else {
             return
         }
-        let cutoff = Date().addingTimeInterval(-60)
+        let cutoff = Date().addingTimeInterval(keepNames.isEmpty ? -30 * 86_400 : -60)
         for file in files {
             let name = file.lastPathComponent
             if keepNames.contains(name) { continue }
@@ -91,8 +118,9 @@ final class LocalWebServer: @unchecked Sendable {
         self.scansURL = Self.scansDirectoryURL
     }
 
-    func start(preferredPort: UInt16 = 41932) throws -> URL {
-        let portsToTry: [UInt16] = [preferredPort, preferredPort + 1, preferredPort + 2, 0]
+    func start(preferredPort: UInt16 = LocalWebServer.defaultPort) throws -> URL {
+        // 41933 belongs to the CAMeL sidecar, so the fallbacks skip it.
+        let portsToTry: [UInt16] = [preferredPort, preferredPort + 2, preferredPort + 3, 0]
         var lastError: Error?
 
         for candidate in portsToTry {
@@ -138,6 +166,7 @@ final class LocalWebServer: @unchecked Sendable {
                 if let boundPort = l.port?.rawValue, boundPort > 0 {
                     self.listener = l
                     self.port = boundPort
+                    Self.activePort = boundPort
                     return baseURL
                 }
                 l.cancel()
@@ -209,6 +238,28 @@ final class LocalWebServer: @unchecked Sendable {
             self.addEventListener('activate', e => e.waitUntil(self.registration.unregister()));
             """
             send(status: "200 OK", contentType: "text/javascript; charset=utf-8", body: Data(noopSW.utf8), headOnly: method == "HEAD", on: connection)
+            return
+        }
+
+        if trimmed == "api/learn" {
+            let data = (try? Data(contentsOf: Self.learnFileURL)) ?? Data("null".utf8)
+            send(status: "200 OK", contentType: "application/json; charset=utf-8", body: data, headOnly: method == "HEAD", on: connection)
+            return
+        }
+
+        if trimmed == "api/context" {
+            let comps = URLComponents(string: "http://localhost" + rawTarget)
+            let contextId = comps?.queryItems?.first(where: { $0.name == "id" })?.value ?? ""
+            let data = ReadingContextStore.shared.contextJSON(for: contextId)
+            send(status: "200 OK", contentType: "application/json; charset=utf-8", body: data, headOnly: method == "HEAD", on: connection)
+            return
+        }
+
+        if trimmed == "api/root-essence" {
+            let comps = URLComponents(string: "http://localhost" + rawTarget)
+            let rootKey = comps?.queryItems?.first(where: { $0.name == "root" })?.value ?? ""
+            let data = RootEssenceStore.shared.essenceJSON(for: rootKey)
+            send(status: "200 OK", contentType: "application/json; charset=utf-8", body: data, headOnly: method == "HEAD", on: connection)
             return
         }
 

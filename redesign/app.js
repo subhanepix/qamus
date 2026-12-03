@@ -7,6 +7,16 @@ import {
   laneKey, loadLaneEntries, arKeysFor, arShard, arHead, AR_IDS, AR_DICTS, VERB_PATTERNS,
   searchEnglish, shortGloss, hasTashkeel, nearestMatches,
 } from '../engine.js';
+import {
+  getScaffoldMode, setScaffoldMode,
+  recordWordLookup, recordRecallOutcome, isStickyWord,
+  classifyWordProfile, buildRootFamily, computeScaffoldPlan,
+  computePageIndependence, recordPageTap, pageTapped, independenceSummary, selectPageRecallItems,
+  attachNativeStore, markGateSeen, markProperNoun, isProperWord,
+  recordEncounter, enrichEncounter, setEncounterTrip, getEncounter, flagEncounter,
+  scheduleSkill, previewSkillInterval, rankWeakSpots, buildLearnSession, learnDueCount, compactRoot,
+} from './learn.js';
+import { ROOT_TYPE_META } from './sarf.js';
 
 // engine.js fetches `data/…` relative to the page. This page lives one folder down,
 // so resolve those requests against engine.js's own folder instead.
@@ -359,9 +369,13 @@ function applySettings() {
   if (s.theme === 'system') delete root.dataset.theme; else root.dataset.theme = s.theme;
   root.dataset.arFont = s.arFont;
   root.dataset.size = s.size;
-  $$('#settings .seg').forEach(seg => {
+  $$('#settings .seg[data-setting]').forEach(seg => {
     const k = seg.dataset.setting;
     $$('button', seg).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === s[k])));
+  });
+  const scMode = getScaffoldMode();
+  $$('#settings .seg[data-learn-setting="scaffold"] button').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.v === scMode));
   });
 }
 
@@ -395,6 +409,30 @@ function formICut(e) {
   const s = stripHead(e);
   const cut = s.search(/<b>\s*(I{1,3}|IV|VI{0,3}|IX|X)\s*<\/b>/);
   return cut >= 0 ? s.slice(0, cut).trim() : s;
+}
+
+function detectDerivedVerbRoman(q, topParse) {
+  if (topParse && topParse.stem?.[1] && !/^(?:PV|IV|CV)/.test(topParse.stem[1])) return null;
+  const raw = String(q || '').trim().replace(/^[وف]?(?:[كبلس](?=[\u0621-\u064A\u064B-\u065F]))?/, '');
+  if (/^(?:ال|لل)/.test(norm(raw))) return null;
+  const stemRaw = String(topParse?.stem?.[0] || '');
+  const hasShadda = /[\u064B-\u0650]*\u0651/.test(raw) || /[\u064B-\u0650]*\u0651/.test(stemRaw);
+  const impDamma = /^[يتأن]\u064F/.test(raw);
+  const stemNorm = norm(stemRaw);
+
+  if (/^است|^ست/.test(stemNorm) && stemNorm.length >= 4) return 'X';
+  if (stemNorm.startsWith('ت') && hasShadda && stemNorm.length >= 4) return 'V';
+  if (/^ت.\u064E?ا/.test(norm(stemRaw)) && stemRaw.startsWith('ت') && stemNorm.length >= 4) return 'VI';
+  if (hasShadda) return 'II';
+  if (impDamma) {
+    if (/^[يتأن]\u064F?.\u064E?ا/.test(raw)) return 'III';
+    return 'IV';
+  }
+  if (/^أ/.test(stemRaw) && stemNorm.length >= 4) return 'IV';
+  if (/^.\u064E?ا.$/.test(stemRaw.replace(/[\u064B-\u065F]/g, ''))) return 'III';
+  if (/^(?:ان|ن)/.test(stemNorm) && stemNorm.length >= 4) return 'VII';
+  if (stemRaw && /^.\u0652?ت/.test(stemRaw.replace(/[\u064B-\u0650]/g, ''))) return 'VIII';
+  return null;
 }
 
 function buildModel(q, res) {
@@ -439,9 +477,18 @@ function buildModel(q, res) {
   for (const p of particles.slice(0, 2)) {
     m.answers.push({ source: 'particle', key: 'p:' + p.ar, head: p.ar, tr: p.tr, label: particlePrefix ? `${particlePrefix} + ${p.enCat}` : p.enCat, html: esc(p.meaning) + (p.effect ? `<div class="muted" style="margin-top:4px;font-size:12.5px">عمل · ${esc(p.effect)}</div>` : ''), gloss: `${p.enCat}: ${p.meaning}` });
   }
-  // Keep the engine's hit order: it already leads with the reading the parse supports.
+  // Elevate derived Verb Forms (II–X) when harakat/parse point to one (e.g. يُسلّم -> Form II سَلَّمَ above Form I سَلِمَ).
   const topParse = (o.parses || [])[0];
   const verbal = !!topParse && /^(PV|IV|CV)/.test(topParse.stem[1]);
+  const derivedRoman = !particles.length ? detectDerivedVerbRoman(q, topParse) : null;
+  if (derivedRoman && derivedRoman !== 'I') {
+    const pool = [...(o.forms || []), ...roots.flatMap(rid => state.formsBy.get(rid) || [])];
+    const matchedForm = pool.find(f => f && f[1] === derivedRoman && f[3]);
+    if (matchedForm) {
+      m.answers.push({ source: 'form', key: `form:${matchedForm[0]}:${matchedForm[1]}`, head: matchedForm[2] || '', tr: '', label: `Form ${matchedForm[1]}`, html: defHtml(matchedForm[3]), gloss: shortGloss(matchedForm[3], 140), root: rootLetters(matchedForm[0]) });
+    }
+  }
+  // Keep the engine's hit order: it already leads with the reading the parse supports.
   const hitEntries = [...hits].map(id => state.byId.get(id)).filter(Boolean);
   for (const e of hitEntries.slice(0, 3)) {
     const html = e[3] ? formICut(e) : stripHead(e);
@@ -487,6 +534,7 @@ function buildModel(q, res) {
       if (q.startsWith('أ') && (head.startsWith('إ') || /^[iī]/.test(tr))) pen += 2;
       if (/ّ/.test(q) && tr && !/(.)\1/.test(tr)) pen += 1;
       if (a.source === 'particle') pen -= 1;
+      if (derivedRoman && a.source === 'form' && a.label === `Form ${derivedRoman}`) pen -= 3;
       return pen;
     };
     const p0 = m.parses[0];
@@ -569,6 +617,152 @@ function resolveWithHamzaFallback(q) {
   return res;
 }
 
+// ---------- Active Learning Per-Page State ----------
+let pageTapLog = [];        // [{ word, head, gloss, root, sentence, tier, isSticky, lookups }]
+let pageRecallState = null; // null | { active, items, idx, revealed, done, recalledCount }
+
+function resetPageLearningState() {
+  pageTapLog = [];
+  pageRecallState = null;
+}
+
+function refreshStickyMarkers() {
+  $$('.passage .w, .pdf-overlay .pdf-word').forEach(el => {
+    const tk = tokens[+el.dataset.i];
+    if (tk) el.classList.toggle('sticky', isStickyWord(tk.w));
+  });
+}
+
+// A recall while reading counts as a review only when the card is actually due (or new), graded "Good" by the
+// same scheduler as the Review screen. Forgetting a saved card resets it whether or not it was due.
+// The gate fires at most once per word per day, so this can't run up a card's interval.
+function gradeCardFromReading(cardId, remembered) {
+  if (!Store || !cardId) return false;
+  const card = liveCards().find(c => c.id === cardId);
+  if (!card) return false;
+  if (remembered && !isDueNow(card, folderTree())) return false;
+  const next = { ...card };
+  schedule(next, remembered ? 3 : 1);
+  const now = Date.now();
+  Store.mutate(d => {
+    d.reviews[card.id] = { due: next.due, interval: next.ivl, ease: next.ease, reps: next.reps, lapses: next.lapses, last: now, updatedAt: now };
+  });
+  refreshKnown();
+  return true;
+}
+
+// Close the recall gate. Only "you should know this" is a test; working a new word out from its root is practice,
+// so revealing it costs nothing (it just isn't asked again today).
+function resolveGate(remembered) {
+  const sc = cur?.scaffold;
+  if (!sc?.gated) return;
+  const word = cur.ctx?.word || cur.q;
+  if (sc.kind === 'should_know') {
+    recordRecallOutcome({ word, rootLetters: sc.rootLetters, remembered });
+    const graded = sc.savedCardId ? gradeCardFromReading(sc.savedCardId, remembered) : false;
+    if (remembered) toast(graded ? 'Nice. That counts as today’s review of this card.' : 'Nice, you remembered it.');
+    else if (graded) toast('Card reset: it’s back in today’s review.');
+  } else if (remembered) {
+    recordRecallOutcome({ word, rootLetters: sc.rootLetters, remembered: true });
+    toast('Nice, worked out from the root.');
+  } else {
+    markGateSeen(word);
+  }
+  sc.gated = false;
+  if (cur.profile) cur.profile.isSticky = isStickyWord(word);
+  refreshStickyMarkers();
+  renderInspector();
+  renderGrammarTray();
+}
+
+function curPageKey() {
+  if (curText) return `text:${curText.id}`;
+  if (curBook) return `book:${curBook.book.id}:${curBook.page}`;
+  return '';
+}
+
+function pageUniqueWords() {
+  return new Set(tokens.map(t => norm(t.w)).filter(Boolean)).size;
+}
+
+function updatePageIndependenceUI(tappedNorm = '') {
+  if (!tokens.length) return;
+  const pageKey = curPageKey();
+  const title = curText ? curText.title : (curBook ? `${curBook.book.title} · p.${curBook.page}` : '');
+  const uniqueWords = pageUniqueWords();
+  // Only a click records anything; opening or flipping to a page never enters it into the average.
+  if (pageKey && tappedNorm) recordPageTap({ pageKey, title, uniqueWords, wordNorm: tappedNorm });
+  const { pct } = computePageIndependence({ uniqueWords, tappedUniqueCount: pageTapped(pageKey).length });
+  const el = $('#page-indep-stat');
+  if (el) { el.textContent = `${pct}% unassisted`; el.title = 'Share of this page’s distinct words you read without clicking'; }
+  renderPageRecallStrip();
+}
+
+function renderPageRecallStrip() {
+  const mount = $('#page-recall-mount');
+  if (!mount) return;
+  const items = selectPageRecallItems(pageTapLog, 3);
+  if (items.length < 2 && !pageRecallState?.active) {
+    mount.innerHTML = '';
+    return;
+  }
+  if (!pageRecallState?.active) {
+    const previewWords = items.map(it => `<span class="ar" lang="ar" style="font-size:17px">${esc(it.word)}</span>`).join(' · ');
+    mount.innerHTML = `<div class="page-recall">
+      <div class="pr-bar">
+        <div>
+          <div class="pr-title">Quick page check</div>
+          <div class="pr-sub">Lock in ${items.length} key words from this page before moving on: ${previewWords}</div>
+        </div>
+        <button type="button" class="btn sm primary" data-act="start-page-recall">Start</button>
+      </div>
+    </div>`;
+    return;
+  }
+  if (pageRecallState.done) {
+    const total = pageRecallState.items.length;
+    const hit = pageRecallState.recalledCount;
+    mount.innerHTML = `<div class="page-recall">
+      <div class="pr-bar">
+        <div>
+          <div class="pr-title">Page locked in · ${hit}/${total} recalled</div>
+          <div class="pr-sub">${hit === total ? 'Solid retention — you’re needing Qamus less on these.' : 'Missed words were marked sticky so Qamus watches for them next time.'}</div>
+        </div>
+        <button type="button" class="btn sm ghost" data-act="close-page-recall">Done</button>
+      </div>
+    </div>`;
+    return;
+  }
+  const it = pageRecallState.items[pageRecallState.idx];
+  const stepNum = pageRecallState.idx + 1;
+  const total = pageRecallState.items.length;
+  const saved = liveCards().some(c => norm(c.head) === norm(it.head || it.word) || norm(c.w) === norm(it.word));
+  mount.innerHTML = `<div class="page-recall">
+    <div class="pr-bar">
+      <div class="pr-title">Quick page check (${stepNum} of ${total})</div>
+      <button type="button" class="btn sm ghost" data-act="close-page-recall">Dismiss</button>
+    </div>
+    <div class="pr-card">
+      <div class="pr-step-meta">
+        <span>${it.isSticky ? 'Sticky word' : it.tier === 'dynamic' ? 'Multi-sense word' : it.tier === 'core' ? 'Core word' : 'From this page'}</span>
+        ${it.root ? `<span>root <span class="ar" lang="ar" style="font-size:15px">${esc(it.root)}</span></span>` : ''}
+      </div>
+      <p class="pr-sentence" lang="ar">${markWord(it.sentence || it.word, it.word)}</p>
+      ${pageRecallState.revealed ? `<div class="pr-answer">
+        <span class="pr-word" lang="ar">${esc(it.head || it.word)}</span>
+        <span class="pr-gloss">${esc(it.gloss)}</span>
+        <div class="pr-btns">
+          <button type="button" class="btn sm primary" data-act="recall-grade" data-ok="1">Got it</button>
+          <button type="button" class="btn sm" data-act="recall-grade" data-ok="0">Still shaky</button>
+          ${!saved ? `<button type="button" class="btn sm ghost" data-act="recall-save">${ICON.save}<span>Save word</span></button>` : `<span class="pill good" style="height:24px">Saved</span>`}
+        </div>
+      </div>` : `<div class="pr-btns">
+        <button type="button" class="btn sm primary" data-act="recall-reveal">Reveal meaning</button>
+      </div>`}
+    </div>
+  </div>`;
+}
+
 async function lookup(q, ctx = {}, opts = {}) {
   q = String(q || '').trim();
   if (!q) return;
@@ -586,8 +780,71 @@ async function lookup(q, ctx = {}, opts = {}) {
   }
   if (seq !== lookSeq) return;
   const model = buildModel(res.q || q, res);
-  cur = { q, ctx, model, stage: state.readyStage, loading: false, analysis: opts.quiet ? cur?.analysis : null };
-  if (!opts.quiet && model.kind === 'roots') pushHistory(q, model.answers[0]?.gloss || '');
+  const cards = liveCards();
+  const profile = classifyWordProfile(model, q, cards);
+  const rootFamily = buildRootFamily(model, cards, q);
+  const scaffold = opts.quiet
+    ? (cur?.scaffold || { gated: false })
+    : computeScaffoldPlan({ model, word: q, ctx, cards, profile, rootFamily, pageKey: ctx?.sentence ? curPageKey() : '' });
+
+  if (!opts.quiet && model.kind === 'roots') {
+    // Stepping through words with the arrow keys is browsing, not looking up: it never counts.
+    // Function words never count either: they're learned by exposure, not by flashcard.
+    const counts = !ctx?.stepped && !profile?.isParticle && !isProperWord(ctx?.word || q);
+    const pageKey = ctx?.sentence ? curPageKey() : '';
+    const updatedStats = counts
+      ? recordWordLookup({ word: q, headword: model.word, rootLetters: model.roots?.[0]?.letters || '', pageKey })
+      : null;
+    if (profile && updatedStats) {
+      profile.lookups = updatedStats.lookups;
+      profile.isSticky = !!updatedStats.sticky;
+    }
+    if (ctx?.sentence && !ctx?.stepped) {
+      const lead = model.answers?.[0] || null;
+      if (counts && lead?.gloss) {
+        pageTapLog.push({
+          word: ctx.word || q,
+          head: model.word,
+          gloss: shortGloss(plain(lead.gloss), 90),
+          contextual: false,
+          answer: lead,
+          root: model.roots?.[0]?.letters || '',
+          sentence: ctx.sentence,
+          tier: profile?.tier || 'standard',
+          isSticky: !!profile?.isSticky,
+          lookups: profile?.lookups || 1,
+        });
+      }
+      updatePageIndependenceUI(norm(ctx.word || q));
+      refreshStickyMarkers();
+    }
+    pushHistory(q, model.answers[0]?.gloss || '');
+  }
+
+  let encounterId = opts.quiet ? cur?.encounterId || null : null;
+  if (!opts.quiet && model.kind === 'roots' && ctx?.sentence && !ctx?.stepped && !profile?.isParticle && !isProperWord(ctx?.word || q)) {
+    const rawParse0 = res?.opt?.parses?.[0] || null;
+    const isKnownHw = cards.some(c => norm(c.head) === norm(model.word) || norm(c.w) === norm(q));
+    encounterId = recordEncounter({
+      word: ctx.word || q,
+      headword: model.word,
+      rootLetters: model.roots?.[0]?.letters || '',
+      rawParse: rawParse0,
+      model,
+      sentence: ctx.sentence,
+      pageKey: curPageKey(),
+      gate: scaffold?.gated ? scaffold.kind : null,
+      isKnownHeadword: isKnownHw,
+      parseAmbiguous: (res?.opt?.parses?.length || 0) > 1,
+    });
+    updateLearnBadge();
+  }
+
+  cur = {
+    q, ctx, model, stage: state.readyStage, loading: false,
+    analysis: opts.quiet ? cur?.analysis : null,
+    profile, rootFamily, scaffold, encounterId,
+  };
   renderInspector();
   if (route().name === 'entry' && route().arg === q) renderEntry(q);
   post({ type: 'lookup', lookup: window.qamus.current() });
@@ -682,6 +939,15 @@ function refreshKnown() {
   vc.hidden = !cards.length; vc.textContent = cards.length;
   const td = $('#tab-due');
   if (td) { td.hidden = !due; td.textContent = due; }
+  updateLearnBadge(cards);
+}
+
+function updateLearnBadge(cards = liveCards()) {
+  const lc = $('#learn-count');
+  if (!lc) return;
+  const due = learnDueCount({ texts: db.texts || [], cards });
+  lc.hidden = !due;
+  lc.textContent = due;
 }
 function isKnown(tok) {
   const n = norm(tok);
@@ -890,6 +1156,58 @@ function renderGrammarTray() {
   const word = ctx.word || cur?.q || '';
   const chev = trayCollapsed ? '▴' : '▾';
 
+  // Respect the anti-crutch Recall Gate: don't spoil the English answer in the bottom Grammar tray while gated!
+  if (cur?.scaffold?.gated) {
+    const readyLbl = a && typeof a === 'object' && !a.error && !a.partial
+      ? 'Grammar ready · waiting for recall'
+      : a === 'pending' || a?.partial
+        ? 'Preparing grammar in background…'
+        : 'Try recalling before peeking';
+    grammarTray.innerHTML = `<div class="gt-inner">
+      <div class="gt-bar">
+        <span class="gt-title">Grammar</span>
+        <span class="gt-word" lang="ar">${esc(word)}</span>
+        <span class="gt-pos muted">${esc(readyLbl)}</span>
+        <div class="gt-bar-right">
+          <button type="button" class="btn sm primary" data-act="reveal-gate">Reveal (Space)</button>
+        </div>
+      </div>
+    </div>`;
+    return;
+  }
+
+  if (a && typeof a === 'object' && a.partial) {
+    grammarTray.innerHTML = `<div class="gt-inner">
+      <div class="gt-bar" data-act="toggle-tray">
+        <span class="gt-title">Grammar</span>
+        <span class="gt-word" lang="ar">${esc(word)}</span>
+        <span class="gt-pos muted">Finishing iʿrāb…</span>
+        <div class="gt-bar-right"><span class="muted" style="font-size:13px">${chev}</span></div>
+      </div>
+      ${trayCollapsed ? '' : `<div class="gt-body">
+        ${a.clauseTranslation ? `<div class="gt-band">
+          <p class="gt-clause">“${esc(a.clauseTranslation)}”</p>
+        </div>` : ''}
+        <div class="gt-grid">
+          <div class="gt-col">
+            <div>
+              <p class="gt-sec-lbl">Meaning here</p>
+              <p class="gt-meaning">${esc(a.meaningHere || '…')}</p>
+            </div>
+            ${a.contextNote ? `<div class="gt-why"><p class="gt-sec-lbl">Why here</p><p class="gt-why-txt">${esc(a.contextNote)}</p></div>` : ''}
+          </div>
+          <div class="gt-col">
+            <div>
+              <p class="gt-sec-lbl">Iʿrāb &amp; role · الإعراب</p>
+              <p class="gt-streaming-note">Analyzing morphology &amp; iʿrāb…</p>
+            </div>
+          </div>
+        </div>
+      </div>`}
+    </div>`;
+    return;
+  }
+
   if (a === 'pending') {
     grammarTray.innerHTML = `<div class="gt-inner">
       <div class="gt-bar" data-act="toggle-tray">
@@ -921,8 +1239,8 @@ function renderGrammarTray() {
     const posLine = [a.partOfSpeech && esc(a.partOfSpeech), a.arabicTag && `<span class="ar" style="font-size:15px">${esc(a.arabicTag)}</span>`].filter(Boolean).join(' · ');
     const mods = (a.actingOnIt || []).map(g => `<div class="gt-item">
       ${g.particle ? `<span class="gt-ar" lang="ar">${esc(g.particle)}</span>` : ''}
-      <span class="gt-rel">${esc(g.role || '')}</span>
-      <span class="gt-eff">${esc(g.effect || '')}</span>
+      ${g.effect ? `<span class="gt-eff">→ ${esc(g.effect)}</span>` : ''}
+      ${g.role ? `<span class="gt-rel-sub">${esc(g.role)}</span>` : ''}
     </div>`).join('');
     const args = (a.arguments || []).map(g => `<div class="gt-item">
       <span class="gt-rel">${esc(g.relation || '')}</span>
@@ -952,6 +1270,7 @@ function renderGrammarTray() {
               <p class="gt-sec-lbl">Meaning here</p>
               <p class="gt-meaning">${esc(a.meaningHere || '—')}</p>
             </div>
+            ${a.contextNote ? `<div class="gt-why"><p class="gt-sec-lbl">Why here</p><p class="gt-why-txt">${esc(a.contextNote)}</p></div>` : ''}
             ${mods ? `<div><p class="gt-sec-lbl">Acting on it · العوامل</p><div class="gt-chips">${mods}</div></div>` : ''}
           </div>
           <div class="gt-col">
@@ -1021,19 +1340,62 @@ function entryHtml(m, { full }) {
   </div>`);
 
   const pills = [];
+  const prof = cur?.model === m ? cur?.profile : null;
+  const rf = cur?.model === m ? cur?.rootFamily : null;
+  const scaf = !full && cur?.model === m ? cur?.scaffold : null;
+  const isGated = !!scaf?.gated;
+
   if (asWritten) pills.push(`<span class="pill">as written <span class="ar">${esc(asWritten)}</span></span>`);
   for (const r of m.roots) pills.push(`<button type="button" class="pill accent" data-q="${esc(r.letters)}" title="Open root">root <span class="ar">${esc(r.letters)}</span></button>`);
   if (m.roots[0]?.quran) pills.push(`<span class="pill gold">Qur’an ${m.roots[0].quran}×</span>`);
+  if (prof?.badge && prof.tone !== 'muted') pills.push(`<span class="pill ${esc(prof.tone)}" title="${esc(prof.guidance || '')}">${esc(prof.badge)}</span>`);
+  if (prof?.isSticky) pills.push(`<span class="pill sticky" title="Looked up repeatedly — extra focus recommended">Sticky · ${prof.lookups}×</span>`);
   if (m.exactHarakat) pills.push(`<span class="pill good">exact harakat</span>`);
   if (m.sources.particles?.[0]) pills.push(`<span class="pill gold"><span class="ar">${esc(m.sources.particles[0].arCat)}</span></span>`);
   if (pills.length) parts.push(`<div class="hw-meta">${pills.join('')}</div>`);
+
+  if (!isGated && (prof?.guidance || prof?.saveNudge)) {
+    parts.push(`<div class="learn-guidance">
+      ${prof.guidance ? `<span>${esc(prof.guidance)}</span>` : ''}
+      ${prof.saveNudge && !primarySaved ? `<div class="learn-nudge-row"><span>${esc(prof.saveNudge)}</span><button type="button" class="btn sm" data-act="save-primary">${ICON.save}<span>Save</span></button></div>` : ''}
+    </div>`);
+  }
+
+  if (isGated) {
+    const clues = [];
+    if (scaf.rootLetters) clues.push(`<span class="rg-clue-chip">root <span class="ar" lang="ar">${esc(scaf.rootLetters)}</span></span>`);
+    if (scaf.formInfo && scaf.hintLevel >= 1) clues.push(`<span class="rg-clue-chip">Form ${esc(scaf.formInfo.roman)} <span class="ar" lang="ar">${esc(scaf.formInfo.wazn)}</span> · ${esc(scaf.formInfo.sense)}</span>`);
+    if (scaf.hintLevel >= 1 && scaf.knownSibs?.length) {
+      for (const s of scaf.knownSibs.slice(0, 2)) {
+        clues.push(`<span class="rg-clue-chip">known kin: <span class="ar" lang="ar">${esc(s.word)}</span>${s.gloss ? ` (${esc(s.gloss)})` : ''}</span>`);
+      }
+    }
+    if (scaf.hintLevel >= 1 && scaf.parse0?.segments?.length > 1) {
+      clues.push(`<span class="rg-clue-chip">${scaf.parse0.segments.map(s => `<span class="ar" lang="ar">${esc(s.ar)}</span>`).join(' + ')}</span>`);
+    }
+    parts.push(`<div class="recall-gate${scaf.kind === 'should_know' ? ' should-know' : ''}">
+      <div class="rg-head">
+        <span class="rg-title">${esc(scaf.title)}</span>
+        <button type="button" class="btn sm ghost" data-act="scaffold-off" title="Turn off learning hints" style="height:22px;font-size:11px;padding:0 6px">Pause hints</button>
+      </div>
+      <p class="rg-sub">${esc(scaf.subtitle)}</p>
+      ${clues.length ? `<div class="rg-clues">${clues.join('')}</div>` : ''}
+      <div class="rg-actions">
+        <button type="button" class="btn sm primary" data-act="knew-gate">I knew it</button>
+        ${scaf.hintLevel < 1 ? `<button type="button" class="btn sm" data-act="hint-gate">Show clue</button>` : ''}
+        <button type="button" class="btn sm" data-act="forgot-gate">${scaf.kind === 'should_know' ? 'Forgot · Reveal' : 'Reveal'}</button>
+        <span class="rg-kbd key-hint"><kbd>Space</kbd> reveal</span>
+      </div>
+    </div>`);
+  }
+
   if (m.retry) parts.push(`<p class="muted" style="font-size:12.5px;margin:8px 0 0">No direct match for <span class="ar">${esc(m.retry.from)}</span>; showing <span class="ar">${esc(m.retry.word)}</span> ${m.retry.why === 'al' ? 'without the leading ال' : 'without the emphatic نّ'}.</p>`);
 
-  if (m.parses.length) {
+  if (m.parses.length && (!isGated || scaf.hintLevel >= 1)) {
     const [p0, ...rest] = m.parses;
     parts.push(`<div class="block"><p class="block-title">Parsed</p><div class="parse">
-      <div class="parse-row">${p0.segments.map(s => `<span class="mseg${s.role === 'stem' ? ' stem' : ''}"><span class="ar">${esc(s.ar)}</span><span class="gl">${esc(s.gloss)}</span></span>`).join('')}</div>
-      ${rest.length ? `<div class="parse-alt">Also: ${rest.map(p => `<span class="ar" style="font-size:16px">${esc(p.segments.map(s => s.ar).join('+'))}</span> <span>${esc(p.gloss.slice(0, 60))}</span>`).join(' · ')}</div>` : ''}
+      <div class="parse-row">${p0.segments.map(s => `<span class="mseg${s.role === 'stem' ? ' stem' : ''}"><span class="ar">${esc(s.ar)}</span><span class="gl">${isGated ? esc(s.role) : esc(s.gloss)}</span></span>`).join('')}</div>
+      ${!isGated && rest.length ? `<div class="parse-alt">Also: ${rest.map(p => `<span class="ar" style="font-size:16px">${esc(p.segments.map(s => s.ar).join('+'))}</span> <span>${esc(p.gloss.slice(0, 60))}</span>`).join(' · ')}</div>` : ''}
     </div></div>`);
   }
 
@@ -1041,19 +1403,49 @@ function entryHtml(m, { full }) {
     parts.push(`<div class="block"><p class="block-title">In this sentence</p><p class="context-quote" lang="ar">${markWord(ctx.sentence, ctx.word)}</p></div>`);
   }
 
+  if (!isGated && cur?.model === m && cur?.encounterId && ctx.sentence) {
+    const enc = getEncounter(cur.encounterId);
+    const activeTrip = enc?.tripExplicit ? enc.trip : null;
+    const chips = [
+      ['word', 'The word'],
+      ['prefix', 'Prefix / suffix'],
+      ['form', 'The form'],
+      ['meaning', 'Meaning here'],
+    ];
+    parts.push(`<div class="trip-row">
+      <span class="trip-lbl">What tripped you?</span>
+      <div class="trip-chips">${chips.map(([k, lbl]) => `<button type="button" class="trip-chip${activeTrip === k ? ' on' : ''}" data-act="set-trip" data-trip="${k}">${esc(lbl)}</button>`).join('')}</div>
+    </div>`);
+  }
+
   // While reading a text, Grammar in Context lives in the wide pinned tray under the reader
   // so the right inspector stays focused purely on Qamus's dictionary entries.
-  if (full || (route().name !== 'text' && route().name !== 'book')) {
+  if (!isGated && (full || (route().name !== 'text' && route().name !== 'book'))) {
     parts.push(aiBlock(ctx));
   }
 
   if (m.answers.length) {
-    parts.push(`<div class="block"><p class="block-title">Meaning</p>${m.answers.map((a, i) => `<div class="answer${i === 0 ? ' lead' : ''}${full ? '' : ' clamp'}">
+    const ansHtml = m.answers.map((a, i) => `<div class="answer${i === 0 ? ' lead' : ''}${full ? '' : ' clamp'}">
       <div class="answer-head"><span class="ar">${esc(a.head)}</span>${a.tr ? `<span class="tr">${esc(a.tr)}</span>` : ''}<span class="pill" style="height:20px;font-size:11px">${esc(a.label)}</span><span style="margin-left:auto">${saveBtn(a)}</span></div>
-      <div class="def">${a.html}</div></div>`).join('')}</div>`);
+      <div class="def">${a.html}</div></div>`).join('');
+    parts.push(isGated
+      ? `<div class="block"><p class="block-title">Meaning</p><div class="gated-answers" data-act="reveal-gate"><div class="gated-blur">${ansHtml}</div><div class="gated-veil"><span>Click or press Space to reveal</span></div></div></div>`
+      : `<div class="block"><p class="block-title">Meaning</p>${ansHtml}</div>`);
   }
 
-  parts.push(`<div class="block">${sourcesHtml(m, full)}</div>`);
+  // Pillar 3: Root-Family Mastery Map (connects new words to siblings you already know + verb form pattern)
+  if (!isGated && rf && rf.familyChips.length > 1) {
+    parts.push(`<div class="block"><div class="root-map">
+      <div class="rm-head">
+        <span class="rm-title">Root family <span class="ar" lang="ar">${esc(rf.letters)}</span></span>
+        <span class="rm-stat">${rf.knownCount ? `${rf.knownCount} saved · ` : ''}${rf.totalDerivatives} derivatives${rf.totalForms ? ` · ${rf.totalForms} forms` : ''}</span>
+      </div>
+      ${rf.formInfo ? `<div class="rm-form">Pattern: <strong>Form ${esc(rf.formInfo.roman)}</strong> <span class="ar" lang="ar">${esc(rf.formInfo.wazn)}</span> · ${esc(rf.formInfo.sense)}</div>` : ''}
+      <div class="rm-chips">${rf.familyChips.map(ch => `<button type="button" class="rm-chip${ch.isKnown ? ' known' : ''}${ch.isCurrent ? ' current' : ''}" data-q="${esc(ch.word)}" title="${ch.isKnown ? 'In your vocabulary' : 'Open derivative'}"><span class="ar" lang="ar">${esc(ch.word)}</span>${ch.isKnown ? '<span>✓</span>' : ''}</button>`).join('')}</div>
+    </div></div>`);
+  }
+
+  parts.push(`<div class="block">${isGated ? '' : sourcesHtml(m, full)}</div>`);
   return full ? `<div class="entry-view">${parts.join('')}</div>` : parts.join('');
 }
 
@@ -1216,6 +1608,7 @@ function render() {
   if (r.name === 'entry') return renderEntry(r.arg);
   if (r.name === 'vocab') return renderVocab();
   if (r.name === 'review') return renderReview();
+  if (r.name === 'learn') return renderLearn();
   if (r.name === 'browse') return renderBrowse();
   if (r.name === 'texts') return renderTexts();
   if (r.name === 'history') return renderHistory();
@@ -1269,6 +1662,9 @@ function renderDesk() {
   const due = cards.filter(c => isDueNow(c, T)).length;
   const known = cards.filter(c => c.reps >= 2).length;
   const recent = liveHistory().slice(0, 14);
+  const indep = independenceSummary(cards);
+  const trendHtml = indep.delta != null && indep.delta !== 0
+    ? `<span class="${indep.delta > 0 ? 'trend-up' : 'trend-down'}">${indep.delta > 0 ? '↑' : '↓'} ${Math.abs(indep.delta)}%</span>` : '';
   view.innerHTML = `<div class="wrap">
     <div class="desk-hero">
       <h2>${greet}<span class="ar" lang="ar">مَرْحَبًا</span></h2>
@@ -1277,9 +1673,11 @@ function renderDesk() {
     <div class="tiles">
       ${last ? `<a class="tile accent" href="#/text/${last.id}"><span class="lbl">Continue reading</span><span class="t-ar" lang="ar">${esc(last.body.slice(0, 140))}</span><span class="lbl"><bdi>${esc(last.title)}</bdi> · ${plural((last.looked || []).length, 'word')} looked up</span></a>` : ''}
       <a class="tile" href="#/review"><span class="num">${due}</span><span class="lbl">${due ? 'cards due for review' : 'nothing due, all caught up'}</span></a>
-      <a class="tile" href="#/vocab"><span class="num">${cards.length}</span><span class="lbl">saved words · ${known} reviewed twice or more</span></a>
-      <button type="button" class="tile tile-new" data-act="new-text"><span class="num" style="color:var(--accent)">+</span><span class="lbl">Paste a passage to read. Every word becomes clickable, and saving keeps the sentence.</span></button>
+      <a class="tile" href="#/vocab"><span class="num">${cards.length}</span><span class="lbl">saved words · ${known} mastered · ${plural(indep.unlockedRoots, 'root')}</span></a>
+      <a class="tile" href="#/learn"><span class="num">${indep.avgPct != null ? `${indep.avgPct}%` : '—'}${trendHtml}</span><span class="lbl">${indep.avgPct != null ? `unassisted reading avg · Train weak spots →` : 'Open Learn to train weak spots →'}${indep.stickyWords.length ? ` · ${plural(indep.stickyWords.length, 'sticky word')}` : ''}</span></a>
     </div>
+    ${indep.stickyWords.length ? `<p class="kicker">Sticky words (looked up repeatedly)</p>
+      <div class="chips" style="margin-bottom:22px">${indep.stickyWords.slice(0, 10).map(sw => `<button type="button" class="chip sticky-chip" data-q="${esc(sw.w)}" data-full="1"><span class="ar">${esc(sw.w)}</span><span class="g">${sw.lookups}×</span></button>`).join('')}</div>` : ''}
     <div class="desk-texts">
       <p class="kicker" style="display:flex;justify-content:space-between;align-items:center">Your texts <button type="button" class="btn sm" data-act="new-text">${ICON.plus}<span>New</span></button></p>
       <div class="vocab-list">${byOpened.slice(0, RECENT_TEXTS).map(t => `<a class="dt-row" href="#/text/${t.id}">
@@ -1465,10 +1863,101 @@ function tokenize(body) {
   return { html: parts.join(''), toks: out };
 }
 
+const GENRE_LABELS = {
+  'fiqh-ḥanafī': 'Ḥanafī fiqh',
+  'fiqh': 'Fiqh',
+  'hadith': 'Ḥadīth',
+  'tafsir': 'Tafsīr',
+  'ʿaqīda': 'ʿAqīda',
+  'sīra': 'Sīra',
+  'naḥw-ṣarf': 'Naḥw & Ṣarf',
+  'adab-poetry': 'Adab & poetry',
+  'other': 'Other',
+};
+const readingContexts = new Map();
+let readingCtxEditing = false;
+
+function activeContextKey() {
+  return curText ? curText.id : (curBook ? `book:${curBook.book.id}:${curBook.page}` : '');
+}
+
+function renderReadingContextBar(pageKey = activeContextKey()) {
+  const host = $('#reading-ctx-bar');
+  if (!host || !pageKey || host.dataset.pageKey !== pageKey) return;
+  const ctx = readingContexts.get(pageKey) || null;
+
+  if (readingCtxEditing) {
+    const curWork = ctx?.work || '';
+    const curGenre = ctx?.genre || 'other';
+    const curTopic = ctx?.topic || '';
+    const opts = Object.entries(GENRE_LABELS)
+      .map(([k, lbl]) => `<option value="${esc(k)}"${k === curGenre ? ' selected' : ''}>${esc(lbl)}</option>`)
+      .join('');
+    host.innerHTML = `<form class="rc-editor" id="rc-editor-form">
+      <input type="text" id="rc-work" placeholder="Book / work (e.g. Mukhtaṣar al-Qudūrī)" value="${esc(curWork)}" aria-label="Work title">
+      <select id="rc-genre" aria-label="Genre">${opts}</select>
+      <input type="text" id="rc-topic" placeholder="Passage topic (e.g. ending the prayer: taslīm)" value="${esc(curTopic)}" aria-label="Topic">
+      <button type="submit" class="btn sm primary">Save</button>
+      <button type="button" class="btn sm ghost" data-act="cancel-reading-ctx">Cancel</button>
+    </form>`;
+    const form = $('#rc-editor-form', host);
+    if (form) {
+      form.onsubmit = e => {
+        e.preventDefault();
+        const work = ($('#rc-work', form)?.value || '').trim();
+        const genre = $('#rc-genre', form)?.value || 'other';
+        const topic = ($('#rc-topic', form)?.value || '').trim();
+        const prevTerms = ctx?.terms || [];
+        const updated = { work, genre, topic, terms: prevTerms, userEdited: true };
+        readingContexts.set(pageKey, updated);
+        readingCtxEditing = false;
+        renderReadingContextBar(pageKey);
+        post({ type: 'setReadingContext', textId: pageKey, work, genre, topic, terms: prevTerms });
+        toast('Reading context updated');
+      };
+    }
+    $('#rc-work', host)?.focus();
+    return;
+  }
+
+  const parts = [];
+  if (ctx?.work) parts.push(ctx.work);
+  if (ctx?.genre && ctx.genre !== 'other') parts.push(GENRE_LABELS[ctx.genre] || ctx.genre);
+  if (ctx?.topic) parts.push(ctx.topic);
+
+  if (parts.length) {
+    host.innerHTML = `<button type="button" class="rc-pill" data-act="edit-reading-ctx" title="Click to set or correct reading context">
+      <span class="rc-lbl">Reading:</span>
+      <span class="rc-val">${esc(parts.join(' · '))}</span>
+      <span class="rc-edit">Edit</span>
+    </button>`;
+  } else {
+    host.innerHTML = `<button type="button" class="rc-pill empty" data-act="edit-reading-ctx" title="Tell Qamus which book/topic this passage is from">
+      <span class="rc-lbl">Reading context</span>
+      <span class="rc-val">click to set book &amp; topic</span>
+    </button>`;
+  }
+}
+
+async function loadReadingContext(pageKey) {
+  if (!pageKey || !native()) return;
+  try {
+    const res = await fetch('/api/context?id=' + encodeURIComponent(pageKey), { cache: 'no-store' });
+    if (!res.ok) return;
+    const ctx = await res.json();
+    if (ctx && typeof ctx === 'object') {
+      readingContexts.set(pageKey, ctx);
+      if (activeContextKey() === pageKey && !readingCtxEditing) renderReadingContextBar(pageKey);
+    }
+  } catch {}
+}
+
 function renderReader(id) {
   const t = db.texts.find(x => x.id === id);
   if (!t) return go('#/desk');
+  if (curText?.id !== t.id) resetPageLearningState();
   curText = t;
+  readingCtxEditing = false;
   t.opened = Date.now();
   t.looked ||= [];
   persist();
@@ -1477,6 +1966,7 @@ function renderReader(id) {
   selIndex = -1;
   const uniq = new Set(toks.map(x => norm(x.w)));
   const known = [...uniq].filter(n => isKnown(n)).length;
+  const { pct: initPct } = computePageIndependence({ uniqueWords: uniq.size, tappedUniqueCount: pageTapped(`text:${t.id}`).length });
   const hasImg = !!t.imageUrl;
   const showImg = hasImg && db.settings.showScanImage !== false;
   setBar(esc(t.title), esc(textStamp(t)),
@@ -1488,15 +1978,19 @@ function renderReader(id) {
     : '';
   view.innerHTML = `<div class="reader-wrap">
     <article class="page">
-      <div class="page-meta"><span class="stats"><span>${plural(toks.length, 'word')}</span><span>${uniq.size} unique</span><span id="looked-stat">${t.looked.length} looked up</span><span>${known} saved</span></span><span>${ago(t.created)}</span></div>
+      <div class="page-meta"><span class="stats"><span>${plural(toks.length, 'word')}</span><span>${uniq.size} unique</span><span id="looked-stat">${t.looked.length} looked up</span><span>${known} saved</span><span class="indep-pill" id="page-indep-stat">${initPct}% unassisted</span></span><span>${ago(t.created)}</span></div>
+      <div class="reading-ctx-bar" id="reading-ctx-bar" data-page-key="${esc(t.id)}"></div>
       ${scanFigure}
       <div class="passage" lang="ar" dir="rtl">${html}</div>
     </article>
+    <div id="page-recall-mount"></div>
     <div class="reader-legend">
       <span><span class="sw on"></span>selected</span>
       <span><span class="sw known"></span>in your vocabulary</span>
-      <span class="key-hint"><kbd>←</kbd> <kbd>→</kbd> step through words</span>
-      <span class="key-hint"><kbd>S</kbd> save with sentence</span>
+      <span><span class="sw sticky"></span>sticky (repeat lookup)</span>
+      <span class="key-hint"><kbd>←</kbd> <kbd>→</kbd> step words</span>
+      <span class="key-hint"><kbd>Space</kbd> reveal hint</span>
+      <span class="key-hint"><kbd>S</kbd> save</span>
       <span class="touch-hint">Tap any word to look it up</span>
     </div>
   </div>`;
@@ -1505,18 +1999,22 @@ function renderReader(id) {
     const tk = tokens[+el.dataset.i];
     tk.el = el;
     if (isKnown(tk.w)) el.classList.add('known');
+    if (isStickyWord(tk.w)) el.classList.add('sticky');
     if (looked.has(norm(tk.w))) el.classList.add('seen');
   });
+  renderPageRecallStrip();
+  renderReadingContextBar(t.id);
+  loadReadingContext(t.id);
   // Keep the inspector if the current lookup came from this text.
   if (cur?.ctx?.textId === t.id && cur.ctx.index != null && tokens[cur.ctx.index]) {
     selIndex = cur.ctx.index;
     tokens[selIndex].el.classList.add('on');
   }
-  // Notify the native Mac app which page is open so the background debounced Page Brief can run once idle.
+  // Notify the native Mac app which page is open so ReadingContextService runs immediately.
   post({ type: 'pageOpened', textId: t.id, body: t.body });
 }
 
-function selectToken(i, { scroll = false } = {}) {
+function selectToken(i, { scroll = false, stepped = false } = {}) {
   const tk = tokens[i];
   if (!tk) return;
   if (tokens[selIndex]?.el) tokens[selIndex].el.classList.remove('on');
@@ -1536,6 +2034,7 @@ function selectToken(i, { scroll = false } = {}) {
     occurrence: tk.occurrence || 1,
     textId: curText ? curText.id : (curBook ? `book:${curBook.book.id}:${curBook.page}` : undefined),
     index: i,
+    stepped,
   });
 }
 
@@ -1545,6 +2044,8 @@ let curBook = null;   // { book, page, overlay, outline, tocOpen, verifying, zoo
 let bookRenderToken = 0;
 
 async function refreshBooks() {
+  // The Books library is served by the Mac app's local server; a plain browser preview has none.
+  if (!native()) return pdfBooks;
   try {
     const res = await fetch('/api/books', { cache: 'no-store' });
     if (res.ok) pdfBooks = await res.json();
@@ -1643,6 +2144,7 @@ async function renderBookReader(arg) {
   reqPage = Math.max(1, Math.min(book.pageCount, reqPage));
 
   const prevSameBook = curBook && curBook.book.id === book.id;
+  if (!prevSameBook || curBook.page !== reqPage) resetPageLearningState();
   const outline = prevSameBook ? curBook.outline : null;
   const tocOpen = prevSameBook ? curBook.tocOpen : false;
 
@@ -1691,17 +2193,23 @@ async function renderBookReader(arg) {
     };
   }
 
+  const bookCtxKey = `book:${book.id}:${reqPage}`;
+  readingCtxEditing = false;
   const imgSrc = `/api/books/${encodeURIComponent(book.id)}/page/${reqPage}/image`;
   view.innerHTML = `<div class="pdf-reader-shell${tocOpen ? ' toc-open' : ''}">
     <aside class="pdf-toc" id="pdf-toc" ${tocOpen ? '' : 'hidden'}></aside>
     <div class="pdf-stage">
+      <div class="reading-ctx-bar pdf-ctx-bar" id="reading-ctx-bar" data-page-key="${esc(bookCtxKey)}"></div>
       <div class="pdf-sheet" style="max-width:${Math.round(780 * zoomPct / 100)}px">
         <img class="pdf-img" src="${imgSrc}" alt="Page ${reqPage}">
         <div class="pdf-overlay" id="pdf-overlay"><div class="pdf-overlay-loading">Detecting words…</div></div>
       </div>
+      <div id="page-recall-mount"></div>
       <div class="reader-legend" style="margin-top:14px">
+        <span class="indep-pill" id="page-indep-stat">100% unassisted</span>
         <span><span class="sw on"></span>selected</span>
         <span><span class="sw known"></span>in your vocabulary</span>
+        <span><span class="sw sticky"></span>sticky</span>
         <span class="key-hint"><kbd>←</kbd> <kbd>→</kbd> step words</span>
         <span class="key-hint"><kbd>[</kbd> <kbd>]</kbd> turn page</span>
         <span class="key-hint"><kbd>S</kbd> save</span>
@@ -1710,6 +2218,8 @@ async function renderBookReader(arg) {
     </div>
   </div>`;
   applyPdfSheetAppearance();
+  renderReadingContextBar(bookCtxKey);
+  loadReadingContext(bookCtxKey);
 
   // Fetch outline once per book
   if (!outline) {
@@ -1773,10 +2283,11 @@ function applyBookOverlay(overlay) {
   const prevIdx = selIndex;
   tokens = (overlay.tokens || []).map(t => ({ ...t }));
   ovEl.innerHTML = tokens.map(t => {
-    const cls = ['pdf-word', isKnown(t.w) ? 'known' : ''].filter(Boolean).join(' ');
+    const cls = ['pdf-word', isKnown(t.w) ? 'known' : '', isStickyWord(t.w) ? 'sticky' : ''].filter(Boolean).join(' ');
     const st = `left:${(t.x * 100).toFixed(3)}%;top:${(t.y * 100).toFixed(3)}%;width:${(t.width * 100).toFixed(3)}%;height:${(t.height * 100).toFixed(3)}%`;
     return `<button type="button" class="${cls}" data-i="${t.i}" style="${st}" title="${esc(t.w)}" aria-label="${esc(t.w)}"></button>`;
   }).join('');
+  updatePageIndependenceUI();
 
   $$('.pdf-word', ovEl).forEach(el => {
     const idx = +el.dataset.i;
@@ -2047,6 +2558,271 @@ function renderReview() {
   </div>`;
 }
 
+// ---------- Learn (Weak-Spot Training: Root Essence, Ṣarf Patterns, Tashkīl in Context) ----------
+let learnUi = { mode: 'mixed' };
+let learnSession = null;
+const rootEssences = new Map();
+const rootEssenceRequested = new Set();
+
+function requestRootEssence(root, letters, hwHint = '') {
+  const rk = compactRoot(root || letters);
+  if (!rk || rootEssences.has(rk) || rootEssenceRequested.has(rk)) return;
+  rootEssenceRequested.add(rk);
+  if (!native()) return;
+  fetch('/api/root-essence?root=' + encodeURIComponent(rk), { cache: 'no-store' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(data => {
+      if (data && data.core) {
+        rootEssences.set(rk, data);
+        if (route().name === 'learn') renderLearn();
+        return;
+      }
+      post({ type: 'rootEssence', root: rk, letters: letters || rk, hwHint });
+    })
+    .catch(() => {
+      post({ type: 'rootEssence', root: rk, letters: letters || rk, hwHint });
+    });
+}
+
+function prefetchRootEssences(items = []) {
+  for (const it of items) {
+    if (it.type === 'root' && it.root) {
+      requestRootEssence(it.root, it.letters, it.hwHint || '');
+    }
+  }
+}
+
+function gradeBarHtml(skillId, kind, key, suggestedGrade = 3) {
+  const btns = [
+    [1, 'Again', 'again'],
+    [2, 'Hard', ''],
+    [3, 'Good', 'good'],
+    [4, 'Easy', ''],
+  ];
+  return `<div class="grades learn-grades">
+    ${btns.map(([g, lbl, cls]) => `<button type="button" class="btn grade ${cls}${g === suggestedGrade ? ' suggested' : ''}" data-act="drill-grade" data-skill="${esc(skillId)}" data-kind="${esc(kind)}" data-key="${esc(key)}" data-g="${g}">${lbl} <small>${g} · ${previewSkillInterval(skillId, kind, key, g)}</small></button>`).join('')}
+  </div>`;
+}
+
+function renderLearn() {
+  const cards = liveCards();
+  const texts = db.texts || [];
+
+  if (learnSession && !learnSession.done && learnSession.items.length) {
+    const it = learnSession.items[learnSession.idx];
+    if (!it) {
+      learnSession.done = true;
+      return renderLearn();
+    }
+    const total = learnSession.items.length;
+    const pct = Math.round((learnSession.idx / total) * 100);
+    const labelMap = { root: 'Root Essence', sarf: 'Ṣarf Patterns', tashkil: 'Tashkīl in Context' };
+    setBar(`Learn · ${labelMap[it.type] || 'Drill'}`, `${learnSession.idx + 1} of ${total}`, `<button type="button" class="btn ghost sm" data-act="learn-exit">Exit session</button>`);
+
+    let bodyHtml = '';
+    if (it.type === 'root') {
+      requestRootEssence(it.root, it.letters, it.hwHint || '');
+      const cachedEss = rootEssences.get(compactRoot(it.root));
+      const coreHtml = cachedEss?.core
+        ? `<p class="root-core-txt">${esc(cachedEss.core).replace(/\*([^*\n]+)\*/g, '<em>$1</em>')}</p>`
+        : it.hwHint
+          ? `<p class="root-core-txt">${esc(it.hwHint)}</p>${native() ? `<p class="muted" style="font-size:11.5px;margin:4px 0 0">Synthesizing classical root essence in background…</p>` : ''}`
+          : `<p class="muted">Synthesizing core essence from lexicons…</p>`;
+
+      const q = it.quiz;
+      const picked = learnSession.picked;
+      const revealed = learnSession.revealed;
+      const isRight = q && picked === q.correct;
+
+      bodyHtml = `<div class="learn-card">
+        <div class="lc-head">
+          <div>
+            <span class="kicker">Root essence</span>
+            <h2 class="lc-root" lang="ar">${esc(it.letters)}</h2>
+          </div>
+          <div class="lc-pills">
+            <span class="pill accent">${esc(it.rtMeta.label)} · <span class="ar" style="font-size:13px">${esc(it.rtMeta.ar)}</span></span>
+            <span class="pill">${esc(it.evidence)}</span>
+            ${(q?.encounterId || it.sightings?.[0]?.encounterId) ? `<button type="button" class="btn ghost sm drill-flag-btn" data-act="drill-flag" data-enc="${esc(q?.encounterId || it.sightings?.[0]?.encounterId)}" title="Exclude this example if its form or root looks wrong">Flag mistake</button>` : ''}
+          </div>
+        </div>
+        <div class="root-core-box">
+          <p class="gt-sec-lbl">Core idea · المعنى المحوري</p>
+          ${coreHtml}
+        </div>
+        ${it.sightings.filter(s => revealed || !q || s.word !== q.promptWord).length ? `<div class="lc-sec">
+          <p class="gt-sec-lbl">Words you’ve met from this root</p>
+          <div class="sightings-list">${it.sightings.filter(s => revealed || !q || s.word !== q.promptWord).map(s => `<div class="sighting-row">
+            <span class="ar sighting-w" lang="ar">${esc(s.word)}</span>
+            ${s.gloss ? `<span class="sighting-g">${esc(s.gloss)}</span>` : ''}
+            ${s.sentence ? `<span class="ar sighting-s" lang="ar">${esc(s.sentence)}</span>` : ''}
+          </div>`).join('')}</div>
+        </div>` : ''}
+        ${q ? `<div class="lc-quiz">
+          <p class="gt-sec-lbl">Connect the derivative back to the root essence</p>
+          ${q.sentence ? `<p class="drill-sentence" lang="ar">${markWord(q.sentence, q.promptWord)}</p>` : ''}
+          <p class="drill-prompt">What does <span class="ar" lang="ar" style="font-size:22px">${esc(q.promptWord)}</span> mean here?</p>
+          <div class="drill-choices">${q.choices.map(c => {
+            const cls = revealed ? (c === q.correct ? ' correct' : c === picked ? ' wrong' : '') : '';
+            return `<button type="button" class="drill-choice${cls}" data-act="drill-pick" data-choice="${esc(c)}" ${revealed ? 'disabled' : ''}>${esc(c)}</button>`;
+          }).join('')}</div>
+          ${revealed ? `<div class="drill-feedback">
+            <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? '✓ That’s the meaning here.' : `Meaning here: ${esc(q.correct)}`}</p>
+            ${q.dictSense ? `<p class="muted" style="margin:4px 0 0">Dictionary entry for this form: ${esc(q.dictSense)}</p>` : ''}
+            ${gradeBarHtml(it.skillId, 'root', it.skillKey, isRight ? 3 : 1)}
+          </div>` : ''}
+        </div>` : `<div class="drill-feedback">${gradeBarHtml(it.skillId, 'root', it.skillKey, 3)}</div>`}
+      </div>`;
+    } else if (it.type === 'sarf') {
+      const q = it.questions[learnSession.subIdx] || it.questions[0];
+      const qCount = it.questions.length;
+      const picked = learnSession.picked;
+      const revealed = learnSession.revealed;
+      const isRight = q && picked === q.correct;
+      const isLastSub = learnSession.subIdx >= qCount - 1;
+
+      bodyHtml = `<div class="learn-card">
+        <div class="lc-head">
+          <div>
+            <span class="kicker">Ṣarf pattern clinic</span>
+            <h2 class="lc-title">${esc(it.bucket.title)} <span class="ar muted" lang="ar" style="font-size:20px">${esc(it.bucket.arTitle)}</span></h2>
+          </div>
+          <div class="lc-pills">
+            <span class="pill">${esc(it.evidence)}</span>
+            ${q?.encounterId ? `<button type="button" class="btn ghost sm drill-flag-btn" data-act="drill-flag" data-enc="${esc(q.encounterId)}" title="Exclude this example if its form or root looks wrong">Flag mistake</button>` : ''}
+          </div>
+        </div>
+        <p class="lc-explain">${esc(it.bucket.explanation)}</p>
+        <div class="paradigm-grid">${it.bucket.paradigm.map(p => `<div class="para-cell">
+          <span class="ar" lang="ar">${esc(p.ar)}</span>
+          <span class="para-en">${esc(p.en)}</span>
+        </div>`).join('')}</div>
+        ${q ? `<div class="lc-quiz">
+          <div class="lc-qmeta"><span class="gt-sec-lbl">Who / when / pattern? (Question ${learnSession.subIdx + 1} of ${qCount})</span></div>
+          <p class="drill-sentence" lang="ar">${markWord(q.sentence, q.word)}</p>
+          <p class="drill-prompt">Identify <span class="ar" lang="ar" style="font-size:22px">${esc(q.word)}</span>${q.meaningHere ? ` <span class="muted">(${esc(q.meaningHere)})</span>` : ''}:</p>
+          <div class="drill-choices">${q.choices.map(c => {
+            const cls = revealed ? (c === q.correct ? ' correct' : c === picked ? ' wrong' : '') : '';
+            return `<button type="button" class="drill-choice${cls}" data-act="drill-pick" data-choice="${esc(c)}" ${revealed ? 'disabled' : ''}>${esc(c)}</button>`;
+          }).join('')}</div>
+          ${revealed ? `<div class="drill-feedback">
+            <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? '✓ Spot on.' : `Correct form: ${esc(q.correct)}`}</p>
+            ${isLastSub ? gradeBarHtml(it.skillId, 'sarf', it.skillKey, isRight ? 3 : 1) : `<button type="button" class="btn primary" data-act="drill-next-q">Next example →</button>`}
+          </div>` : ''}
+        </div>` : `<div class="drill-feedback">${gradeBarHtml(it.skillId, 'sarf', it.skillKey, 3)}</div>`}
+      </div>`;
+    } else if (it.type === 'tashkil') {
+      const picked = learnSession.picked;
+      const revealed = learnSession.revealed;
+      const isRight = picked === it.vocalized;
+
+      bodyHtml = `<div class="learn-card">
+        <div class="lc-head">
+          <div>
+            <span class="kicker">Tashkīl in context</span>
+            <h2 class="lc-title">Vocalize <span class="ar" lang="ar">${esc(plain(it.word).replace(/[\u0610-\u061A\u064B-\u065F\u0670\u0640]/g, ''))}</span> from syntax</h2>
+          </div>
+          <div class="lc-pills">
+            <span class="pill">${esc(it.featLabel)}</span>
+            ${it.encounterId ? `<button type="button" class="btn ghost sm drill-flag-btn" data-act="drill-flag" data-enc="${esc(it.encounterId)}" title="Exclude this example if its vocalization looks wrong">Flag mistake</button>` : ''}
+          </div>
+        </div>
+        <p class="tashkil-sent" lang="ar">${markWord(it.unvoweledSentence, it.word)}</p>
+        <p class="drill-prompt">Pick the correct vocalization in this unvoweled line:</p>
+        <div class="drill-choices ar-choices">${it.choices.map(c => {
+          const cls = revealed ? (c === it.vocalized ? ' correct' : c === picked ? ' wrong' : '') : '';
+          return `<button type="button" class="drill-choice ar-choice${cls}" lang="ar" data-act="drill-pick" data-choice="${esc(c)}" ${revealed ? 'disabled' : ''}>${esc(c)}</button>`;
+        }).join('')}</div>
+        ${revealed ? `<div class="drill-feedback">
+          <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? '✓ Exact harakat.' : `Correct reading: <span class="ar" lang="ar">${esc(it.vocalized)}</span>`}</p>
+          ${it.meaningHere ? `<p class="muted" style="margin:4px 0 0"><strong>Meaning here:</strong> ${esc(it.meaningHere)}</p>` : ''}
+          ${it.contextNote ? `<p class="muted" style="margin:4px 0 0">${esc(it.contextNote)}</p>` : ''}
+          ${gradeBarHtml(it.skillId, 'tashkil', it.skillKey, isRight ? 3 : 1)}
+        </div>` : ''}
+      </div>`;
+    }
+
+    view.innerHTML = `<div class="wrap learn-page">
+      <div class="progress"><i style="width:${pct}%"></i></div>
+      ${bodyHtml}
+    </div>`;
+    return;
+  }
+
+  if (learnSession && learnSession.done) {
+    const doneN = learnSession.graded || 0;
+    setBar('Learn', 'Session complete', `<button type="button" class="btn ghost sm" data-act="learn-exit">Back to Learn</button>`);
+    view.innerHTML = `<div class="review"><div class="done-card">
+      <div class="num">${doneN ? '✓' : '—'}</div>
+      <p>${doneN ? `Trained ${plural(doneN, 'weak spot')}. Schedules updated.` : 'No drills left right now.'}</p>
+      <div class="done-actions">
+        <button type="button" class="btn primary" data-act="learn-exit">Back to weak spots</button>
+        <a class="btn" href="#/desk">Back to Desk</a>
+      </div>
+    </div></div>`;
+    return;
+  }
+
+  // Overview: top 4 Ṣarf weak spots + top 4 Root weak spots + mode selector
+  const { sarfSpots, rootSpots } = rankWeakSpots({ texts, cards, limit: 4 });
+  const previewSess = buildLearnSession({ texts, cards, mode: learnUi.mode, maxItems: 10 });
+  prefetchRootEssences(previewSess.items);
+  const dueN = learnDueCount({ texts, cards });
+
+  setBar('Learn', dueN ? `${dueN} due` : '', previewSess.items.length
+    ? `<button type="button" class="btn primary" data-act="learn-start">Start session (${previewSess.items.length})</button>` : '');
+
+  const modeBtns = [
+    ['mixed', 'Mixed'],
+    ['root', 'Root Essence'],
+    ['sarf', 'Ṣarf Patterns'],
+    ['tashkil', 'Tashkīl'],
+  ].map(([m, lbl]) => `<button type="button" class="chip${learnUi.mode === m ? ' on' : ''}" data-act="learn-mode" data-mode="${m}">${esc(lbl)}</button>`).join('');
+
+  if (!sarfSpots.length && !rootSpots.length) {
+    view.innerHTML = `<div class="wrap learn-page">
+      <div class="learn-empty">
+        <h2>Learn from what actually trips you up</h2>
+        <p class="muted">As you read texts and click words, Qamus quietly tracks endings, weak roots, prefixes like <span class="ar" lang="ar">لِـ / بِـ</span>, and high-value roots across your books—then builds targeted 2-minute drills here.</p>
+        <a class="btn primary" href="#/texts">Open a text to start reading</a>
+      </div>
+    </div>`;
+    return;
+  }
+
+  view.innerHTML = `<div class="wrap learn-page">
+    <div class="learn-hero">
+      <div>
+        <h2>Targeted Practice</h2>
+        <p class="muted">Drills built directly from your clicked passages—no generic flashcard filler.</p>
+      </div>
+      <div class="learn-hero-actions">
+        <div class="learn-mode-pills">${modeBtns}</div>
+        ${previewSess.items.length ? `<button type="button" class="btn primary" data-act="learn-start">Start session (${previewSess.items.length})</button>` : ''}
+      </div>
+    </div>
+
+    ${sarfSpots.length ? `<div class="learn-sec">
+      <p class="kicker">Ṣarf &amp; Structure Weak Spots</p>
+      <div class="weak-grid">${sarfSpots.map(s => `<button type="button" class="weak-card" data-act="learn-focus" data-kind="sarf" data-key="${esc(s.id)}">
+        <div class="wc-top"><strong>${esc(s.bucket.title)}</strong><span class="ar" lang="ar">${esc(s.bucket.arTitle)}</span></div>
+        <p class="wc-ev">${esc(s.evidence)}</p>
+        <span class="wc-cta">Drill this pattern →</span>
+      </button>`).join('')}</div>
+    </div>` : ''}
+
+    ${rootSpots.length ? `<div class="learn-sec">
+      <p class="kicker">Frequent Roots in Your Reading</p>
+      <div class="weak-grid">${rootSpots.map(r => `<button type="button" class="weak-card" data-act="learn-focus" data-kind="root" data-key="${esc(r.root)}">
+        <div class="wc-top"><span class="ar wc-root" lang="ar">${esc(r.letters)}</span><span class="pill">${esc(ROOT_TYPE_META[r.rootType]?.label || 'Root')}</span></div>
+        <p class="wc-ev">${esc(r.evidence)}</p>
+        ${r.hwHint ? `<p class="wc-hint">${esc(r.hwHint.slice(0, 95))}</p>` : ''}
+        <span class="wc-cta">Explore root essence →</span>
+      </button>`).join('')}</div>
+    </div>` : ''}
+  </div>`;
+}
+
 // ---------- Browse: flip through a folder without grading ----------
 let browse = null;
 function renderBrowse() {
@@ -2228,6 +3004,7 @@ function renderHistory() {
 // ---------- Palette ----------
 const COMMANDS = [
   { id: 'new-text', label: 'New text', hint: 'Paste a passage to read', icon: ICON.plus },
+  { id: 'go-learn', label: 'Learn weak spots', hint: 'Root essence, ṣarf & tashkīl drills', icon: ICON.review },
   { id: 'go-review', label: 'Review due cards', hint: 'Spaced repetition', icon: ICON.review },
   { id: 'go-vocab', label: 'Vocabulary', hint: 'Your saved words', icon: ICON.vocab },
   { id: 'go-texts', label: 'All texts', hint: 'Your scans and pasted passages', icon: ICON.text },
@@ -2280,6 +3057,7 @@ function runPal(i) {
 }
 function command(id, payload) {
   if (id === 'new-text') go('#/new');
+  if (id === 'go-learn') { learnSession = null; go('#/learn'); }
   if (id === 'go-review') { session = null; go('#/review'); }
   if (id === 'go-vocab') go('#/vocab');
   if (id === 'go-texts') go('#/texts');
@@ -2462,6 +3240,12 @@ document.addEventListener('click', e => {
   } else if (act === 'save-primary') {
     const target = primarySaveTarget();
     if (target) saveAnswer(target);
+  } else if (act === 'edit-reading-ctx') {
+    readingCtxEditing = true;
+    renderReadingContextBar();
+  } else if (act === 'cancel-reading-ctx') {
+    readingCtxEditing = false;
+    renderReadingContextBar();
   } else if (act === 'toggle-tray') {
     trayCollapsed = !trayCollapsed;
     renderGrammarTray();
@@ -2480,6 +3264,104 @@ document.addEventListener('click', e => {
     Sync.syncNow().then(() => toast('Synced with cloud'));
   } else if (act === 'sync-signout' && Sync) {
     Sync.signOut({ keepData: true }).then(() => { renderSyncUI(); toast('Signed out (local words kept)'); });
+  } else if (act === 'hint-gate' && cur?.scaffold?.gated) {
+    cur.scaffold.hintLevel = 1;
+    renderInspector();
+  } else if (act === 'knew-gate' && cur?.scaffold?.gated) {
+    resolveGate(true);
+  } else if ((act === 'forgot-gate' || act === 'reveal-gate') && cur?.scaffold?.gated) {
+    resolveGate(false);
+  } else if (act === 'scaffold-off') {
+    setScaffoldMode('off');
+    applySettings();
+    if (cur?.scaffold) cur.scaffold.gated = false;
+    renderInspector();
+    renderGrammarTray();
+    toast('Learning hints paused (re-enable in Settings)');
+  } else if (act === 'start-page-recall') {
+    const items = selectPageRecallItems(pageTapLog, 3);
+    if (items.length) {
+      pageRecallState = { active: true, items, idx: 0, revealed: false, done: false, recalledCount: 0 };
+      renderPageRecallStrip();
+    }
+  } else if (act === 'close-page-recall') {
+    pageRecallState = null;
+    renderPageRecallStrip();
+  } else if (act === 'recall-reveal' && pageRecallState?.active && !pageRecallState.done) {
+    pageRecallState.revealed = true;
+    renderPageRecallStrip();
+  } else if (act === 'recall-grade' && pageRecallState?.active && !pageRecallState.done) {
+    const ok = a.dataset.ok === '1';
+    const it = pageRecallState.items[pageRecallState.idx];
+    if (it) {
+      recordRecallOutcome({ word: it.word, rootLetters: it.root, remembered: ok });
+      if (ok) pageRecallState.recalledCount += 1;
+      refreshStickyMarkers();
+    }
+    pageRecallState.idx += 1;
+    pageRecallState.revealed = false;
+    if (pageRecallState.idx >= pageRecallState.items.length) pageRecallState.done = true;
+    renderPageRecallStrip();
+  } else if (act === 'recall-save' && pageRecallState?.active && !pageRecallState.done) {
+    const it = pageRecallState.items[pageRecallState.idx];
+    if (it) {
+      const ans = it.answer || { source: 'hw', key: norm(it.head || it.word), head: it.head || it.word, tr: '', gloss: it.gloss, root: it.root || '' };
+      saveAnswer(ans, { word: it.word, sentence: it.sentence, textId: curText?.id });
+      renderPageRecallStrip();
+    }
+  } else if (act === 'set-trip' && cur?.encounterId && a.dataset.trip) {
+    setEncounterTrip(cur.encounterId, a.dataset.trip);
+    renderInspector();
+    updateLearnBadge();
+  } else if (act === 'learn-mode' && a.dataset.mode) {
+    learnUi.mode = a.dataset.mode;
+    renderLearn();
+  } else if (act === 'learn-start') {
+    learnSession = buildLearnSession({ texts: db.texts || [], cards: liveCards(), mode: learnUi.mode, maxItems: 10 });
+    prefetchRootEssences(learnSession.items);
+    renderLearn();
+  } else if (act === 'learn-focus' && a.dataset.kind && a.dataset.key) {
+    learnSession = buildLearnSession({ texts: db.texts || [], cards: liveCards(), focus: { kind: a.dataset.kind, key: a.dataset.key } });
+    prefetchRootEssences(learnSession.items);
+    renderLearn();
+  } else if (act === 'learn-exit') {
+    learnSession = null;
+    renderLearn();
+  } else if (act === 'drill-pick' && learnSession && !learnSession.revealed) {
+    learnSession.picked = a.dataset.choice ?? null;
+    learnSession.revealed = true;
+    renderLearn();
+  } else if (act === 'drill-next-q' && learnSession) {
+    learnSession.subIdx += 1;
+    learnSession.picked = null;
+    learnSession.revealed = false;
+    renderLearn();
+  } else if (act === 'drill-grade' && learnSession && a.dataset.skill) {
+    const g = Math.max(1, Math.min(4, parseInt(a.dataset.g || '3', 10) || 3));
+    scheduleSkill(a.dataset.skill, a.dataset.kind || 'root', a.dataset.key || '', g);
+    learnSession.graded = (learnSession.graded || 0) + 1;
+    learnSession.idx += 1;
+    learnSession.subIdx = 0;
+    learnSession.picked = null;
+    learnSession.revealed = false;
+    if (learnSession.idx >= learnSession.items.length) learnSession.done = true;
+    updateLearnBadge();
+    renderLearn();
+  } else if (act === 'drill-flag' && learnSession && a.dataset.enc) {
+    flagEncounter(a.dataset.enc, 'user-flagged');
+    const curItem = learnSession.items[learnSession.idx];
+    if (curItem?.type === 'sarf' && learnSession.subIdx + 1 < (curItem.questions?.length || 0)) {
+      learnSession.subIdx += 1;
+    } else {
+      learnSession.idx += 1;
+      learnSession.subIdx = 0;
+    }
+    learnSession.picked = null;
+    learnSession.revealed = false;
+    if (learnSession.idx >= learnSession.items.length) learnSession.done = true;
+    updateLearnBadge();
+    renderLearn();
+    toast('Flagged & removed from Learn');
   }
 });
 
@@ -2559,9 +3441,19 @@ $('#new-text').onclick = () => go('#/new');
 $('#toggle-side').onclick = () => { desk.classList.toggle('side-open'); syncScrim(); };
 $('#scrim').onclick = () => { desk.classList.remove('side-open'); closeInspector(); };
 $('#open-settings').onclick = () => { const pop = $('#settings'); pop.hidden = !pop.hidden; if (!pop.hidden) renderSyncUI(); };
-$$('#settings .seg button').forEach(b => b.onclick = () => {
+$$('#settings .seg[data-setting] button').forEach(b => b.onclick = () => {
   db.settings[b.closest('.seg').dataset.setting] = b.dataset.v;
   applySettings(); persist();
+});
+$$('#settings .seg[data-learn-setting="scaffold"] button').forEach(b => b.onclick = () => {
+  setScaffoldMode(b.dataset.v);
+  applySettings();
+  if (b.dataset.v === 'off' && cur?.scaffold?.gated) {
+    cur.scaffold.gated = false;
+    renderInspector();
+    renderGrammarTray();
+  }
+  toast(`Learning hints: ${b.textContent}`);
 });
 $('#palette-q').addEventListener('input', updatePalette);
 $('#palette-q').addEventListener('keydown', e => {
@@ -2588,8 +3480,11 @@ document.addEventListener('keydown', e => {
   const r = route().name;
   if ((r === 'text' || r === 'book') && tokens.length && !e.metaKey && !e.ctrlKey && !e.altKey) {
     // RTL: left moves forward through the text, right moves back
-    if (e.key === 'ArrowLeft') { e.preventDefault(); selectToken(Math.min(tokens.length - 1, selIndex + 1), { scroll: true }); }
-    else if (e.key === 'ArrowRight') { e.preventDefault(); selectToken(Math.max(0, selIndex < 0 ? 0 : selIndex - 1), { scroll: true }); }
+    if (e.key === ' ' && cur?.scaffold?.gated) {
+      e.preventDefault();
+      resolveGate(false);
+    } else if (e.key === 'ArrowLeft') { e.preventDefault(); selectToken(Math.min(tokens.length - 1, selIndex + 1), { scroll: true, stepped: true }); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); selectToken(Math.max(0, selIndex < 0 ? 0 : selIndex - 1), { scroll: true, stepped: true }); }
     else if (e.key === 'Enter' && cur && !cur.loading) { e.preventDefault(); go('#/entry/' + encodeURIComponent(cur.q)); }
     else if (e.key.toLowerCase() === 's') { const target = primarySaveTarget(); if (target) { e.preventDefault(); saveAnswer(target); } }
   }
@@ -2643,14 +3538,51 @@ window.qamus = {
       sources: sources ? { roots: sources.roots || [], wiktionary: sources.wikt?.length || 0, lane: sources.laneKeys || [], arabic: sources.arKeys || {} } : {},
     };
   },
+  // p: a PartialWordAnalysis streamed while Ollama finishes iʿrāb.
+  showPartialAnalysis(p, word = '') {
+    if (!cur || !p || typeof p !== 'object') return;
+    if (word && norm(word) !== norm(cur.ctx?.word || cur.q)) return;
+    // Never overwrite a completed non-partial analysis.
+    if (cur.analysis && typeof cur.analysis === 'object' && !cur.analysis.partial) return;
+    cur.analysis = p;
+    renderGrammarTray();
+  },
+  onReadingContext(textId, ctx) {
+    if (!textId || !ctx || typeof ctx !== 'object') return;
+    readingContexts.set(textId, ctx);
+    if (activeContextKey() === textId && !readingCtxEditing) renderReadingContextBar(textId);
+  },
+  onRootEssence(rootKey, essence) {
+    if (!essence || !essence.core) return;
+    const rk = compactRoot(essence.root || rootKey);
+    if (rk) rootEssences.set(rk, essence);
+    if (route().name === 'learn') renderLearn();
+  },
   // a: a ContextualWordAnalysis, 'pending', { error }, or null. `word` drops results for a word you've moved past.
   showAnalysis(a, word = '') {
     if (!cur) return;
     if (word && norm(word) !== norm(cur.ctx?.word || cur.q)) return;
     cur.analysis = a || null;
+    if (a && typeof a === 'object' && !a.error && a.meaningHere) {
+      if (cur.encounterId) {
+        enrichEncounter(cur.encounterId, a);
+        updateLearnBadge();
+      }
+      const w = norm(cur.ctx?.word || cur.q);
+      const item = [...pageTapLog].reverse().find(x => norm(x.word) === w);
+      if (item) { item.gloss = String(a.meaningHere).slice(0, 120); item.contextual = true; }
+      // Names (narrators, places) aren't vocabulary: once the model says it's a proper noun, step aside.
+      if (/proper/i.test(String(a.partOfSpeech || '')) || /عَلَم|اسم علم/.test(String(a.arabicTag || ''))) {
+        markProperNoun(cur.ctx?.word || cur.q);
+        if (item) pageTapLog.splice(pageTapLog.indexOf(item), 1);
+        if (cur.scaffold?.gated) { cur.scaffold.gated = false; renderInspector(); }
+        refreshStickyMarkers();
+      }
+    }
     renderGrammarTray();
     syncPrimarySaveBtn();
     if (route().name !== 'text' && route().name !== 'book') renderInspector();
+    else renderInspector();
 
     // Auto-heal the dictionary inspector when an unverified OCR typo (e.g. ددتُ -> وَدِدْتُ)
     // or rare inflection returned "No entry found", using Gemma 4's verified vocalized word or root!
@@ -2660,6 +3592,8 @@ window.qamus = {
       if (a.root) {
         const compactRoot = a.root.replace(/\s+/g, '');
         if (compactRoot.length >= 2) cands.push(compactRoot);
+        // Hans Wehr files geminate roots under two letters (مرر -> مر).
+        if (/^(.)(.)\2$/u.test(compactRoot)) cands.push(compactRoot.slice(0, 2));
       }
       for (const cand of cands) {
         const res = resolveWithHamzaFallback(cand);
@@ -2742,6 +3676,21 @@ if (Store && Sync) {
 refreshKnown();
 refreshBooks();
 renderSyncUI();
+// Learning progress lives in a file in the Mac app (local storage is per server port, so it could vanish).
+if (native()) {
+  attachNativeStore({
+    fetchJson: () => nativeFetch('/api/learn', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)),
+    save: json => post({ type: 'learnSave', data: json }),
+  }).then(loaded => {
+    if (!loaded) return;
+    applySettings();
+    updateLearnBadge();
+    const r = route().name;
+    if (r === 'desk') renderDesk();
+    else if (r === 'learn') renderLearn();
+    else if (r === 'text' || r === 'book') { refreshStickyMarkers(); updatePageIndependenceUI(); }
+  });
+}
 window.addEventListener('hashchange', render);
 render();
 renderInspector();
