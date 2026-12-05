@@ -1,0 +1,188 @@
+/* Qamus Desk — optional "Jelly" theme.
+   An opt-in look (Settings → Appearance → Jelly): warm paper, Inter, chunky ink-filled
+   selection, pastel accents, small corners on controls, soft shadows and a quick "press".
+
+   Self-contained and removable: every rule below is scoped to :root[data-theme="jelly"],
+   so nothing here touches Auto / Light / Dark. To remove the theme entirely, delete this
+   file, its <link> in index.html, the Jelly button in the Appearance row, and its entry in
+   macos/build-app.sh. A saved "jelly" setting then simply falls back to the default look.
+
+   Loaded after style.css: equal-specificity selectors here win by source order, which is
+   also what keeps the system-dark media query in style.css from repainting this theme. */
+
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap");
+
+:root[data-theme="jelly"] {
+  --bg: #f7f5f0;
+  --side: #f2efe8;
+  --paper: #fdfcf9;
+  --panel: #fbf9f4;
+  --raised: #ffffff;
+  --ink: #2a2723;
+  --ink-2: #4d4943;
+  --muted: #6e6a62;
+  --faint: #9e998f;
+  --line: rgba(42, 39, 35, 0.08);
+  --line-2: rgba(42, 39, 35, 0.16);
+  --accent: #3554f5;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(53, 84, 245, 0.08);
+  --accent-line: rgba(53, 84, 245, 0.3);
+  --hl: rgba(246, 220, 132, 0.85);
+  --hl-strong: #9a6500;
+  --known: #12804a;
+  --known-soft: rgba(18, 128, 74, 0.12);
+  --danger: #d4291b;
+  --shadow: 0 1px 2px rgba(42, 39, 35, 0.05), 0 4px 14px rgba(42, 39, 35, 0.06);
+  --shadow-pop: 0 4px 8px rgba(42, 39, 35, 0.06), 0 20px 44px rgba(42, 39, 35, 0.1);
+  --ui: "Inter", "Inter Variable", -apple-system, BlinkMacSystemFont, "Helvetica Neue", system-ui, sans-serif;
+  --r: 10px;
+
+  /* Jelly-only tokens */
+  --j-edge: rgba(42, 39, 35, 0.13);
+  --j-edge-strong: rgba(42, 39, 35, 0.24);
+  --j-hover: rgba(42, 39, 35, 0.05);
+  --j-sh-sm: 0 1px 2px rgba(42, 39, 35, 0.06);
+  --j-sh-lg: 0 2px 4px rgba(42, 39, 35, 0.05), 0 12px 28px rgba(42, 39, 35, 0.08);
+  --j-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --j-fast: 0.12s;
+  --j-yellow: #f6dc84;
+  --j-mint: #aee3c6;
+  --j-lavender: #d2c9f0;
+  --j-blue: #a9b5ef;
+  --j-coral: #f3b1a8;
+  --j-pink: #f2c0d6;
+  color-scheme: light;
+}
+
+/* ---------- Type ---------- */
+:root[data-theme="jelly"] body { font-feature-settings: "cv11", "ss01"; letter-spacing: -0.005em; }
+:root[data-theme="jelly"] .side-title { font-weight: 800; letter-spacing: -0.02em; }
+:root[data-theme="jelly"] .desk-hero h2 { font-size: 30px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; }
+:root[data-theme="jelly"] .tile .num { font-weight: 800; letter-spacing: -0.04em; }
+:root[data-theme="jelly"] .kicker,
+:root[data-theme="jelly"] .side-label,
+:root[data-theme="jelly"] .block-title { font-weight: 700; color: var(--ink-2); }
+
+/* ---------- Sidebar ---------- */
+:root[data-theme="jelly"] .side { border-right-color: var(--j-edge); }
+:root[data-theme="jelly"] .mark { border-radius: 6px; box-shadow: var(--j-sh-sm); }
+:root[data-theme="jelly"] .side-head:hover,
+:root[data-theme="jelly"] .nav-item:hover,
+:root[data-theme="jelly"] .text-list a:hover { background: var(--j-hover); }
+:root[data-theme="jelly"] .nav-item,
+:root[data-theme="jelly"] .text-list a {
+  border-radius: 5px; border: 1.5px solid transparent; font-weight: 600;
+  transition: background var(--j-fast) var(--j-ease), transform var(--j-fast) var(--j-ease);
+}
+:root[data-theme="jelly"] .text-list a { font-weight: 500; }
+/* Selected = ink-filled, the signature move */
+:root[data-theme="jelly"] .nav-item[aria-current="page"],
+:root[data-theme="jelly"] .text-list a[aria-current="page"] {
+  background: var(--ink); color: var(--bg); border-color: var(--j-edge); font-weight: 700;
+}
+:root[data-theme="jelly"] .nav-item[aria-current="page"] svg { color: var(--j-yellow); }
+:root[data-theme="jelly"] .text-list a[aria-current="page"] .t-meta { color: rgba(247, 245, 240, 0.62); }
+:root[data-theme="jelly"] .count { background: var(--j-yellow); color: #111; border: 1px solid var(--j-edge); }
+:root[data-theme="jelly"] .nav-item[aria-current="page"] .count { border-color: transparent; }
+:root[data-theme="jelly"] .count.muted-count { background: transparent; border-color: transparent; color: var(--muted); }
+:root[data-theme="jelly"] .nav-item[aria-current="page"] .count.muted-count { color: rgba(247, 245, 240, 0.62); }
+:root[data-theme="jelly"] .side-foot { border-top-color: var(--j-edge); }
+
+/* ---------- Fields & search ---------- */
+:root[data-theme="jelly"] .search-trigger,
+:root[data-theme="jelly"] .big-search {
+  border: 1px solid var(--j-edge); border-radius: 6px; background: #fff;
+  box-shadow: var(--j-sh-sm); color: var(--ink-2); font-weight: 600;
+  transition: box-shadow var(--j-fast) var(--j-ease), border-color var(--j-fast) var(--j-ease);
+}
+:root[data-theme="jelly"] .big-search { border-radius: 10px; }
+:root[data-theme="jelly"] .search-trigger:hover,
+:root[data-theme="jelly"] .big-search:hover { border-color: var(--j-edge-strong); box-shadow: var(--shadow); }
+:root[data-theme="jelly"] kbd { border-color: var(--j-edge); background: var(--bg); border-radius: 4px; }
+
+/* ---------- Buttons ---------- */
+:root[data-theme="jelly"] .btn {
+  border-radius: 5px; border-color: var(--j-edge); font-weight: 650;
+  box-shadow: var(--j-sh-sm);
+  transition: transform var(--j-fast) var(--j-ease), box-shadow var(--j-fast) var(--j-ease),
+              background var(--j-fast) var(--j-ease), border-color var(--j-fast) var(--j-ease);
+}
+:root[data-theme="jelly"] .btn:hover { border-color: var(--j-edge-strong); box-shadow: var(--shadow); }
+/* Primary = yellow chip with ink text, like jellykit's call-to-action */
+:root[data-theme="jelly"] .btn.primary { background: var(--j-yellow); color: #111; border-color: var(--j-edge); font-weight: 700; }
+:root[data-theme="jelly"] .btn.primary:hover { filter: none; background: #f3d36a; }
+:root[data-theme="jelly"] .btn.ghost { box-shadow: none; }
+:root[data-theme="jelly"] .btn.ghost:hover { background: var(--j-hover); box-shadow: none; }
+
+/* The quick "press" */
+:root[data-theme="jelly"] .btn:active:not(:disabled),
+:root[data-theme="jelly"] .nav-item:active,
+:root[data-theme="jelly"] .text-list a:active,
+:root[data-theme="jelly"] .chip:active,
+:root[data-theme="jelly"] button.pill:active,
+:root[data-theme="jelly"] .search-trigger:active { transform: scale(0.97); }
+:root[data-theme="jelly"] .tile:active,
+:root[data-theme="jelly"] .book-card:active,
+:root[data-theme="jelly"] .big-search:active { transform: scale(0.985); }
+
+/* ---------- Cards & surfaces ---------- */
+:root[data-theme="jelly"] .tile,
+:root[data-theme="jelly"] .book-card {
+  border-radius: 14px; border-color: var(--j-edge); background: var(--paper); box-shadow: var(--shadow);
+  transition: transform var(--j-fast) var(--j-ease), box-shadow var(--j-fast) var(--j-ease), border-color var(--j-fast) var(--j-ease);
+}
+:root[data-theme="jelly"] .tile:hover,
+:root[data-theme="jelly"] .book-card:hover { border-color: var(--j-edge-strong); box-shadow: var(--j-sh-lg); transform: translateY(-2px); }
+:root[data-theme="jelly"] .tile.accent { background: var(--j-yellow); border-color: var(--j-edge); }
+:root[data-theme="jelly"] .tile.accent .lbl { color: rgba(17, 17, 17, 0.7); }
+:root[data-theme="jelly"] .tile.accent .t-ar { color: #111; }
+:root[data-theme="jelly"] .book-cover { border-bottom-color: var(--j-edge); }
+:root[data-theme="jelly"] .page { border-color: var(--j-edge); border-radius: 14px; }
+:root[data-theme="jelly"] .card { border-color: var(--j-edge); border-radius: 14px; }
+:root[data-theme="jelly"] .answer { border-color: var(--j-edge); }
+:root[data-theme="jelly"] .inspector { border-left-color: var(--j-edge); }
+
+/* ---------- Chips & pills ---------- */
+:root[data-theme="jelly"] .chip,
+:root[data-theme="jelly"] .pill { border-color: var(--j-edge); background: #fff; font-weight: 600; }
+:root[data-theme="jelly"] .chip:hover,
+:root[data-theme="jelly"] button.pill:hover { border-color: var(--j-edge-strong); color: var(--ink); }
+:root[data-theme="jelly"] .pill.accent { background: var(--j-blue); color: #111; border-color: var(--j-edge); }
+:root[data-theme="jelly"] .pill.gold { background: var(--j-yellow); color: #111; border-color: var(--j-edge); }
+:root[data-theme="jelly"] .pill.good { background: var(--j-mint); color: #111; border-color: var(--j-edge); }
+/* Overrides the system-dark tint of .pill.dynamic in style.css */
+:root[data-theme="jelly"] .pill.dynamic { background: var(--j-lavender); color: #111; border-color: var(--j-edge); }
+
+/* Morphology: pastel stem chip */
+:root[data-theme="jelly"] .mseg { border-color: var(--j-edge); border-radius: 6px; }
+:root[data-theme="jelly"] .mseg.stem { background: var(--j-lavender); border-color: var(--j-edge); }
+:root[data-theme="jelly"] .mseg.stem .gl { color: #3a2f6b; }
+
+/* ---------- Highlighter for the active word ---------- */
+:root[data-theme="jelly"] .w.on { background: var(--hl); box-shadow: 0 0 0 2px var(--hl); border-radius: 5px; }
+:root[data-theme="jelly"] .pdf-word.on,
+:root[data-theme="jelly"] .pdf-word.on:hover {
+  background: rgba(246, 220, 132, 0.6);
+  box-shadow: 0 0 0 1.5px rgba(214, 170, 40, 0.8);
+}
+:root[data-theme="jelly"] .entry.hit { border-radius: 6px; }
+
+/* ---------- Popovers & palette ---------- */
+:root[data-theme="jelly"] .pop,
+:root[data-theme="jelly"] .palette { border-color: var(--j-edge); border-radius: 12px; }
+:root[data-theme="jelly"] .pop .seg { border-radius: 6px; border: 1px solid var(--j-edge); }
+:root[data-theme="jelly"] .pop .seg button { border-radius: 4px; }
+:root[data-theme="jelly"] .pop .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); box-shadow: none; font-weight: 700; }
+:root[data-theme="jelly"] .palette-list li { border-radius: 6px; }
+:root[data-theme="jelly"] .palette-list li[aria-selected="true"] { background: var(--j-hover); box-shadow: inset 0 0 0 1.5px var(--j-edge); }
+:root[data-theme="jelly"] .palette-list .p-icon { border-radius: 5px; background: var(--j-yellow); color: #111; border: 1.5px solid var(--j-edge); }
+
+/* Swatch for the Jelly button in Settings — visible in every theme */
+.pop .seg button[data-v="jelly"] { font-family: "Inter", var(--ui); font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="jelly"] :is(.btn, .nav-item, .text-list a, .chip, button.pill, .search-trigger, .tile, .book-card, .big-search) {
+    transition: none; transform: none !important;
+  }
+}
