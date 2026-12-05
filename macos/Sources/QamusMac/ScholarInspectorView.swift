@@ -9,6 +9,7 @@ struct ScholarInspectorView: View {
     @State private var manualPassage = ""
     @State private var customQuestion = ""
     @State private var showEngineSettings = false
+    @Environment(\.nativeTheme) private var theme
 
     private var activePassageForQuestions: String {
         if !scanDock.surroundingContextText.isEmpty {
@@ -38,7 +39,9 @@ struct ScholarInspectorView: View {
             Divider()
             askBar
         }
-        .background(.background)
+        .background(theme.panelBackground)
+        .tint(theme.accent)
+        .themedColorScheme(theme)
         .onAppear {
             ai.refreshOllamaModels()
         }
@@ -49,10 +52,10 @@ struct ScholarInspectorView: View {
     private var inspectorHeader: some View {
         HStack(spacing: 8) {
             Image(systemName: "text.magnifyingglass")
-                .foregroundStyle(.teal)
+                .foregroundStyle(theme.accent)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Context & Grammar")
-                    .font(.headline)
+                    .font(theme.headlineFont)
                 Text(engineSubtitle)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -69,6 +72,7 @@ struct ScholarInspectorView: View {
             .help("Local AI Model & Engine Settings")
             .popover(isPresented: $showEngineSettings, arrowEdge: .bottom) {
                 EngineSettingsPopoverView(ai: ai, scanDock: scanDock)
+                    .environment(\.nativeTheme, theme)
             }
         }
         .padding(.horizontal, 14)
@@ -104,7 +108,7 @@ struct ScholarInspectorView: View {
             HStack(spacing: 6) {
                 Label("ACTIVE LINE", systemImage: "text.quote")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(theme.accent)
 
                 if hasMultiLineContext {
                     Text("+context")
@@ -112,7 +116,7 @@ struct ScholarInspectorView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1.5)
-                        .background(.quaternary.opacity(0.6), in: Capsule())
+                        .background(theme.well(0.6), in: Capsule())
                         .help("Surrounding lines are automatically included so wrapped sentences stay intact")
                 }
 
@@ -141,7 +145,7 @@ struct ScholarInspectorView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
-                .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+                .background(theme.well(0.35), in: RoundedRectangle(cornerRadius: theme.innerCorner(8)))
                 .textSelection(.enabled)
 
             HStack {
@@ -150,7 +154,7 @@ struct ScholarInspectorView: View {
                         .font(.custom("Geeza Pro", size: 15))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
-                        .background(Color.teal.opacity(0.16), in: Capsule())
+                        .background(theme.wordChip, in: Capsule())
                 }
                 Spacer()
                 Button {
@@ -162,20 +166,20 @@ struct ScholarInspectorView: View {
                     Label("Analyze", systemImage: "sparkles")
                         .font(.caption.weight(.medium))
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.teal)
+                .themedProminentButton(theme)
                 .controlSize(.small)
                 .disabled(word.isEmpty || ai.isGenerating)
             }
         }
         .padding(11)
         .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color.teal.opacity(0.06))
+            RoundedRectangle(cornerRadius: theme.cardCorner(12))
+                .fill(theme.activeCardFill)
+                .shadow(color: theme.cardShadow, radius: 7, y: 3)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.teal.opacity(0.26), lineWidth: 1)
+            RoundedRectangle(cornerRadius: theme.cardCorner(12))
+                .stroke(theme.activeCardStroke, lineWidth: 1)
         )
     }
 
@@ -231,20 +235,20 @@ struct ScholarInspectorView: View {
                     Label("Analyze", systemImage: "sparkles")
                         .font(.caption.weight(.medium))
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.teal)
+                .themedProminentButton(theme)
                 .controlSize(.small)
                 .disabled(!snap.hasLookup || trimmedPassage.isEmpty || ai.isGenerating)
             }
         }
         .padding(11)
         .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color.secondary.opacity(0.06))
+            RoundedRectangle(cornerRadius: theme.cardCorner(12))
+                .fill(theme.plainCard(0.06))
+                .shadow(color: theme.cardShadow, radius: 7, y: 3)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.secondary.opacity(0.16), lineWidth: 1)
+            RoundedRectangle(cornerRadius: theme.cardCorner(12))
+                .stroke(theme.stroke(0.16), lineWidth: 1)
         )
     }
 
@@ -264,7 +268,7 @@ struct ScholarInspectorView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+            .background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: theme.cardCorner(10)))
         }
 
         if ai.isGenerating && ai.structuredAnalysis == nil && ai.outputText.isEmpty {
@@ -280,7 +284,8 @@ struct ScholarInspectorView: View {
                     .font(.caption)
             }
             .padding(12)
-            .background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: 12))
+            .background(theme.card(0.28), in: RoundedRectangle(cornerRadius: theme.cardCorner(12)))
+            .overlay(RoundedRectangle(cornerRadius: theme.cardCorner(12)).stroke(theme.isJelly ? theme.stroke(0) : .clear, lineWidth: 1))
         }
 
         if let analysis = ai.structuredAnalysis {
@@ -296,7 +301,7 @@ struct ScholarInspectorView: View {
                     HStack(spacing: 5) {
                         Text(analysis.partOfSpeech)
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.teal)
+                            .foregroundStyle(theme.accent)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Text(analysis.arabicTag)
@@ -313,7 +318,7 @@ struct ScholarInspectorView: View {
                     if let root = analysis.root, !root.isEmpty {
                         Text("Root · \(root)")
                             .font(.caption2.weight(.medium))
-                            .foregroundStyle(.teal)
+                            .foregroundStyle(theme.rootText)
                     }
                 }
             }
@@ -339,10 +344,10 @@ struct ScholarInspectorView: View {
                             Text(mod.particle)
                                 .font(.custom("Geeza Pro", size: 16))
                                 .fontWeight(.semibold)
-                                .foregroundStyle(.teal)
+                                .foregroundStyle(theme.particleText)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2)
-                                .background(Color.teal.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
+                                .background(theme.particleChip, in: RoundedRectangle(cornerRadius: theme.innerCorner(6)))
 
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(mod.role)
@@ -356,7 +361,7 @@ struct ScholarInspectorView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(7)
-                        .background(.quaternary.opacity(0.32), in: RoundedRectangle(cornerRadius: 8))
+                        .background(theme.well(0.32), in: RoundedRectangle(cornerRadius: theme.innerCorner(8)))
                     }
                 }
             }
@@ -394,7 +399,7 @@ struct ScholarInspectorView: View {
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 6)
-                            .background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: 7))
+                            .background(theme.well(0.28), in: RoundedRectangle(cornerRadius: theme.innerCorner(7)))
                         }
                     }
                 }
@@ -410,7 +415,7 @@ struct ScholarInspectorView: View {
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)
-                        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 7))
+                        .background(theme.well(0.25), in: RoundedRectangle(cornerRadius: theme.innerCorner(7)))
                         .textSelection(.enabled)
                 }
                 sectionLabel("CLAUSE TRANSLATION")
@@ -436,7 +441,7 @@ struct ScholarInspectorView: View {
                 }
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.innerCorner(8)))
             }
 
             if let note = analysis.ambiguityNote, !note.isEmpty {
@@ -451,7 +456,7 @@ struct ScholarInspectorView: View {
                 }
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: theme.innerCorner(8)))
             }
 
             // Footer actions
@@ -481,18 +486,19 @@ struct ScholarInspectorView: View {
             }
         }
         .padding(12)
-        .background(.quaternary.opacity(0.22), in: RoundedRectangle(cornerRadius: 12))
+        .background(theme.card(0.22), in: RoundedRectangle(cornerRadius: theme.cardCorner(12)))
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.secondary.opacity(0.18), lineWidth: 1)
+            RoundedRectangle(cornerRadius: theme.cardCorner(12))
+                .stroke(theme.stroke(0.18), lineWidth: 1)
         )
+        .shadow(color: theme.cardShadow, radius: 7, y: 3)
     }
 
     private func sectionLabel(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 9.5, weight: .bold))
+            .font(.system(size: 9.5, weight: theme.sectionLabelWeight))
             .tracking(0.4)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(theme.sectionLabel)
     }
 
     @ViewBuilder
@@ -505,7 +511,7 @@ struct ScholarInspectorView: View {
                 systemImage: "checkmark.seal.fill"
             )
             .font(.system(size: 9.5, weight: .semibold))
-            .foregroundStyle(Color.teal)
+            .foregroundStyle(theme.accent)
             .help("CAMeL Tools BERT Arabic parser and the local LLM agree on this parse")
         case "check":
             Label("Check parse · CAMeL vs AI", systemImage: "exclamationmark.triangle.fill")
@@ -526,7 +532,7 @@ struct ScholarInspectorView: View {
                 systemImage: analysis.morphVerified ? "checkmark.seal.fill" : "sparkles"
             )
             .font(.system(size: 9.5, weight: .medium))
-            .foregroundStyle(analysis.morphVerified ? Color.teal : Color.secondary)
+            .foregroundStyle(analysis.morphVerified ? theme.accent : Color.secondary)
             .help(
                 analysis.morphVerified
                     ? "Tense, voice, form, and root anchored to Qamus's deterministic Buckwalter analyzer"
@@ -544,7 +550,7 @@ struct ScholarInspectorView: View {
                 HStack {
                     Text(ai.activeTitle)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.teal)
+                        .foregroundStyle(theme.accent)
                     Spacer()
                     if ai.isGenerating {
                         ProgressView().controlSize(.mini)
@@ -578,11 +584,12 @@ struct ScholarInspectorView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(12)
-            .background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: 12))
+            .background(theme.card(0.28), in: RoundedRectangle(cornerRadius: theme.cardCorner(12)))
             .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(Color.secondary.opacity(0.15), lineWidth: 1)
+                RoundedRectangle(cornerRadius: theme.cardCorner(12))
+                    .stroke(theme.stroke(0.15), lineWidth: 1)
             )
+            .shadow(color: theme.cardShadow, radius: 7, y: 3)
         }
     }
 
@@ -602,7 +609,7 @@ struct ScholarInspectorView: View {
                     if !snap.roots.isEmpty {
                         Text(snap.roots.joined(separator: " · "))
                             .font(.caption2)
-                            .foregroundStyle(.teal)
+                            .foregroundStyle(theme.rootText)
                     }
                 }
 
@@ -634,7 +641,7 @@ struct ScholarInspectorView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 4)
         }
-        .buttonStyle(.bordered)
+        .themedBorderedButton(theme)
         .controlSize(.small)
         .disabled(disabled)
     }
@@ -655,7 +662,7 @@ struct ScholarInspectorView: View {
                     .font(.title2)
             }
             .buttonStyle(.borderless)
-            .tint(.teal)
+            .tint(theme.accent)
             .disabled(customQuestion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || ai.isGenerating)
         }
         .padding(12)
@@ -666,8 +673,8 @@ struct ScholarInspectorView: View {
     private func highlightedLine(line: String, word: String) -> AttributedString {
         var attr = AttributedString(line)
         if !word.isEmpty, let range = attr.range(of: word) {
-            attr[range].foregroundColor = .teal
-            attr[range].backgroundColor = Color.teal.opacity(0.16)
+            attr[range].foregroundColor = theme.lineHighlightText
+            attr[range].backgroundColor = theme.lineHighlightBackground
         }
         return attr
     }
@@ -692,11 +699,12 @@ struct ScholarInspectorView: View {
 struct EngineSettingsPopoverView: View {
     @Bindable var ai: ScholarAIEngine
     @Bindable var scanDock: ScanDockStore
+    @Environment(\.nativeTheme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("On-Device AI Engine")
-                .font(.headline)
+                .font(theme.headlineFont)
 
             Picker("Engine", selection: $ai.backendMode) {
                 ForEach(AIBackendMode.allCases) { mode in
@@ -750,7 +758,7 @@ struct EngineSettingsPopoverView: View {
                                             .frame(maxWidth: .infinity)
                                     }
                                     .buttonStyle(.bordered)
-                                    .tint(ai.localModelName == name ? .teal : nil)
+                                    .tint(ai.localModelName == name ? theme.accent : nil)
                                     .controlSize(.mini)
                                 }
                             }
@@ -835,13 +843,15 @@ struct EngineSettingsPopoverView: View {
                         }
                         .buttonStyle(.borderless)
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(.teal)
+                        .foregroundStyle(theme.accent)
                     }
                 }
             }
         }
         .padding(16)
         .frame(width: 340)
+        .tint(theme.isJelly ? theme.accent : nil)
+        .themedColorScheme(theme)
     }
 
     private var ocrModeHelpText: String {

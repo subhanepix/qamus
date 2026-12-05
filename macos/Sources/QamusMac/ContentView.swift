@@ -71,6 +71,8 @@ struct ContentView: View {
                 .frame(minWidth: 340, idealWidth: 400, maxWidth: 500, maxHeight: .infinity)
             }
         }
+        // Native panels follow the Desk's Appearance (Jelly or standard); see NativeTheme.swift.
+        .environment(\.nativeTheme, webBridge.nativeTheme)
         .onChange(of: webBridge.snapshot) { _, newSnap in
             // 1. Classic mode pending auto-analysis after clicking a word in the Scan Dock
             if let pending = pendingAnalysis {
@@ -269,6 +271,7 @@ struct ContentView: View {
                 .help("Configure local AI model, OCR engine, CAMeL parser & auto-analyze")
                 .popover(isPresented: $showEngineSettingsPopover, arrowEdge: .bottom) {
                     EngineSettingsPopoverView(ai: ai, scanDock: scanDock)
+                        .environment(\.nativeTheme, webBridge.nativeTheme)
                 }
 
                 Button {
@@ -331,7 +334,8 @@ struct ContentView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(scanDock.errorMessage != nil && !scanDock.isScanning && verifyingBookPageLabel == nil ? Color.orange.opacity(0.10) : Color.teal.opacity(0.08))
+        .background(scanDock.errorMessage != nil && !scanDock.isScanning && verifyingBookPageLabel == nil ? Color.orange.opacity(0.10) : webBridge.nativeTheme.statusBanner)
+        .themedColorScheme(webBridge.nativeTheme)
     }
 
     private func importPDFBookWithPanel() {

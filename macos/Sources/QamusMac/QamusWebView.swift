@@ -161,6 +161,19 @@ final class WebBridgeController {
 
     var isDesk: Bool { ui == .desk }
 
+    /// The Desk's Appearance setting ("system", "light", "dark" or "jelly"), posted by redesign/app.js.
+    /// Remembered so the native panels open in the right look before the page has loaded.
+    var deskTheme: String = UserDefaults.standard.string(forKey: "qamus.mac.deskTheme") ?? "system"
+
+    /// The look for the native panels: Jelly only when the Desk is showing and its theme is Jelly.
+    var nativeTheme: NativeTheme { isDesk && deskTheme == "jelly" ? .jelly : .standard }
+
+    func setDeskTheme(_ theme: String) {
+        guard theme != deskTheme else { return }
+        deskTheme = theme
+        UserDefaults.standard.set(theme, forKey: "qamus.mac.deskTheme")
+    }
+
     /// The page for the current UI. The Desk lives in `redesign/` and shares engine.js and data/ with the classic app.
     var currentURL: URL? {
         guard let baseURL else { return nil }
@@ -360,6 +373,11 @@ struct QamusWebView: NSViewRepresentable {
                             surrounding: surrounding,
                             force: force
                         )
+                    }
+                case "theme":
+                    let theme = dict["theme"] as? String ?? "system"
+                    Task { @MainActor in
+                        self.controller.setDeskTheme(theme)
                     }
                 case "pageOpened":
                     let textId = dict["textId"] as? String ?? ""

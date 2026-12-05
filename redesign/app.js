@@ -367,6 +367,7 @@ function ICON_VOCAB() { return '<svg viewBox="0 0 20 20"><path d="M5.5 3h9a.5.5 
 function applySettings() {
   const s = db.settings, root = document.documentElement;
   if (s.theme === 'system') delete root.dataset.theme; else root.dataset.theme = s.theme;
+  post({ type: 'theme', theme: s.theme }); // lets the Mac app's native panels follow the Jelly theme
   root.dataset.arFont = s.arFont;
   root.dataset.size = s.size;
   $$('#settings .seg[data-setting]').forEach(seg => {
