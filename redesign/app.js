@@ -63,6 +63,7 @@ function loadDb() {
     const d = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (d && Array.isArray(d.texts)) {
       d.settings ||= { theme: 'system', arFont: 'amiri', size: 'm' };
+      if (d.settings.theme === 'jelly') d.settings.theme = 'system';
       return d;
     }
   } catch {}
@@ -366,8 +367,9 @@ function ICON_VOCAB() { return '<svg viewBox="0 0 20 20"><path d="M5.5 3h9a.5.5 
 // ---------- Settings ----------
 function applySettings() {
   const s = db.settings, root = document.documentElement;
+  if (s.theme === 'jelly') s.theme = 'system';
   if (s.theme === 'system') delete root.dataset.theme; else root.dataset.theme = s.theme;
-  post({ type: 'theme', theme: s.theme }); // lets the Mac app's native panels follow the Jelly theme
+  post({ type: 'theme', theme: s.theme }); // syncs Mac app native panels & Metal backdrop with Desk theme
   root.dataset.arFont = s.arFont;
   root.dataset.size = s.size;
   $$('#settings .seg[data-setting]').forEach(seg => {

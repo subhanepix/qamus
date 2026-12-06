@@ -28,17 +28,19 @@ struct ContentView: View {
     @State private var showEngineSettingsPopover = false
     @State private var verifyingBookPageLabel: String?
     @State private var verifyBookTask: Task<Void, Never>?
+    @State private var isDropTargeted = false
+
+    private var showDeskStatusHUD: Bool {
+        webBridge.isDesk && (scanDock.isScanning || scanDock.errorMessage != nil || verifyingBookPageLabel != nil)
+    }
 
     var body: some View {
-        HSplitView {
-            VStack(spacing: 0) {
-                // In Reading Desk mode, scanned pages open straight into the Desk reader —
-                // only show a slim status strip while OCR / PDF verification is actively running or reporting an error.
-                if webBridge.isDesk && (scanDock.isScanning || scanDock.errorMessage != nil || verifyingBookPageLabel != nil) {
-                    deskOCRStatusBanner
-                    Divider()
-                }
+        ZStack {
+            AppShellBackdrop(theme: webBridge.nativeTheme, isDesk: webBridge.isDesk)
+            WindowChromeConfigurator()
+                .frame(width: 0, height: 0)
 
+            HSplitView {
                 VSplitView {
                     if !webBridge.isDesk && showScanDock {
                         ScanDockView(
@@ -48,7 +50,7 @@ struct ContentView: View {
                                 handleScannedWordTap(word: word, line: line, surrounding: surrounding)
                             },
                             onClose: {
-                                withAnimation(.easeInOut(duration: 0.16)) {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
                                     showScanDock = false
                                 }
                             }
@@ -59,20 +61,37 @@ struct ContentView: View {
                     QamusWebView(url: serverURL, controller: webBridge)
                         .frame(minWidth: 560, maxWidth: .infinity, minHeight: 300, maxHeight: .infinity)
                 }
-            }
-            .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
 
-            if showInspector {
-                ScholarInspectorView(
-                    webBridge: webBridge,
-                    ai: ai,
-                    scanDock: scanDock
-                )
-                .frame(minWidth: 340, idealWidth: 400, maxWidth: 500, maxHeight: .infinity)
+                if showInspector {
+                    ScholarInspectorView(
+                        webBridge: webBridge,
+                        ai: ai,
+                        scanDock: scanDock
+                    )
+                    .frame(minWidth: 340, idealWidth: 400, maxWidth: 500, maxHeight: .infinity)
+                }
             }
+            .ignoresSafeArea(.container, edges: .top)
+            .overlay(alignment: .top) {
+                if showDeskStatusHUD {
+                    deskStatusGlassHUD
+                        .padding(.top, 12)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .overlay {
+                if isDropTargeted && webBridge.isDesk {
+                    pdfDropOverlay
+                        .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                }
+            }
+            .animation(.spring(response: 0.36, dampingFraction: 0.82), value: showDeskStatusHUD)
+            .animation(.spring(response: 0.28, dampingFraction: 0.86), value: isDropTargeted)
         }
-        // Native panels follow the Desk's Appearance (Jelly or standard); see NativeTheme.swift.
+        // Native panels follow the Desk's Appearance (Auto, Light, Dark, or Manuscript).
         .environment(\.nativeTheme, webBridge.nativeTheme)
+        .themedColorScheme(webBridge.nativeTheme)
         .onChange(of: webBridge.snapshot) { _, newSnap in
             // 1. Classic mode pending auto-analysis after clicking a word in the Scan Dock
             if let pending = pendingAnalysis {
@@ -221,9 +240,10 @@ struct ContentView: View {
             guard let req else { return }
             runBookPageVerification(bookId: req.bookId, page: req.page)
         }
-        .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
+        .onDrop(of: [UTType.fileURL], isTargeted: $isDropTargeted) { providers in
             handleDroppedFiles(providers)
         }
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 if webBridge.isDesk {
@@ -249,7 +269,7 @@ struct ContentView: View {
 
                 if !webBridge.isDesk {
                     Button {
-                        withAnimation(.easeInOut(duration: 0.16)) {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
                             showScanDock.toggle()
                         }
                     } label: {
@@ -258,7 +278,7 @@ struct ContentView: View {
                             systemImage: showScanDock ? "rectangle.topthird.inset.filled" : "text.viewfinder"
                         )
                     }
-                    .tint(showScanDock || scanDock.activePage != nil ? .teal : nil)
+                    .tint(showScanDock || scanDock.activePage != nil ? webBridge.nativeTheme.accent : nil)
                     .help("Show or hide persistent Scanned Page dock (⌘⇧O)")
                 }
 
@@ -266,7 +286,19 @@ struct ContentView: View {
                     ai.refreshOllamaModels()
                     showEngineSettingsPopover.toggle()
                 } label: {
-                    Label("AI & OCR Settings", systemImage: "slider.horizontal.3")
+                    Label {
+                        Text("AI & OCR Settings")
+                    } icon: {
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: "slider.horizontal.3")
+                            if ai.camelClient.isReady || ai.isAppleAvailable || !ai.availableOllamaModels.isEmpty {
+                                Circle()
+                                    .fill(webBridge.nativeTheme.emeraldKnown)
+                                    .frame(width: 5.5, height: 5.5)
+                                    .offset(x: 2.5, y: -1.5)
+                            }
+                        }
+                    }
                 }
                 .help("Configure local AI model, OCR engine, CAMeL parser & auto-analyze")
                 .popover(isPresented: $showEngineSettingsPopover, arrowEdge: .bottom) {
@@ -275,7 +307,7 @@ struct ContentView: View {
                 }
 
                 Button {
-                    withAnimation(.easeInOut(duration: 0.16)) {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
                         showInspector.toggle()
                     }
                 } label: {
@@ -286,56 +318,93 @@ struct ContentView: View {
         }
     }
 
-    private var deskOCRStatusBanner: some View {
-        HStack(spacing: 8) {
-            if let verifyLabel = verifyingBookPageLabel {
-                ProgressView()
-                    .controlSize(.small)
-                Text(verifyLabel)
+    private var deskStatusGlassHUD: some View {
+        let isError = scanDock.errorMessage != nil && !scanDock.isScanning && verifyingBookPageLabel == nil
+        return GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 10) {
+                if let verifyLabel = verifyingBookPageLabel {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(verifyLabel)
+                        .font(.caption.weight(.medium))
+                } else if scanDock.isScanning {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(
+                        scanDock.ocrMode == .appleVision
+                            ? "Scanning screenshot with 2× Apple Vision…"
+                            : (scanDock.ocrMode == .hybridVisual
+                                ? "Scanning & visually proofreading with Vision + \(ai.visionModelName)…"
+                                : (scanDock.ocrMode == .fastProofread
+                                    ? "Scanning screenshot with Vision + \(ai.localModelName)…"
+                                    : "Scanning screenshot with AI Vision (\(ai.visionModelName))…"))
+                    )
                     .font(.caption.weight(.medium))
-            } else if scanDock.isScanning {
-                ProgressView()
-                    .controlSize(.small)
-                Text(
-                    scanDock.ocrMode == .appleVision
-                        ? "Scanning screenshot with 2× Apple Vision…"
-                        : (scanDock.ocrMode == .hybridVisual
-                            ? "Scanning & visually proofreading with Vision + \(ai.visionModelName)…"
-                            : (scanDock.ocrMode == .fastProofread
-                                ? "Scanning screenshot with Vision + \(ai.localModelName)…"
-                                : "Scanning screenshot with AI Vision (\(ai.visionModelName))…"))
-                )
-                .font(.caption.weight(.medium))
-            } else if let err = scanDock.errorMessage {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                Text(err)
-                    .font(.caption)
-                    .lineLimit(2)
-            }
-            Spacer()
-            if verifyingBookPageLabel != nil {
-                Button("Cancel") {
-                    verifyBookTask?.cancel()
-                    verifyBookTask = nil
-                    verifyingBookPageLabel = nil
+                } else if let err = scanDock.errorMessage {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text(err)
+                        .font(.caption.weight(.medium))
+                        .lineLimit(2)
                 }
-                .buttonStyle(.borderless)
-                .font(.caption)
-            } else if !scanDock.isScanning && scanDock.errorMessage != nil {
-                Button {
-                    scanDock.errorMessage = nil
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption2)
+
+                if verifyingBookPageLabel != nil {
+                    Button("Cancel") {
+                        verifyBookTask?.cancel()
+                        verifyBookTask = nil
+                        verifyingBookPageLabel = nil
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(webBridge.nativeTheme.accent)
+                } else if isError {
+                    Button {
+                        scanDock.errorMessage = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.borderless)
                 }
-                .buttonStyle(.borderless)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+            .glassEffect(
+                isError ? .regular.tint(.orange.opacity(0.22)) : .regular,
+                in: .capsule
+            )
+            .shadow(color: Color.black.opacity(0.14), radius: 14, y: 6)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(scanDock.errorMessage != nil && !scanDock.isScanning && verifyingBookPageLabel == nil ? Color.orange.opacity(0.10) : webBridge.nativeTheme.statusBanner)
+        .frame(maxWidth: 560)
         .themedColorScheme(webBridge.nativeTheme)
+    }
+
+    private var pdfDropOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.16)
+                .ignoresSafeArea()
+
+            VStack(spacing: 12) {
+                Image(systemName: "book.closed.fill")
+                    .font(.system(size: 36, weight: .medium))
+                    .foregroundStyle(webBridge.nativeTheme.accent)
+                Text("Drop PDF Book to Import")
+                    .font(.title3.weight(.semibold))
+                Text("Qamus will index pages and build an interactive word overlay.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 36)
+            .padding(.vertical, 28)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(webBridge.nativeTheme.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [7, 5]))
+            )
+            .shadow(color: Color.black.opacity(0.22), radius: 24, y: 12)
+        }
+        .allowsHitTesting(false)
     }
 
     private func importPDFBookWithPanel() {

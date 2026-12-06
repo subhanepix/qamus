@@ -11,7 +11,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="theme-jelly.css"><!-- optional Jelly theme; safe to remove -->
 </head>
 <body>
   <div class="desk" id="desk">
@@ -158,13 +157,14 @@
         <button type="button" data-v="system">Auto</button>
         <button type="button" data-v="light">Light</button>
         <button type="button" data-v="dark">Dark</button>
-        <button type="button" data-v="jelly">Jelly</button>
+        <button type="button" data-v="sepia">Manuscript</button>
       </div>
     </div>
     <div class="pop-row">
       <span class="pop-label">Arabic type</span>
       <div class="seg" data-setting="arFont">
         <button type="button" data-v="amiri" class="ar-sample amiri">Amiri</button>
+        <button type="button" data-v="decotype" class="ar-sample decotype">DecoType</button>
         <button type="button" data-v="naskh" class="ar-sample naskh">Naskh</button>
         <button type="button" data-v="system" class="ar-sample sys">System</button>
       </div>
@@ -194,6 +194,7 @@
 
   <script src="../merge.js"></script>
   <script src="../sync.js"></script>
+  <script type="module" src="motion.js"></script>
   <script type="module" src="app.js"></script>
 </body>
 </html>

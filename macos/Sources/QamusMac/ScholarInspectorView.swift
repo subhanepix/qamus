@@ -24,22 +24,38 @@ struct ScholarInspectorView: View {
     var body: some View {
         VStack(spacing: 0) {
             inspectorHeader
+                .padding(.top, webBridge.isDesk ? 44 : 0)
+
             Divider()
+                .opacity(0.5)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 14) {
                     passageContextCard
                     structuredOutputSection
                     freeformOutputSection
                     secondaryToolsSection
                 }
                 .padding(14)
+                .padding(.bottom, 8)
             }
+            .animation(.spring(response: 0.34, dampingFraction: 0.84), value: ai.structuredAnalysis != nil)
 
-            Divider()
             askBar
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
+                .padding(.top, 6)
         }
-        .background(theme.panelBackground)
+        .background {
+            ZStack(alignment: .leading) {
+                VisualEffectSurface(material: .sidebar, blendingMode: .withinWindow)
+                theme.panelTint.opacity(0.55)
+                Rectangle()
+                    .fill(theme.stroke(0.12))
+                    .frame(width: 0.5)
+            }
+            .ignoresSafeArea()
+        }
         .tint(theme.accent)
         .themedColorScheme(theme)
         .onAppear {
@@ -171,16 +187,8 @@ struct ScholarInspectorView: View {
                 .disabled(word.isEmpty || ai.isGenerating)
             }
         }
-        .padding(11)
-        .background(
-            RoundedRectangle(cornerRadius: theme.cardCorner(12))
-                .fill(theme.activeCardFill)
-                .shadow(color: theme.cardShadow, radius: 7, y: 3)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: theme.cardCorner(12))
-                .stroke(theme.activeCardStroke, lineWidth: 1)
-        )
+        .padding(12)
+        .liquidCard(theme, cornerRadius: theme.cardCorner(14), stroke: theme.activeCardStroke)
     }
 
     private var manualPassageCard: some View {
@@ -240,16 +248,8 @@ struct ScholarInspectorView: View {
                 .disabled(!snap.hasLookup || trimmedPassage.isEmpty || ai.isGenerating)
             }
         }
-        .padding(11)
-        .background(
-            RoundedRectangle(cornerRadius: theme.cardCorner(12))
-                .fill(theme.plainCard(0.06))
-                .shadow(color: theme.cardShadow, radius: 7, y: 3)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: theme.cardCorner(12))
-                .stroke(theme.stroke(0.16), lineWidth: 1)
-        )
+        .padding(12)
+        .liquidCard(theme, cornerRadius: theme.cardCorner(14), stroke: theme.stroke(0.14))
     }
 
     // MARK: - Structured Word-in-Context Grammar Card
@@ -284,8 +284,7 @@ struct ScholarInspectorView: View {
                     .font(.caption)
             }
             .padding(12)
-            .background(theme.card(0.28), in: RoundedRectangle(cornerRadius: theme.cardCorner(12)))
-            .overlay(RoundedRectangle(cornerRadius: theme.cardCorner(12)).stroke(theme.isJelly ? theme.stroke(0) : .clear, lineWidth: 1))
+            .liquidCard(theme, cornerRadius: theme.cardCorner(14), stroke: theme.stroke(0.14))
         }
 
         if let analysis = ai.structuredAnalysis {
@@ -485,13 +484,8 @@ struct ScholarInspectorView: View {
                 .help("Clear")
             }
         }
-        .padding(12)
-        .background(theme.card(0.22), in: RoundedRectangle(cornerRadius: theme.cardCorner(12)))
-        .overlay(
-            RoundedRectangle(cornerRadius: theme.cardCorner(12))
-                .stroke(theme.stroke(0.18), lineWidth: 1)
-        )
-        .shadow(color: theme.cardShadow, radius: 7, y: 3)
+        .padding(14)
+        .liquidCard(theme, cornerRadius: theme.cardCorner(14), stroke: theme.stroke(0.14))
     }
 
     private func sectionLabel(_ title: String) -> some View {
@@ -583,13 +577,8 @@ struct ScholarInspectorView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(12)
-            .background(theme.card(0.28), in: RoundedRectangle(cornerRadius: theme.cardCorner(12)))
-            .overlay(
-                RoundedRectangle(cornerRadius: theme.cardCorner(12))
-                    .stroke(theme.stroke(0.15), lineWidth: 1)
-            )
-            .shadow(color: theme.cardShadow, radius: 7, y: 3)
+            .padding(14)
+            .liquidCard(theme, cornerRadius: theme.cardCorner(14), stroke: theme.stroke(0.14))
         }
     }
 
@@ -646,26 +635,43 @@ struct ScholarInspectorView: View {
         .disabled(disabled)
     }
 
-    // MARK: - Ask Bar
+    // MARK: - Ask Bar (Floating Liquid Glass Pill)
 
     private var askBar: some View {
-        HStack(spacing: 8) {
-            TextField("Ask about this word or grammar…", text: $customQuestion)
-                .textFieldStyle(.roundedBorder)
-                .font(.callout)
-                .onSubmit { submitQuestion() }
+        let canSend = !customQuestion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !ai.isGenerating
+        return GlassEffectContainer(spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(theme.accent)
 
-            Button {
-                submitQuestion()
-            } label: {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.title2)
+                TextField("Ask about this word or grammar…", text: $customQuestion)
+                    .textFieldStyle(.plain)
+                    .font(.callout)
+                    .onSubmit { submitQuestion() }
+
+                Button {
+                    submitQuestion()
+                } label: {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundStyle(canSend ? .white : .secondary)
+                        .frame(width: 24, height: 24)
+                        .background(
+                            Circle()
+                                .fill(canSend ? theme.accent : Color.secondary.opacity(0.18))
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSend)
+                .help("Send question to Scholar AI")
             }
-            .buttonStyle(.borderless)
-            .tint(theme.accent)
-            .disabled(customQuestion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || ai.isGenerating)
+            .padding(.leading, 12)
+            .padding(.trailing, 7)
+            .padding(.vertical, 7)
+            .glassEffect(.regular, in: .capsule)
+            .shadow(color: theme.cardShadow, radius: 10, y: 4)
         }
-        .padding(12)
     }
 
     // MARK: - Helpers
@@ -849,8 +855,8 @@ struct EngineSettingsPopoverView: View {
             }
         }
         .padding(16)
-        .frame(width: 340)
-        .tint(theme.isJelly ? theme.accent : nil)
+        .frame(width: 356)
+        .tint(theme.accent)
         .themedColorScheme(theme)
     }
 

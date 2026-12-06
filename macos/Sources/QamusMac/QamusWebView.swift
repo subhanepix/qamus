@@ -161,12 +161,14 @@ final class WebBridgeController {
 
     var isDesk: Bool { ui == .desk }
 
-    /// The Desk's Appearance setting ("system", "light", "dark" or "jelly"), posted by redesign/app.js.
+    /// The Desk's Appearance setting ("system", "light", "dark" or "sepia"), posted by redesign/app.js.
     /// Remembered so the native panels open in the right look before the page has loaded.
     var deskTheme: String = UserDefaults.standard.string(forKey: "qamus.mac.deskTheme") ?? "system"
 
-    /// The look for the native panels: Jelly only when the Desk is showing and its theme is Jelly.
-    var nativeTheme: NativeTheme { isDesk && deskTheme == "jelly" ? .jelly : .standard }
+    /// The look for all native panels, HUDs, and Metal backdrop.
+    var nativeTheme: NativeTheme {
+        isDesk ? NativeTheme.from(deskTheme: deskTheme) : .system
+    }
 
     func setDeskTheme(_ theme: String) {
         guard theme != deskTheme else { return }
@@ -310,6 +312,18 @@ struct QamusWebView: NSViewRepresentable {
         let contentController = WKUserContentController()
         contentController.add(context.coordinator, name: "qamusNative")
 
+        // Mark native Mac shell at document start so Reading Desk CSS activates transparent
+        // Liquid Glass sidebar compositing and macOS traffic-light / toolbar safe insets.
+        let macShellScript = WKUserScript(
+            source: """
+            document.documentElement.classList.add('mac-native');
+            document.documentElement.style.setProperty('--mac-safe-top', '48px');
+            """,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        )
+        contentController.addUserScript(macShellScript)
+
         // Non-invasive observer injected ONLY inside the macOS app container.
         // Leaves the website files completely untouched while giving the native AI Scholar
         // live grounded visibility into the currently displayed dictionary entries.
@@ -326,6 +340,7 @@ struct QamusWebView: NSViewRepresentable {
         webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
         webView.setValue(false, forKey: "drawsBackground")
+        webView.underPageBackgroundColor = .clear
 
         controller.webView = webView
         controller.baseURL = url
