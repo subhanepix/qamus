@@ -3,24 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Qamus Desk</title>
-  <meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#17181a" media="(prefers-color-scheme: dark)">
+  <title>Qamus Studio</title>
+  <meta name="theme-color" content="#f2efe8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d0f14" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="../icon-512.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="theme-jelly.css"><!-- optional Jelly theme; safe to remove -->
 </head>
 <body>
   <div class="desk" id="desk">
-    <!-- Library sidebar -->
+    <!-- Floating Liquid Glass Sidebar -->
     <aside class="side" id="side" aria-label="Library">
-      <a href="#/desk" class="side-head" id="home-link" title="Home (Desk)" aria-label="Qamus, go to the Desk">
-        <span class="mark" lang="ar" aria-hidden="true">ق</span>
-        <span class="side-title">Qamus</span>
-      </a>
+      <div class="side-top-row">
+        <a href="#/desk" class="side-head" id="home-link" title="Home (Desk)" aria-label="Qamus, go to the Desk">
+          <span class="mark" lang="ar" aria-hidden="true">ق</span>
+          <span class="side-brand">
+            <span class="side-title">Qamus</span>
+            <span class="side-tag">Studio</span>
+          </span>
+        </a>
+        <button type="button" class="icon-btn focus-btn" data-act="toggle-focus" title="Toggle Focus Mode (⌘\)" aria-label="Toggle Focus Mode">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/></svg>
+        </button>
+      </div>
 
       <button type="button" class="search-trigger" id="open-palette">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
@@ -29,6 +36,7 @@
       </button>
 
       <nav class="side-nav" aria-label="Sections">
+        <span class="nav-group-lbl">Studio</span>
         <a href="#/desk" class="nav-item" data-route="desk">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z"/></svg>
           <span>Desk</span>
@@ -43,6 +51,8 @@
           <span>Books</span>
           <span class="count muted-count" id="books-count" hidden></span>
         </a>
+
+        <span class="nav-group-lbl">Mastery</span>
         <a href="#/review" class="nav-item" data-route="review">
           <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="5" width="13" height="10" rx="1.5"/><path d="M6.5 3h7"/></svg>
           <span>Review</span>
@@ -81,17 +91,27 @@
           </button>
           <span class="engine-status" id="engine-status"><span class="dot"></span><span>Loading lexicons…</span></span>
         </div>
-        <button type="button" class="icon-btn" id="open-settings" title="Appearance & Sync" aria-label="Appearance and sync settings">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.5"/><path d="M10 2.5v2m0 11v2m7.5-7.5h-2m-11 0h-2m12.8-5.3-1.4 1.4m-7.8 7.8-1.4 1.4m10.6 0-1.4-1.4M6.1 6.1 4.7 4.7"/></svg>
-        </button>
+        <div class="foot-actions">
+          <div class="quick-themes" role="group" aria-label="Quick Theme">
+            <button type="button" class="qt-dot qt-light" data-quick-theme="light" title="Light (Warm Alabaster)" aria-label="Light theme"></button>
+            <button type="button" class="qt-dot qt-dark" data-quick-theme="dark" title="Dark (Obsidian Studio)" aria-label="Dark theme"></button>
+            <button type="button" class="qt-dot qt-sepia" data-quick-theme="sepia" title="Manuscript (Candlelit Vellum)" aria-label="Manuscript theme"></button>
+          </div>
+          <button type="button" class="icon-btn" id="open-settings" title="Appearance & Sync" aria-label="Appearance and sync settings">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.5"/><path d="M10 2.5v2m0 11v2m7.5-7.5h-2m-11 0h-2m12.8-5.3-1.4 1.4m-7.8 7.8-1.4 1.4m10.6 0-1.4-1.4M6.1 6.1 4.7 4.7"/></svg>
+          </button>
+        </div>
       </div>
     </aside>
 
-    <!-- Centre: desk / reader / entry / vocab / review / history -->
+    <!-- Centre Stage -->
     <main class="stage" id="stage" tabindex="-1">
       <header class="stage-bar" id="stage-bar">
         <button type="button" class="icon-btn only-narrow" id="toggle-side" aria-label="Show library">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13"/></svg>
+        </button>
+        <button type="button" class="icon-btn focus-restore-btn" data-act="toggle-focus" title="Show Sidebar (⌘\)" aria-label="Show Sidebar">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/></svg>
         </button>
         <div class="crumbs" id="crumbs"></div>
         <div class="stage-actions" id="stage-actions"></div>
@@ -100,7 +120,7 @@
       <section class="grammar-tray" id="grammar-tray" hidden aria-label="Grammar in context"></section>
     </main>
 
-    <!-- Lookup inspector -->
+    <!-- Floating Lookup Inspector -->
     <aside class="inspector" id="inspector" aria-label="Lookup" aria-live="polite">
       <div class="insp-grip" aria-hidden="true"></div>
       <div class="insp-body" id="insp"></div>
@@ -108,7 +128,7 @@
     <div class="scrim" id="scrim" hidden></div>
   </div>
 
-  <!-- Phone tab bar (web / PWA): one-thumb navigation instead of the library drawer -->
+  <!-- Phone tab bar (web / PWA) -->
   <nav class="tabbar" id="tabbar" aria-label="Sections">
     <a href="#/desk" class="tab-item" data-route="desk">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z"/></svg>
@@ -158,13 +178,14 @@
         <button type="button" data-v="system">Auto</button>
         <button type="button" data-v="light">Light</button>
         <button type="button" data-v="dark">Dark</button>
-        <button type="button" data-v="jelly">Jelly</button>
+        <button type="button" data-v="sepia">Manuscript</button>
       </div>
     </div>
     <div class="pop-row">
       <span class="pop-label">Arabic type</span>
       <div class="seg" data-setting="arFont">
         <button type="button" data-v="amiri" class="ar-sample amiri">Amiri</button>
+        <button type="button" data-v="decotype" class="ar-sample decotype">DecoType</button>
         <button type="button" data-v="naskh" class="ar-sample naskh">Naskh</button>
         <button type="button" data-v="system" class="ar-sample sys">System</button>
       </div>
@@ -194,6 +215,7 @@
 
   <script src="../merge.js"></script>
   <script src="../sync.js"></script>
+  <script type="module" src="motion.js"></script>
   <script type="module" src="app.js"></script>
 </body>
 </html>

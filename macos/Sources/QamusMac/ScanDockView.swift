@@ -10,11 +10,12 @@ struct ScanDockView: View {
 
     @State private var editDraft = ""
     @State private var isDropTargeted = false
+    @Environment(\.nativeTheme) private var theme
 
     var body: some View {
         VStack(spacing: 0) {
             dockHeader
-            Divider()
+            Divider().opacity(0.5)
 
             if let err = scanDock.errorMessage {
                 HStack(spacing: 8) {
@@ -36,15 +37,20 @@ struct ScanDockView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(Color.orange.opacity(0.10))
-                Divider()
+                Divider().opacity(0.5)
             }
 
             dockBody
         }
-        .background(.background)
+        .background {
+            ZStack {
+                VisualEffectSurface(material: .contentBackground, blendingMode: .withinWindow)
+                theme.panelTint.opacity(0.5)
+            }
+        }
         .overlay(
             RoundedRectangle(cornerRadius: 0)
-                .stroke(isDropTargeted ? Color.teal : Color.clear, lineWidth: 2)
+                .stroke(isDropTargeted ? theme.accent : Color.clear, lineWidth: 2)
         )
         .onDrop(of: [.image, .fileURL], isTargeted: $isDropTargeted) { providers in
             handleDrop(providers: providers)
@@ -59,10 +65,10 @@ struct ScanDockView: View {
             if let page = scanDock.activePage {
                 Text(page.engineLabel)
                     .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(theme.accent)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background(Color.teal.opacity(0.12), in: Capsule())
+                    .background(theme.accent.opacity(0.12), in: Capsule())
             }
 
             if scanDock.pages.count > 1 {
@@ -209,8 +215,7 @@ struct ScanDockView: View {
                 Label("Paste", systemImage: "doc.on.clipboard")
                     .font(.caption.weight(.medium))
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.teal)
+            .themedProminentButton(theme)
             .controlSize(.small)
             .disabled(scanDock.isScanning)
             .help("Paste screenshot from clipboard & scan (⌘⇧V)")

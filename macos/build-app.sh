@@ -48,7 +48,7 @@ cp -R "$REPO_ROOT/dist" "$APP_BUNDLE/Contents/Resources/web"
 # The Reading Desk UI ships only inside the Mac app. It is deliberately not in dist/,
 # so a website deploy never picks it up. It shares engine.js and data/ with the classic UI.
 mkdir -p "$APP_BUNDLE/Contents/Resources/web/redesign"
-cp "$REPO_ROOT/redesign/index.html" "$REPO_ROOT/redesign/app.js" "$REPO_ROOT/redesign/learn.js" "$REPO_ROOT/redesign/sarf.js" "$REPO_ROOT/redesign/style.css" "$REPO_ROOT/redesign/theme-jelly.css" \
+cp "$REPO_ROOT/redesign/index.html" "$REPO_ROOT/redesign/app.js" "$REPO_ROOT/redesign/learn.js" "$REPO_ROOT/redesign/sarf.js" "$REPO_ROOT/redesign/motion.js" "$REPO_ROOT/redesign/style.css" \
    "$APP_BUNDLE/Contents/Resources/web/redesign/"
 # Re-root the word families morph.json files under a neighbouring heading (استئناف under انا "I"), in the app's copy only.
 python3 "$SCRIPT_DIR/patch-morph-roots.py" "$SCRIPT_DIR/Sources/QamusMac/BuckwalterAnalyzer.swift" "$APP_BUNDLE/Contents/Resources/web"

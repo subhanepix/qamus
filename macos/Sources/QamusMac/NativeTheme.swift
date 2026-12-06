@@ -1,83 +1,247 @@
 import SwiftUI
 
-/// Look of the native SwiftUI panels (Context & Grammar inspector, its settings popover, the Desk's OCR status strip).
-///
-/// `.standard` reproduces the original look exactly (system colors, teal accent). `.jelly` mirrors the Desk's optional
-/// Jelly web theme (redesign/theme-jelly.css): warm paper, white cards with a faint ink edge, cobalt accent, pastel chips,
-/// a yellow call-to-action and a quick press. It is chosen by `WebBridgeController.nativeTheme` and only applies while the
-/// Desk's Appearance is set to Jelly. To remove Jelly, delete `.jelly` and make every call site use the standard values.
+/// Cohesive Liquid Glass & Scholarly Craft design tokens for all native macOS panels,
+/// HUDs, popovers, and inspector cards. Mirrors `redesign/style.css` across Auto/Light,
+/// Dark, and Manuscript (Sepia) appearances.
 struct NativeTheme: Equatable, Sendable {
-    let isJelly: Bool
-
-    static let standard = NativeTheme(isJelly: false)
-    static let jelly = NativeTheme(isJelly: true)
-
-    private func pick<T>(_ standard: T, _ jelly: T) -> T { isJelly ? jelly : standard }
-
-    // Jelly palette (same values as theme-jelly.css)
-    private static let jPanel = Color(red: 0xFB / 255, green: 0xF9 / 255, blue: 0xF4 / 255)
-    private static let jSurface2 = Color(red: 0xF2 / 255, green: 0xEF / 255, blue: 0xE8 / 255)
-    private static let jInk = Color(red: 0x2A / 255, green: 0x27 / 255, blue: 0x23 / 255)
-    private static let jInk2 = Color(red: 0x4D / 255, green: 0x49 / 255, blue: 0x43 / 255)
-    private static let jEdge = jInk.opacity(0.13)
-    private static let jAccent = Color(red: 0x35 / 255, green: 0x54 / 255, blue: 0xF5 / 255)
-    private static let jYellow = Color(red: 0xF6 / 255, green: 0xDC / 255, blue: 0x84 / 255)
-    private static let jLavender = Color(red: 0xD2 / 255, green: 0xC9 / 255, blue: 0xF0 / 255)
-
-    /// Jelly is a light-only look; the standard look follows the system.
-    var colorScheme: ColorScheme? { pick(nil, .light) }
-
-    // MARK: Colors
-    var accent: Color { pick(.teal, Self.jAccent) }
-    var sectionLabel: Color { pick(.secondary, Self.jInk2) }
-    var panelBackground: AnyShapeStyle { pick(AnyShapeStyle(.background), AnyShapeStyle(Self.jPanel)) }
-
-    /// Small inset wells (line preview, argument rows). Standard: `.quaternary.opacity(o)`.
-    func well(_ opacity: Double) -> AnyShapeStyle {
-        pick(AnyShapeStyle(.quaternary.opacity(opacity)), AnyShapeStyle(Self.jSurface2))
-    }
-    /// Top-level cards. Standard: `.quaternary.opacity(o)`; Jelly: white.
-    func card(_ opacity: Double) -> AnyShapeStyle {
-        pick(AnyShapeStyle(.quaternary.opacity(opacity)), AnyShapeStyle(Color.white))
-    }
-    /// Card outlines. Standard: `Color.secondary.opacity(o)`.
-    func stroke(_ opacity: Double) -> Color { pick(Color.secondary.opacity(opacity), Self.jEdge) }
-
-    /// The active-line card. Standard: teal wash + teal outline.
-    var activeCardFill: Color { pick(Color.teal.opacity(0.06), .white) }
-    var activeCardStroke: Color { pick(Color.teal.opacity(0.26), Self.jEdge) }
-
-    /// Chip behind the clicked word (yellow highlighter in Jelly).
-    var wordChip: Color { pick(Color.teal.opacity(0.16), Self.jYellow) }
-    /// Particle chips under "Acting on it".
-    var particleChip: Color { pick(Color.teal.opacity(0.14), Self.jLavender) }
-    var particleText: Color { pick(.teal, Self.jInk) }
-    /// The clicked word inside the active line.
-    var lineHighlightText: Color { pick(.teal, Self.jInk) }
-    var lineHighlightBackground: Color { pick(Color.teal.opacity(0.16), Self.jYellow) }
-    /// Root label and roots list.
-    var rootText: Color { pick(.teal, Self.jAccent) }
-    /// The OCR / verification status strip.
-    var statusBanner: Color { pick(Color.teal.opacity(0.08), Self.jYellow.opacity(0.55)) }
-    /// The "Immediate context" card. Standard: `Color.secondary.opacity(o)`; Jelly: white.
-    func plainCard(_ opacity: Double) -> AnyShapeStyle {
-        pick(AnyShapeStyle(Color.secondary.opacity(opacity)), AnyShapeStyle(Color.white))
+    enum ThemeMode: String, Equatable, Sendable {
+        case system
+        case light
+        case dark
+        case manuscript
     }
 
-    // MARK: Shape
-    /// Outer card corner (standard passes its own value through).
-    func cardCorner(_ r: CGFloat) -> CGFloat { pick(r, 14) }
-    /// Inner element corner.
-    func innerCorner(_ r: CGFloat) -> CGFloat { pick(r, 6) }
-    var cardShadow: Color { pick(.clear, Self.jInk.opacity(0.06)) }
+    let mode: ThemeMode
 
-    // MARK: Type
-    var headlineFont: Font { pick(.headline, .system(size: 13, weight: .heavy)) }
-    var sectionLabelWeight: Font.Weight { pick(.bold, .heavy) }
+    static let system = NativeTheme(mode: .system)
+    static let light = NativeTheme(mode: .light)
+    static let dark = NativeTheme(mode: .dark)
+    static let manuscript = NativeTheme(mode: .manuscript)
+
+    static func from(deskTheme: String) -> NativeTheme {
+        switch deskTheme.lowercased() {
+        case "light":
+            return .light
+        case "dark":
+            return .dark
+        case "sepia", "manuscript":
+            return .manuscript
+        default:
+            // Including "system" and legacy "jelly"
+            return .system
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch mode {
+        case .system: return nil
+        case .light, .manuscript: return .light
+        case .dark: return .dark
+        }
+    }
+
+    func resolvedIsDark(_ systemScheme: ColorScheme) -> Bool {
+        switch mode {
+        case .system: return systemScheme == .dark
+        case .light, .manuscript: return false
+        case .dark: return true
+        }
+    }
+
+    // MARK: - Brand & Semantic Palette
+
+    /// Imperial Lapis (light/manuscript) / Sky-Lapis (dark)
+    var accent: Color {
+        switch mode {
+        case .dark: return Self.skyLapis
+        case .light, .manuscript: return Self.imperialLapis
+        case .system: return Color(nsColor: .init(name: nil) { ap in
+            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.nsSkyLapis : Self.nsImperialLapis
+        })
+        }
+    }
+
+    /// Illuminated Saffron
+    var goldHighlight: Color {
+        switch mode {
+        case .dark: return Self.moonlitGold
+        case .light, .manuscript: return Self.illuminatedSaffron
+        case .system: return Color(nsColor: .init(name: nil) { ap in
+            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.nsMoonlitGold : Self.nsIlluminatedSaffron
+        })
+        }
+    }
+
+    /// Botanical Emerald
+    var emeraldKnown: Color {
+        switch mode {
+        case .dark: return Self.darkEmerald
+        case .light, .manuscript: return Self.lightEmerald
+        case .system: return Color(nsColor: .init(name: nil) { ap in
+            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.nsDarkEmerald : Self.nsLightEmerald
+        })
+        }
+    }
+
+    /// Deep Indigo-Amethyst for morphological/syntactic particles
+    var amethystGrammar: Color {
+        switch mode {
+        case .dark: return Self.darkAmethyst
+        case .light, .manuscript: return Self.lightAmethyst
+        case .system: return Color(nsColor: .init(name: nil) { ap in
+            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.nsDarkAmethyst : Self.nsLightAmethyst
+        })
+        }
+    }
+
+    var sectionLabel: Color {
+        switch mode {
+        case .manuscript: return Self.sepiaMuted
+        default: return .secondary
+        }
+    }
+
+    var panelTint: Color {
+        switch mode {
+        case .manuscript: return Self.sepiaPanelTint
+        case .light: return Self.alabasterPanelTint
+        case .dark: return Self.obsidianPanelTint
+        case .system: return Color(nsColor: .init(name: nil) { ap in
+            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.nsObsidianPanelTint : Self.nsAlabasterPanelTint
+        })
+        }
+    }
+
+    var panelBackground: AnyShapeStyle {
+        AnyShapeStyle(panelTint)
+    }
+
+    func well(_ opacity: Double = 0.55) -> AnyShapeStyle {
+        switch mode {
+        case .manuscript:
+            return AnyShapeStyle(Color(red: 0.90, green: 0.85, blue: 0.74).opacity(min(1, opacity + 0.15)))
+        case .light:
+            return AnyShapeStyle(Color(red: 0.94, green: 0.93, blue: 0.90).opacity(min(1, opacity + 0.25)))
+        case .dark:
+            return AnyShapeStyle(Color.white.opacity(0.055 * (0.6 + opacity)))
+        case .system:
+            return AnyShapeStyle(.quaternary.opacity(opacity))
+        }
+    }
+
+    func card(_ opacity: Double = 0.65) -> AnyShapeStyle {
+        switch mode {
+        case .manuscript:
+            return AnyShapeStyle(Color(red: 0.985, green: 0.96, blue: 0.905).opacity(0.92))
+        case .light:
+            return AnyShapeStyle(Color.white.opacity(0.78))
+        case .dark:
+            return AnyShapeStyle(Color(red: 0.14, green: 0.15, blue: 0.18).opacity(0.76))
+        case .system:
+            return AnyShapeStyle(.background.opacity(0.76))
+        }
+    }
+
+    func stroke(_ opacity: Double = 0.14) -> Color {
+        switch mode {
+        case .manuscript:
+            return Color(red: 0.28, green: 0.21, blue: 0.13).opacity(opacity)
+        case .dark:
+            return Color.white.opacity(opacity * 0.85)
+        case .light, .system:
+            return Color.primary.opacity(opacity * 0.72)
+        }
+    }
+
+    var activeCardFill: AnyShapeStyle {
+        card(0.75)
+    }
+
+    var activeCardStroke: Color {
+        accent.opacity(0.28)
+    }
+
+    var wordChip: Color {
+        goldHighlight.opacity(0.24)
+    }
+
+    var particleChip: Color {
+        amethystGrammar.opacity(0.13)
+    }
+
+    var particleText: Color {
+        amethystGrammar
+    }
+
+    var lineHighlightText: Color {
+        .primary
+    }
+
+    var lineHighlightBackground: Color {
+        goldHighlight.opacity(0.28)
+    }
+
+    var rootText: Color {
+        accent
+    }
+
+    var statusBanner: Color {
+        accent.opacity(0.10)
+    }
+
+    func plainCard(_ opacity: Double = 0.5) -> AnyShapeStyle {
+        card(opacity)
+    }
+
+    // MARK: - Concentric Geometry & Typography
+
+    let outerCorner: CGFloat = 16
+    let cardCorner: CGFloat = 12
+    let innerCorner: CGFloat = 8
+
+    func cardCorner(_ proposed: CGFloat) -> CGFloat { max(proposed, cardCorner) }
+    func innerCorner(_ proposed: CGFloat) -> CGFloat { max(proposed, innerCorner) }
+
+    var cardShadow: Color {
+        switch mode {
+        case .dark: return Color.black.opacity(0.32)
+        default: return Color.black.opacity(0.055)
+        }
+    }
+
+    var headlineFont: Font { .system(size: 13.5, weight: .semibold, design: .default) }
+    var sectionLabelWeight: Font.Weight { .semibold }
+
+    // MARK: - Palette Constants
+
+    private static let imperialLapis = Color(red: 0x1B / 255, green: 0x52 / 255, blue: 0x7C / 255)
+    private static let skyLapis = Color(red: 0x7A / 255, green: 0xB4 / 255, blue: 0xE6 / 255)
+    private static let illuminatedSaffron = Color(red: 0xC9 / 255, green: 0x8A / 255, blue: 0x06 / 255)
+    private static let moonlitGold = Color(red: 0xE8 / 255, green: 0xB8 / 255, blue: 0x4B / 255)
+    private static let lightEmerald = Color(red: 0x1F / 255, green: 0x7A / 255, blue: 0x58 / 255)
+    private static let darkEmerald = Color(red: 0x62 / 255, green: 0xC5 / 255, blue: 0x98 / 255)
+    private static let lightAmethyst = Color(red: 0x5A / 255, green: 0x42 / 255, blue: 0xA6 / 255)
+    private static let darkAmethyst = Color(red: 0xB9 / 255, green: 0xA5 / 255, blue: 0xFF / 255)
+
+    private static let sepiaMuted = Color(red: 0x75 / 255, green: 0x63 / 255, blue: 0x4E / 255)
+    private static let sepiaPanelTint = Color(red: 0xF4 / 255, green: 0xEC / 255, blue: 0xDB / 255).opacity(0.72)
+    private static let alabasterPanelTint = Color(red: 0xFB / 255, green: 0xF9 / 255, blue: 0xF4 / 255).opacity(0.62)
+    private static let obsidianPanelTint = Color(red: 0x14 / 255, green: 0x16 / 255, blue: 0x1B / 255).opacity(0.68)
+
+    private static let nsImperialLapis = NSColor(srgbRed: 0x1B / 255, green: 0x52 / 255, blue: 0x7C / 255, alpha: 1)
+    private static let nsSkyLapis = NSColor(srgbRed: 0x7A / 255, green: 0xB4 / 255, blue: 0xE6 / 255, alpha: 1)
+    private static let nsIlluminatedSaffron = NSColor(srgbRed: 0xC9 / 255, green: 0x8A / 255, blue: 0x06 / 255, alpha: 1)
+    private static let nsMoonlitGold = NSColor(srgbRed: 0xE8 / 255, green: 0xB8 / 255, blue: 0x4B / 255, alpha: 1)
+    private static let nsLightEmerald = NSColor(srgbRed: 0x1F / 255, green: 0x7A / 255, blue: 0x58 / 255, alpha: 1)
+    private static let nsDarkEmerald = NSColor(srgbRed: 0x62 / 255, green: 0xC5 / 255, blue: 0x98 / 255, alpha: 1)
+    private static let nsLightAmethyst = NSColor(srgbRed: 0x5A / 255, green: 0x42 / 255, blue: 0xA6 / 255, alpha: 1)
+    private static let nsDarkAmethyst = NSColor(srgbRed: 0xB9 / 255, green: 0xA5 / 255, blue: 0xFF / 255, alpha: 1)
+    private static let nsAlabasterPanelTint = NSColor(srgbRed: 0xFB / 255, green: 0xF9 / 255, blue: 0xF4 / 255, alpha: 0.62)
+    private static let nsObsidianPanelTint = NSColor(srgbRed: 0x14 / 255, green: 0x16 / 255, blue: 0x1B / 255, alpha: 0.68)
 }
 
 private struct NativeThemeKey: EnvironmentKey {
-    static let defaultValue = NativeTheme.standard
+    static let defaultValue = NativeTheme.system
 }
 
 extension EnvironmentValues {
@@ -87,71 +251,43 @@ extension EnvironmentValues {
     }
 }
 
-// MARK: - Buttons
+// MARK: - Concentric Cards & Liquid Glass Controls
 
-/// Jelly's call-to-action: a yellow chip with ink text, a faint ink edge and a quick press.
-struct JellyProminentButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
+struct LiquidCardModifier: ViewModifier {
+    let theme: NativeTheme
+    let cornerRadius: CGFloat
+    let strokeColor: Color?
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.caption.weight(.bold))
-            .foregroundStyle(Color(red: 0x11 / 255, green: 0x11 / 255, blue: 0x11 / 255))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+    func body(content: Content) -> some View {
+        content
             .background(
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(Color(red: 0xF6 / 255, green: 0xDC / 255, blue: 0x84 / 255)
-                        .opacity(configuration.isPressed ? 0.85 : 1))
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(theme.card())
+                    .shadow(color: theme.cardShadow, radius: 10, y: 4)
             )
-            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.black.opacity(0.13), lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.06), radius: 1, y: 1)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .opacity(isEnabled ? 1 : 0.5)
-            .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.12), value: configuration.isPressed)
-    }
-}
-
-/// Jelly's secondary button: white chip with an ink edge and a quick press.
-struct JellyBorderedButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(Color(red: 0x2A / 255, green: 0x27 / 255, blue: 0x23 / 255))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(RoundedRectangle(cornerRadius: 5).fill(configuration.isPressed ? Color(white: 0.96) : .white))
-            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.black.opacity(0.13), lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.05), radius: 1, y: 1)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .opacity(isEnabled ? 1 : 0.5)
-            .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.12), value: configuration.isPressed)
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(strokeColor ?? theme.stroke(0.14), lineWidth: 1)
+            )
     }
 }
 
 extension View {
-    /// Standard: `.borderedProminent` tinted teal (unchanged). Jelly: the yellow call-to-action.
+    func liquidCard(_ theme: NativeTheme, cornerRadius: CGFloat = 14, stroke: Color? = nil) -> some View {
+        modifier(LiquidCardModifier(theme: theme, cornerRadius: cornerRadius, strokeColor: stroke))
+    }
+
     @ViewBuilder
     func themedProminentButton(_ theme: NativeTheme) -> some View {
-        if theme.isJelly {
-            buttonStyle(JellyProminentButtonStyle())
-        } else {
-            buttonStyle(.borderedProminent).tint(.teal)
-        }
+        buttonStyle(.glassProminent)
+            .tint(theme.accent)
     }
 
-    /// Standard: `.bordered` (unchanged). Jelly: white chip with an ink edge.
     @ViewBuilder
     func themedBorderedButton(_ theme: NativeTheme) -> some View {
-        if theme.isJelly {
-            buttonStyle(JellyBorderedButtonStyle())
-        } else {
-            buttonStyle(.bordered)
-        }
+        buttonStyle(.glass)
     }
 
-    /// Applies Jelly's light-only scheme; leaves the standard look following the system.
     @ViewBuilder
     func themedColorScheme(_ theme: NativeTheme) -> some View {
         if let scheme = theme.colorScheme {

@@ -73,9 +73,11 @@ struct QamusMacApp: App {
                     .padding(40)
                 }
             }
-            .frame(minWidth: 900, minHeight: 620)
+            .frame(minWidth: 960, minHeight: 640)
         }
-        .defaultSize(width: 1320, height: 840)
+        .windowStyle(.hiddenTitleBar)
+        .windowToolbarStyle(.unified(showsTitle: false))
+        .defaultSize(width: 1380, height: 880)
         .commands {
             // Single-window app: ⌘N makes a new text on the Desk; ⌘O imports a PDF book.
             CommandGroup(replacing: .newItem) {
@@ -134,6 +136,13 @@ struct QamusMacApp: App {
                     showInspector.toggle()
                 }
                 .keyboardShortcut("i", modifiers: .command)
+
+                if webBridge.isDesk {
+                    Button("Toggle Focus Mode") {
+                        webBridge.toggleFocusMode()
+                    }
+                    .keyboardShortcut("\\", modifiers: .command)
+                }
 
                 Button("Reload Dictionary View") {
                     webBridge.reload()

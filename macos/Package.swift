@@ -19,7 +19,10 @@ let package = Package(
                 .linkedFramework("WebKit"),
                 .linkedFramework("Network"),
                 .linkedFramework("Vision"),
-                .linkedFramework("FoundationModels")
+                .linkedFramework("FoundationModels"),
+                .linkedFramework("Metal"),
+                .linkedFramework("MetalKit"),
+                .linkedFramework("QuartzCore")
             ]
         )
     ]

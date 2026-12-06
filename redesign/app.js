@@ -63,6 +63,7 @@ function loadDb() {
     const d = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (d && Array.isArray(d.texts)) {
       d.settings ||= { theme: 'system', arFont: 'amiri', size: 'm' };
+      if (d.settings.theme === 'jelly') d.settings.theme = 'system';
       return d;
     }
   } catch {}
@@ -366,18 +367,29 @@ function ICON_VOCAB() { return '<svg viewBox="0 0 20 20"><path d="M5.5 3h9a.5.5 
 // ---------- Settings ----------
 function applySettings() {
   const s = db.settings, root = document.documentElement;
+  if (s.theme === 'jelly') s.theme = 'system';
   if (s.theme === 'system') delete root.dataset.theme; else root.dataset.theme = s.theme;
-  post({ type: 'theme', theme: s.theme }); // lets the Mac app's native panels follow the Jelly theme
+  post({ type: 'theme', theme: s.theme }); // syncs Mac app native panels & Metal backdrop with Desk theme
   root.dataset.arFont = s.arFont;
   root.dataset.size = s.size;
+  desk.classList.toggle('focus-mode', !!s.focusMode);
   $$('#settings .seg[data-setting]').forEach(seg => {
     const k = seg.dataset.setting;
     $$('button', seg).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === s[k])));
+  });
+  $$('[data-quick-theme]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.quickTheme === s.theme));
   });
   const scMode = getScaffoldMode();
   $$('#settings .seg[data-learn-setting="scaffold"] button').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.v === scMode));
   });
+}
+
+function toggleFocus() {
+  db.settings.focusMode = !db.settings.focusMode;
+  persist();
+  applySettings();
 }
 
 // ---------- Engine readiness ----------
@@ -1329,17 +1341,6 @@ function entryHtml(m, { full }) {
   const primaryTip = primaryTarget?.gloss ? `Save ${primaryTarget.head} (“${plain(primaryTarget.gloss).slice(0, 60)}”) (S)` : 'Save to vocabulary (S)';
   const asWritten = ctx.word && norm(ctx.word) !== norm(m.word) ? ctx.word : '';
   const parts = [];
-  parts.push(`${back}<div class="hw-head">
-    <div>
-      <h2 class="hw-word" lang="ar">${esc(m.word)}</h2>
-      ${m.tr ? `<div class="hw-tr">${esc(m.tr)}</div>` : ''}
-    </div>
-    <div class="hw-actions">
-      ${primaryTarget ? `<button type="button" class="btn sm${primarySaved ? ' saved on' : ''}" data-act="save-primary" title="${esc(primaryTip)}">${ICON.save}<span class="lbl">${primarySaved ? 'Saved' : 'Save'}</span></button>` : ''}
-      ${!full ? `<button type="button" class="btn sm ghost" data-act="open-entry" title="Open full entry (↵)" aria-label="Open full entry">${ICON.expand}</button>` : `<button type="button" class="btn sm ghost" data-copy="${esc(m.word)}" title="Copy">${ICON.copy}</button>`}
-    </div>
-  </div>`);
-
   const pills = [];
   const prof = cur?.model === m ? cur?.profile : null;
   const rf = cur?.model === m ? cur?.rootFamily : null;
@@ -1353,7 +1354,31 @@ function entryHtml(m, { full }) {
   if (prof?.isSticky) pills.push(`<span class="pill sticky" title="Looked up repeatedly — extra focus recommended">Sticky · ${prof.lookups}×</span>`);
   if (m.exactHarakat) pills.push(`<span class="pill good">exact harakat</span>`);
   if (m.sources.particles?.[0]) pills.push(`<span class="pill gold"><span class="ar">${esc(m.sources.particles[0].arCat)}</span></span>`);
-  if (pills.length) parts.push(`<div class="hw-meta">${pills.join('')}</div>`);
+
+  // Card 1: Sculpted Hero Calligraphic Stage + Docked Morphology Parse
+  const heroHeadHtml = `<div class="hw-head">
+    <div>
+      <h2 class="hw-word" lang="ar">${esc(m.word)}</h2>
+      ${m.tr ? `<div class="hw-tr">${esc(m.tr)}</div>` : ''}
+    </div>
+    <div class="hw-actions">
+      ${primaryTarget ? `<button type="button" class="btn sm${primarySaved ? ' saved on' : ''}" data-act="save-primary" title="${esc(primaryTip)}">${ICON.save}<span class="lbl">${primarySaved ? 'Saved' : 'Save'}</span></button>` : ''}
+      ${!full ? `<button type="button" class="btn sm ghost" data-act="open-entry" title="Open full entry (↵)" aria-label="Open full entry">${ICON.expand}</button>` : `<button type="button" class="btn sm ghost" data-copy="${esc(m.word)}" title="Copy">${ICON.copy}</button>`}
+    </div>
+  </div>${pills.length ? `<div class="hw-meta">${pills.join('')}</div>` : ''}`;
+
+  let parseDockHtml = '';
+  if (m.parses.length && (!isGated || scaf.hintLevel >= 1)) {
+    const [p0, ...rest] = m.parses;
+    parseDockHtml = `<div class="hw-parse-dock">
+      <div class="parse">
+        <div class="parse-row">${p0.segments.map(s => `<span class="mseg${s.role === 'stem' ? ' stem' : ''}"><span class="ar">${esc(s.ar)}</span><span class="gl">${isGated ? esc(s.role) : esc(s.gloss)}</span></span>`).join('')}</div>
+        ${!isGated && rest.length ? `<div class="parse-alt">Also: ${rest.map(p => `<span class="ar" style="font-size:15px">${esc(p.segments.map(s => s.ar).join('+'))}</span> <span>${esc(p.gloss.slice(0, 60))}</span>`).join(' · ')}</div>` : ''}
+      </div>
+    </div>`;
+  }
+
+  parts.push(`${back}<div class="hw-hero-card">${heroHeadHtml}${parseDockHtml}</div>`);
 
   if (!isGated && (prof?.guidance || prof?.saveNudge)) {
     parts.push(`<div class="learn-guidance">
@@ -1392,39 +1417,7 @@ function entryHtml(m, { full }) {
 
   if (m.retry) parts.push(`<p class="muted" style="font-size:12.5px;margin:8px 0 0">No direct match for <span class="ar">${esc(m.retry.from)}</span>; showing <span class="ar">${esc(m.retry.word)}</span> ${m.retry.why === 'al' ? 'without the leading ال' : 'without the emphatic نّ'}.</p>`);
 
-  if (m.parses.length && (!isGated || scaf.hintLevel >= 1)) {
-    const [p0, ...rest] = m.parses;
-    parts.push(`<div class="block"><p class="block-title">Parsed</p><div class="parse">
-      <div class="parse-row">${p0.segments.map(s => `<span class="mseg${s.role === 'stem' ? ' stem' : ''}"><span class="ar">${esc(s.ar)}</span><span class="gl">${isGated ? esc(s.role) : esc(s.gloss)}</span></span>`).join('')}</div>
-      ${!isGated && rest.length ? `<div class="parse-alt">Also: ${rest.map(p => `<span class="ar" style="font-size:16px">${esc(p.segments.map(s => s.ar).join('+'))}</span> <span>${esc(p.gloss.slice(0, 60))}</span>`).join(' · ')}</div>` : ''}
-    </div></div>`);
-  }
-
-  if (ctx.sentence) {
-    parts.push(`<div class="block"><p class="block-title">In this sentence</p><p class="context-quote" lang="ar">${markWord(ctx.sentence, ctx.word)}</p></div>`);
-  }
-
-  if (!isGated && cur?.model === m && cur?.encounterId && ctx.sentence) {
-    const enc = getEncounter(cur.encounterId);
-    const activeTrip = enc?.tripExplicit ? enc.trip : null;
-    const chips = [
-      ['word', 'The word'],
-      ['prefix', 'Prefix / suffix'],
-      ['form', 'The form'],
-      ['meaning', 'Meaning here'],
-    ];
-    parts.push(`<div class="trip-row">
-      <span class="trip-lbl">What tripped you?</span>
-      <div class="trip-chips">${chips.map(([k, lbl]) => `<button type="button" class="trip-chip${activeTrip === k ? ' on' : ''}" data-act="set-trip" data-trip="${k}">${esc(lbl)}</button>`).join('')}</div>
-    </div>`);
-  }
-
-  // While reading a text, Grammar in Context lives in the wide pinned tray under the reader
-  // so the right inspector stays focused purely on Qamus's dictionary entries.
-  if (!isGated && (full || (route().name !== 'text' && route().name !== 'book'))) {
-    parts.push(aiBlock(ctx));
-  }
-
+  // Card 2: Lead Meaning IMMEDIATELY above the fold
   if (m.answers.length) {
     const ansHtml = m.answers.map((a, i) => `<div class="answer${i === 0 ? ' lead' : ''}${full ? '' : ' clamp'}">
       <div class="answer-head"><span class="ar">${esc(a.head)}</span>${a.tr ? `<span class="tr">${esc(a.tr)}</span>` : ''}<span class="pill" style="height:20px;font-size:11px">${esc(a.label)}</span><span style="margin-left:auto">${saveBtn(a)}</span></div>
@@ -1434,7 +1427,21 @@ function entryHtml(m, { full }) {
       : `<div class="block"><p class="block-title">Meaning</p>${ansHtml}</div>`);
   }
 
-  // Pillar 3: Root-Family Mastery Map (connects new words to siblings you already know + verb form pattern)
+  // Quick Lexicon Jump Bar
+  if (!isGated && m.sources) {
+    const srcChips = [];
+    if (m.sources.roots?.length) srcChips.push(['hw', 'Hans Wehr']);
+    if (m.sources.laneKeys?.length) srcChips.push(['lane', 'Lane']);
+    for (const id of AR_IDS) {
+      if (m.sources.arKeys?.[id]?.length) srcChips.push([`ar-${id}`, AR_DICTS[id].name]);
+    }
+    if (m.sources.wikt?.length && state.W) srcChips.push(['wikt', 'Wiktionary']);
+    if (srcChips.length > 1) {
+      parts.push(`<div class="lex-bar">${srcChips.map(([k, lbl]) => `<button type="button" class="lex-pill" data-act="jump-src" data-src="${esc(k)}">${esc(lbl)}</button>`).join('')}</div>`);
+    }
+  }
+
+  // Pillar 3: Root-Family Mastery Map
   if (!isGated && rf && rf.familyChips.length > 1) {
     parts.push(`<div class="block"><div class="root-map">
       <div class="rm-head">
@@ -1444,6 +1451,33 @@ function entryHtml(m, { full }) {
       ${rf.formInfo ? `<div class="rm-form">Pattern: <strong>Form ${esc(rf.formInfo.roman)}</strong> <span class="ar" lang="ar">${esc(rf.formInfo.wazn)}</span> · ${esc(rf.formInfo.sense)}</div>` : ''}
       <div class="rm-chips">${rf.familyChips.map(ch => `<button type="button" class="rm-chip${ch.isKnown ? ' known' : ''}${ch.isCurrent ? ' current' : ''}" data-q="${esc(ch.word)}" title="${ch.isKnown ? 'In your vocabulary' : 'Open derivative'}"><span class="ar" lang="ar">${esc(ch.word)}</span>${ch.isKnown ? '<span>✓</span>' : ''}</button>`).join('')}</div>
     </div></div>`);
+  }
+
+  // Quiet Study Context Footer (sentence quote + trip reflection tucked cleanly below lead meaning)
+  if (ctx.sentence) {
+    let tripChipsHtml = '';
+    if (!isGated && cur?.model === m && cur?.encounterId) {
+      const enc = getEncounter(cur.encounterId);
+      const activeTrip = enc?.tripExplicit ? enc.trip : null;
+      const chips = [
+        ['word', 'The word'],
+        ['prefix', 'Prefix / suffix'],
+        ['form', 'The form'],
+        ['meaning', 'Meaning here'],
+      ];
+      tripChipsHtml = `<div class="trip-row">
+        <span class="trip-lbl">What tripped you?</span>
+        <div class="trip-chips">${chips.map(([k, lbl]) => `<button type="button" class="trip-chip${activeTrip === k ? ' on' : ''}" data-act="set-trip" data-trip="${k}">${esc(lbl)}</button>`).join('')}</div>
+      </div>`;
+    }
+    parts.push(`<div class="block study-footer">
+      <p class="block-title">In this sentence</p><p class="context-quote" lang="ar">${markWord(ctx.sentence, ctx.word)}</p>
+      ${tripChipsHtml}
+    </div>`);
+  }
+
+  if (!isGated && (full || (route().name !== 'text' && route().name !== 'book'))) {
+    parts.push(aiBlock(ctx));
   }
 
   parts.push(`<div class="block">${isGated ? '' : sourcesHtml(m, full)}</div>`);
@@ -1498,7 +1532,7 @@ function sourcesHtml(m, full) {
   if (s.wikt.length && state.W) out.push(`<details class="src" data-src="wikt"><summary>Wiktionary<span class="n">${s.wikt.length}</span></summary><div class="src-body"></div></details>`);
   for (const k of s.laneKeys) out.push(`<details class="src" data-src="lane" data-k="${esc(k)}"><summary>Lane’s Lexicon · <span class="ar" style="font-size:18px;font-weight:400">${esc([...k].join(' '))}</span></summary><div class="src-body"></div></details>`);
   for (const id of AR_IDS) {
-    for (const k of s.arKeys[id] || []) out.push(`<details class="src" data-src="ar" data-dict="${id}" data-k="${esc(k)}"><summary>${esc(AR_DICTS[id].name)} · <span class="ar" style="font-size:18px;font-weight:400">${esc([...k].join(' '))}</span></summary><div class="src-body"></div></details>`);
+    for (const k of s.arKeys[id] || []) out.push(`<details class="src" data-src="ar" data-jump="ar-${esc(id)}" data-dict="${id}" data-k="${esc(k)}"><summary>${esc(AR_DICTS[id].name)} · <span class="ar" style="font-size:18px;font-weight:400">${esc([...k].join(' '))}</span></summary><div class="src-body"></div></details>`);
   }
   return out.length ? `<p class="block-title">Dictionaries</p>${out.join('')}` : '';
 }
@@ -1651,9 +1685,9 @@ function renderTextList() {
   if (tc) { tc.hidden = !all.length; tc.textContent = all.length; }
 }
 
-// ---------- Desk ----------
+// ---------- Desk (Scholar's Studio) ----------
 function renderDesk() {
-  setBar('Desk', '', `<button type="button" class="btn" data-act="new-text">${ICON.plus}<span class="lbl">New text</span></button>`);
+  setBar('Desk', '', `<button type="button" class="btn primary" data-act="new-text">${ICON.plus}<span class="lbl">New text</span></button>`);
   const hour = new Date().getHours();
   const greet = hour < 5 ? 'Late night reading' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const byOpened = textsByOpened();
@@ -1662,33 +1696,148 @@ function renderDesk() {
   const T = folderTree();
   const due = cards.filter(c => isDueNow(c, T)).length;
   const known = cards.filter(c => c.reps >= 2).length;
+  const newCards = Math.max(0, cards.length - known - due);
   const recent = liveHistory().slice(0, 14);
   const indep = independenceSummary(cards);
   const trendHtml = indep.delta != null && indep.delta !== 0
     ? `<span class="${indep.delta > 0 ? 'trend-up' : 'trend-down'}">${indep.delta > 0 ? '↑' : '↓'} ${Math.abs(indep.delta)}%</span>` : '';
-  view.innerHTML = `<div class="wrap">
-    <div class="desk-hero">
-      <h2>${greet}<span class="ar" lang="ar">مَرْحَبًا</span></h2>
-      <button type="button" class="big-search" data-act="palette">${ICON.search}<span class="ph-long">Look up a word, a root like ك ت ب, or English…</span><span class="ph-short">Look up a word or root…</span><kbd>⌘K</kbd></button>
-    </div>
-    <div class="tiles">
-      ${last ? `<a class="tile accent" href="#/text/${last.id}"><span class="lbl">Continue reading</span><span class="t-ar" lang="ar">${esc(last.body.slice(0, 140))}</span><span class="lbl"><bdi>${esc(last.title)}</bdi> · ${plural((last.looked || []).length, 'word')} looked up</span></a>` : ''}
-      <a class="tile" href="#/review"><span class="num">${due}</span><span class="lbl">${due ? 'cards due for review' : 'nothing due, all caught up'}</span></a>
-      <a class="tile" href="#/vocab"><span class="num">${cards.length}</span><span class="lbl">saved words · ${known} mastered · ${plural(indep.unlockedRoots, 'root')}</span></a>
-      <a class="tile" href="#/learn"><span class="num">${indep.avgPct != null ? `${indep.avgPct}%` : '—'}${trendHtml}</span><span class="lbl">${indep.avgPct != null ? `unassisted reading avg · Train weak spots →` : 'Open Learn to train weak spots →'}${indep.stickyWords.length ? ` · ${plural(indep.stickyWords.length, 'sticky word')}` : ''}</span></a>
-    </div>
-    ${indep.stickyWords.length ? `<p class="kicker">Sticky words (looked up repeatedly)</p>
-      <div class="chips" style="margin-bottom:22px">${indep.stickyWords.slice(0, 10).map(sw => `<button type="button" class="chip sticky-chip" data-q="${esc(sw.w)}" data-full="1"><span class="ar">${esc(sw.w)}</span><span class="g">${sw.lookups}×</span></button>`).join('')}</div>` : ''}
-    <div class="desk-texts">
-      <p class="kicker" style="display:flex;justify-content:space-between;align-items:center">Your texts <button type="button" class="btn sm" data-act="new-text">${ICON.plus}<span>New</span></button></p>
-      <div class="vocab-list">${byOpened.slice(0, RECENT_TEXTS).map(t => `<a class="dt-row" href="#/text/${t.id}">
-        <span class="dt-title"${isAr(t.title) ? ' lang="ar"' : ''}>${esc(t.title)}</span>
-        <span class="dt-meta">${esc(textStamp(t))} · ${plural((t.looked || []).length, 'word')} looked up</span></a>`).join('')}
-        ${byOpened.length > RECENT_TEXTS ? `<a class="dt-row dt-all" href="#/texts">All texts (${byOpened.length}) →</a>` : ''}</div>
-    </div>
-    <p class="kicker">Recent lookups</p>
-    ${recent.length ? `<div class="chips">${recent.map(h => `<button type="button" class="chip" data-q="${esc(h.q)}" data-full="1"><span class="ar">${esc(h.q)}</span>${h.g ? `<span class="g">${esc(h.g)}</span>` : ''}</button>`).join('')}</div>`
-      : `<p class="muted">Nothing yet. Open <a href="#/text/${last?.id || ''}"><bdi>${esc(last?.title || 'a text')}</bdi></a> and click a word.</p>`}
+
+  const ringPct = indep.avgPct != null ? indep.avgPct : 100;
+  const ringR = 20;
+  const ringC = 2 * Math.PI * ringR;
+  const ringOffset = ringC - (ringPct / 100) * ringC;
+
+  const summaryParts = [];
+  if (due) summaryParts.push(`${plural(due, 'card')} due`);
+  if (indep.avgPct != null) summaryParts.push(`${indep.avgPct}% reading independence`);
+  if (byOpened.length) summaryParts.push(plural(byOpened.length, 'text'));
+  const summaryLine = summaryParts.join(' · ') || 'Your personal classical Arabic reading studio';
+
+  const totM = Math.max(1, cards.length);
+  const mKnownW = (known / totM) * 100;
+  const mDueW = (due / totM) * 100;
+  const mNewW = Math.max(0, 100 - mKnownW - mDueW);
+
+  view.innerHTML = `<div class="wrap studio-wrap">
+    <section class="studio-hero">
+      <div class="studio-watermark" lang="ar" aria-hidden="true">قَامُوس</div>
+      <div class="studio-hero-top">
+        <div>
+          <h2>${greet} <span class="ar" lang="ar">مَرْحَبًا</span></h2>
+          <p class="studio-sub">${esc(summaryLine)}</p>
+        </div>
+        <div class="studio-actions">
+          <button type="button" class="btn" data-act="new-text">${ICON.plus}<span>Paste Text</span></button>
+          ${native() ? `<button type="button" class="btn" data-act="import-book">${ICON.review}<span>Import PDF</span></button>` : ''}
+          ${due ? `<a class="btn primary" href="#/review">${ICON.review}<span>Review (${due})</span></a>` : `<a class="btn primary" href="#/learn"><span>Learn Studio</span></a>`}
+        </div>
+      </div>
+
+      <button type="button" class="studio-search" data-act="palette">
+        ${ICON.search}
+        <span class="ph-long">Search any Arabic word, root (ك ت ب), English gloss, or command…</span>
+        <span class="ph-short">Look up a word or root…</span>
+        <kbd>⌘K</kbd>
+      </button>
+
+      <div class="studio-quick-row">
+        <span class="sq-lbl">Try:</span>
+        <button type="button" class="sq-chip" data-q="كتب" data-full="1"><span class="ar" lang="ar">ك ت ب</span></button>
+        <button type="button" class="sq-chip" data-q="يقرأ" data-full="1"><span class="ar" lang="ar">يقرأ</span></button>
+        <button type="button" class="sq-chip" data-q="رحمة" data-full="1"><span class="ar" lang="ar">رحمة</span></button>
+        <button type="button" class="sq-chip" data-q="wisdom" data-full="1"><span>wisdom</span></button>
+      </div>
+    </section>
+
+    <section class="bento-grid">
+      ${last ? `<a class="bento-resume" href="#/text/${last.id}">
+        <div class="br-head">
+          <span class="br-eyebrow">Continue Reading</span>
+          <div class="br-ring-wrap" title="Reading independence">
+            <svg class="br-ring" viewBox="0 0 48 48" aria-hidden="true">
+              <circle class="br-ring-bg" cx="24" cy="24" r="${ringR}"/>
+              <circle class="br-ring-fg" cx="24" cy="24" r="${ringR}" stroke-dasharray="${ringC.toFixed(1)}" stroke-dashoffset="${ringOffset.toFixed(1)}"/>
+            </svg>
+            <span class="br-ring-val">${ringPct}%</span>
+          </div>
+        </div>
+        <div class="br-excerpt" lang="ar" dir="rtl">${esc(last.body.slice(0, 175))}</div>
+        <div class="br-foot">
+          <div class="br-meta">
+            <strong class="br-title"${isAr(last.title) ? ' lang="ar"' : ''}>${esc(last.title)}</strong>
+            <span>${esc(textStamp(last))} · ${plural((last.looked || []).length, 'word')} looked up</span>
+          </div>
+          <span class="br-cta">Resume Reading →</span>
+        </div>
+      </a>` : `<button type="button" class="bento-resume empty-resume" data-act="new-text">
+        <span class="br-eyebrow">Start Reading</span>
+        <div class="br-empty-title">Paste any Arabic passage or import a PDF book</div>
+        <span class="br-cta">Create your first text →</span>
+      </button>`}
+
+      <a class="bento-card bento-review" href="#/review">
+        <div class="bc-top">
+          <span class="bc-kicker">Spaced Review</span>
+          ${due ? `<span class="bc-badge gold">${due} due</span>` : `<span class="bc-badge good">All clear</span>`}
+        </div>
+        <div class="bc-num">${due}</div>
+        <p class="bc-desc">${due ? 'cards ready for recall right now' : 'nothing due — your memory queue is clear'}</p>
+        <span class="bc-link">${due ? 'Start session →' : 'Browse folders →'}</span>
+      </a>
+
+      <a class="bento-card bento-vocab" href="#/vocab">
+        <div class="bc-top">
+          <span class="bc-kicker">Vocabulary</span>
+          <span class="bc-badge">${plural(indep.unlockedRoots, 'root')}</span>
+        </div>
+        <div class="bc-num">${cards.length}</div>
+        <div class="mastery" aria-label="Vocabulary mastery">
+          ${known ? `<i class="m-known" style="width:${mKnownW.toFixed(1)}%"></i>` : ''}
+          ${due ? `<i class="m-due" style="width:${mDueW.toFixed(1)}%"></i>` : ''}
+          ${newCards || !cards.length ? `<i class="m-new" style="width:${(cards.length ? mNewW : 100).toFixed(1)}%"></i>` : ''}
+        </div>
+        <p class="bc-desc">${known} mastered · ${due} due · ${newCards} new</p>
+        <span class="bc-link">Open lexicon bank →</span>
+      </a>
+
+      <a class="bento-card bento-learn" href="#/learn">
+        <div class="bc-top">
+          <span class="bc-kicker">Active Learn</span>
+          ${trendHtml || `<span class="bc-badge accent">Drills</span>`}
+        </div>
+        <div class="bc-num">${indep.avgPct != null ? `${indep.avgPct}%` : '—'}</div>
+        <p class="bc-desc">${indep.stickyWords.length ? `${plural(indep.stickyWords.length, 'sticky word')} queued for targeted drills` : 'Train weak roots, ṣarf patterns & tashkīl'}</p>
+        <span class="bc-link">Open Learn Studio →</span>
+      </a>
+    </section>
+
+    <section class="studio-lower">
+      <div class="studio-panel">
+        <div class="sp-head">
+          <p class="kicker">Your Reading Shelf</p>
+          <a class="sp-more" href="#/texts">All (${byOpened.length}) →</a>
+        </div>
+        <div class="sp-texts">
+          ${byOpened.slice(0, 4).map(t => `<a class="sp-text-row" href="#/text/${t.id}">
+            <div class="sp-tr-main">
+              <span class="sp-tr-title"${isAr(t.title) ? ' lang="ar"' : ''}>${esc(t.title)}</span>
+              <span class="sp-tr-meta">${esc(textStamp(t))} · ${plural((t.looked || []).length, 'lookup')}</span>
+            </div>
+            <span class="tx-kind k-${textKind(t)}">${KIND_LABEL[textKind(t)]}</span>
+          </a>`).join('') || `<p class="muted" style="margin:8px 0">No passages yet.</p>`}
+        </div>
+      </div>
+
+      <div class="studio-panel">
+        <div class="sp-head">
+          <p class="kicker">${indep.stickyWords.length ? 'Sticky Words & Recent Lookups' : 'Recent Lookups'}</p>
+          <a class="sp-more" href="#/history">History →</a>
+        </div>
+        ${indep.stickyWords.length ? `<div class="chips" style="margin-bottom:10px">${indep.stickyWords.slice(0, 6).map(sw => `<button type="button" class="chip sticky-chip" data-q="${esc(sw.w)}" data-full="1"><span class="ar">${esc(sw.w)}</span><span class="g">${sw.lookups}×</span></button>`).join('')}</div>` : ''}
+        ${recent.length ? `<div class="chips">${recent.slice(0, 10).map(h => `<button type="button" class="chip" data-q="${esc(h.q)}" data-full="1"><span class="ar">${esc(h.q)}</span>${h.g ? `<span class="g">${esc(h.g)}</span>` : ''}</button>`).join('')}</div>`
+          : `<p class="muted" style="margin:8px 0">Open <a href="#/text/${last?.id || ''}"><bdi>${esc(last?.title || 'a passage')}</bdi></a> and tap any word to inspect its root &amp; iʿrāb.</p>`}
+      </div>
+    </section>
   </div>`;
 }
 
@@ -1972,6 +2121,7 @@ function renderReader(id) {
   const showImg = hasImg && db.settings.showScanImage !== false;
   setBar(esc(t.title), esc(textStamp(t)),
     `${hasImg ? `<button type="button" class="btn ghost${showImg ? ' on' : ''}" data-act="toggle-scan-img" title="${showImg ? 'Hide original image' : 'Show original image'}"><span class="lbl">${showImg ? 'Hide Original' : 'Original'}</span></button>` : ''}
+     <button type="button" class="btn ghost" data-act="toggle-focus" title="Zen Focus Mode (⌘\\)"><span class="lbl">Focus</span></button>
      <button type="button" class="btn ghost" data-act="edit-text" title="Edit text">${ICON.edit}<span class="lbl">Edit</span></button>
      <button type="button" class="btn ghost" data-act="delete-text" title="Delete text">${ICON.trash}</button>`, isAr(t.title));
   const scanFigure = showImg
@@ -1985,14 +2135,18 @@ function renderReader(id) {
       <div class="passage" lang="ar" dir="rtl">${html}</div>
     </article>
     <div id="page-recall-mount"></div>
-    <div class="reader-legend">
-      <span><span class="sw on"></span>selected</span>
-      <span><span class="sw known"></span>in your vocabulary</span>
-      <span><span class="sw sticky"></span>sticky (repeat lookup)</span>
-      <span class="key-hint"><kbd>←</kbd> <kbd>→</kbd> step words</span>
-      <span class="key-hint"><kbd>Space</kbd> reveal hint</span>
-      <span class="key-hint"><kbd>S</kbd> save</span>
-      <span class="touch-hint">Tap any word to look it up</span>
+    <div class="reader-dock">
+      <div class="rd-nav">
+        <button type="button" class="btn sm ghost" data-act="step-next" title="Next word (←)">← Next</button>
+        <button type="button" class="btn sm ghost" data-act="step-prev" title="Previous word (→)">Prev →</button>
+        <button type="button" class="btn sm" data-act="save-primary" title="Save word (S)">${ICON.save}<span>Save</span></button>
+      </div>
+      <div class="rd-legend">
+        <span><span class="sw on"></span>selected</span>
+        <span><span class="sw known"></span>saved</span>
+        <span><span class="sw sticky"></span>sticky</span>
+        <span class="key-hint"><kbd>Space</kbd> hint</span>
+      </div>
     </div>
   </div>`;
   const looked = new Set(t.looked);
@@ -2508,6 +2662,8 @@ function renderFolder(id) {
 let session = null;
 function cardFaceHtml(card, flipped, hint) {
   return `<div class="card" data-act="flip" role="button" tabindex="0" aria-label="Flip card">
+      <div class="card-ribbon" aria-hidden="true"></div>
+      <div class="card-watermark" lang="ar" aria-hidden="true">ق</div>
       <div class="c-word" lang="ar">${esc(card.w || card.head)}</div>
       ${card.ctx ? `<div class="c-ctx" lang="ar">${markWord(card.ctx, card.w)}</div>` : ''}
       ${flipped ? `<div class="c-back">
@@ -2552,9 +2708,9 @@ function renderReview() {
     ${cardFaceHtml(card, session.flipped, 'Press Space to show the meaning')}
     ${session.flipped ? `<div class="grades">
       <button type="button" class="btn grade again" data-grade="1">Again <small>1 · ${preview(card, 1)}</small></button>
-      <button type="button" class="btn grade" data-grade="2">Hard <small>2 · ${preview(card, 2)}</small></button>
+      <button type="button" class="btn grade hard" data-grade="2">Hard <small>2 · ${preview(card, 2)}</small></button>
       <button type="button" class="btn grade good" data-grade="3">Good <small>3 · ${preview(card, 3)}</small></button>
-      <button type="button" class="btn grade" data-grade="4">Easy <small>4 · ${preview(card, 4)}</small></button>
+      <button type="button" class="btn grade easy" data-grade="4">Easy <small>4 · ${preview(card, 4)}</small></button>
     </div>` : ''}
   </div>`;
 }
@@ -3123,6 +3279,14 @@ document.addEventListener('click', e => {
     return openWord(q.dataset.q, !!q.dataset.full);
   }
 
+  const qt = t.closest('[data-quick-theme]');
+  if (qt) {
+    db.settings.theme = qt.dataset.quickTheme;
+    persist();
+    applySettings();
+    return;
+  }
+
   const a = t.closest('[data-act]');
   // Folder cards and text rows open on a click anywhere that isn't one of their own controls.
   const dg = !a && t.closest('[data-go]');
@@ -3130,6 +3294,18 @@ document.addEventListener('click', e => {
   if (!a) return;
   const act = a.dataset.act;
   if (act === 'palette') openPalette();
+  else if (act === 'toggle-focus') toggleFocus();
+  else if (act === 'step-next' && tokens.length) selectToken(Math.min(tokens.length - 1, selIndex + 1), { scroll: true, stepped: true });
+  else if (act === 'step-prev' && tokens.length) selectToken(Math.max(0, selIndex < 0 ? 0 : selIndex - 1), { scroll: true, stepped: true });
+  else if (act === 'jump-src' && a.dataset.src) {
+    const key = a.dataset.src;
+    const scope = key.startsWith('ar-') ? $(`details.src[data-jump="${key}"]`) : $(`details.src[data-src="${key}"]`);
+    if (scope) {
+      scope.open = true;
+      fillSource(scope);
+      scope.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
   else if (act === 'new-text') go('#/new');
   else if (act === 'cancel-compose') history.length > 1 ? history.back() : go('#/desk');
   else if (act === 'create-text') {
@@ -3467,6 +3643,7 @@ $('#palette-q').addEventListener('keydown', e => {
 document.addEventListener('keydown', e => {
   const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key === '\\') { e.preventDefault(); toggleFocus(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n' && !e.shiftKey) { e.preventDefault(); go('#/new'); return; }
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && route().name === 'new') { e.preventDefault(); $('[data-act="create-text"], [data-act="save-edit"]')?.click(); return; }
   if (typing || !$('#palette').hidden) return;
@@ -3528,6 +3705,7 @@ function exportCsv(cards = liveCards(), name = 'qamus-vocabulary') {
 window.qamus = {
   openPassage(text, meta = {}) { const t = addText(text, meta); if (t) go('#/text/' + t.id); return t?.id || null; },
   lookup(q, sentence = '') { openInspector(); lookup(q, sentence ? { word: q, sentence } : {}); },
+  toggleFocus,
   current() {
     const m = cur?.model;
     if (!m) return null;
