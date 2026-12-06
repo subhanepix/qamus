@@ -16,8 +16,61 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <style>
+    /* Testing-site banner: shown only on the GitHub Pages copy (see the script below the banner). */
+    :root { --banner-h: 0px; }
+    .test-banner {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      min-height: 36px; box-sizing: border-box;
+      padding: calc(6px + env(safe-area-inset-top, 0px)) 44px 6px 16px;
+      position: relative;
+      background: #fdf0c8; color: #5c4307; border-bottom: 1px solid #e9cf83;
+      font: 500 13px/1.4 system-ui, -apple-system, sans-serif; text-align: center;
+    }
+    .test-banner a { color: #3f2d00; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
+    .test-banner button {
+      position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+      width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent;
+      color: inherit; font-size: 18px; line-height: 1; cursor: pointer;
+    }
+    .test-banner button:hover { background: rgba(92, 67, 7, 0.1); }
+    @media (prefers-color-scheme: dark) {
+      .test-banner { background: #3a2f12; color: #f2dc9e; border-bottom-color: #5a4a1d; }
+      .test-banner a { color: #ffe7a3; }
+      .test-banner button:hover { background: rgba(242, 220, 158, 0.12); }
+    }
+    /* The app fills the viewport and the page itself never scrolls, so give the banner's height back. */
+    .desk { height: calc(100dvh - var(--banner-h)) !important; }
+    @media (max-width: 760px) {
+      .desk { height: calc(100dvh - var(--tab-h) - var(--banner-h)) !important; }
+    }
+  </style>
 </head>
 <body>
+  <div class="test-banner" id="test-banner" role="note" hidden>
+    <span>You're on the Qamus <strong>testing site</strong>: things here may be unfinished or change without notice. The main site is <a href="https://alqamus.pages.dev/">alqamus.pages.dev</a>.</span>
+    <button type="button" id="test-banner-close" aria-label="Hide this notice">×</button>
+  </div>
+  <script>
+    (function () {
+      var banner = document.getElementById('test-banner');
+      var onPages = /\.github\.io$/.test(location.hostname) || /[?&]testbanner=1\b/.test(location.search);
+      var dismissed = false;
+      try { dismissed = sessionStorage.getItem('qamus.testBanner.hidden') === '1'; } catch (e) {}
+      if (!onPages || dismissed) return;
+      banner.hidden = false;
+      var sync = function () {
+        document.documentElement.style.setProperty('--banner-h', banner.hidden ? '0px' : banner.offsetHeight + 'px');
+      };
+      sync();
+      if (window.ResizeObserver) new ResizeObserver(sync).observe(banner); else addEventListener('resize', sync);
+      document.getElementById('test-banner-close').addEventListener('click', function () {
+        banner.hidden = true;
+        try { sessionStorage.setItem('qamus.testBanner.hidden', '1'); } catch (e) {}
+        sync();
+      });
+    })();
+  </script>
   <div class="desk" id="desk">
     <!-- Library sidebar (desktop/tablet + narrow drawer) -->
     <aside class="side" id="side" aria-label="Library">
