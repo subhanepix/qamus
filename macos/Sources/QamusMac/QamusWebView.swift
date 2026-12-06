@@ -283,6 +283,12 @@ final class WebBridgeController {
         run("const el = document.getElementById('q'); if (el) { el.focus(); el.select(); }")
     }
 
+    func toggleFocusMode() {
+        if isDesk {
+            run("window.qamus && window.qamus.toggleFocus && window.qamus.toggleFocus();")
+        }
+    }
+
     func navigateHash(_ hash: String) {
         guard let webView else { return }
         if let encoded = try? JSONEncoder().encode(hash),

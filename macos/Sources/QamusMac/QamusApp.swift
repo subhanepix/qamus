@@ -137,6 +137,13 @@ struct QamusMacApp: App {
                 }
                 .keyboardShortcut("i", modifiers: .command)
 
+                if webBridge.isDesk {
+                    Button("Toggle Focus Mode") {
+                        webBridge.toggleFocusMode()
+                    }
+                    .keyboardShortcut("\\", modifiers: .command)
+                }
+
                 Button("Reload Dictionary View") {
                     webBridge.reload()
                 }

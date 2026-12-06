@@ -296,32 +296,43 @@ struct MetalAmbientCanvas: NSViewRepresentable {
 
         fragment float4 ambientFragment(VertexOut in [[stage_in]], constant Uniforms& u [[buffer(0)]]) {
             float2 uv = float2(in.uv.x, 1.0 - in.uv.y);
-            float t = u.time * 0.14;
+            float t = u.time * 0.16;
 
-            // Gentle optical drift centers
-            float2 lightA = float2(0.18 + 0.045 * sin(t), 0.12 + 0.035 * cos(t * 0.8));
-            float2 lightB = float2(0.84 + 0.04 * cos(t * 0.7), 0.86 + 0.04 * sin(t * 0.9));
+            // Three gently breathing optical atmospheric light lobes
+            float2 lightA = float2(0.16 + 0.055 * sin(t), 0.14 + 0.04 * cos(t * 0.8));
+            float2 lightB = float2(0.84 + 0.05 * cos(t * 0.7), 0.82 + 0.05 * sin(t * 0.9));
+            float2 lightC = float2(0.54 + 0.06 * sin(t * 0.55 + 1.4), 0.28 + 0.045 * cos(t * 0.65));
 
-            float dA = exp(-dot(uv - lightA, uv - lightA) * 2.6);
-            float dB = exp(-dot(uv - lightB, uv - lightB) * 2.1);
+            float dA = exp(-dot(uv - lightA, uv - lightA) * 2.1);
+            float dB = exp(-dot(uv - lightB, uv - lightB) * 1.9);
+            float dC = exp(-dot(uv - lightC, uv - lightC) * 2.5);
 
             float3 col;
             if (u.themeKind > 1.5) {
                 // Manuscript (Candlelit Vellum)
-                float3 base = mix(float3(0.955, 0.922, 0.855), float3(0.922, 0.875, 0.776), uv.y * 0.85 + uv.x * 0.15);
-                col = base + dA * float3(0.035, 0.024, 0.008) + dB * float3(0.012, 0.016, 0.022);
+                float3 base = mix(float3(0.942, 0.902, 0.816), float3(0.898, 0.838, 0.722), uv.y * 0.82 + uv.x * 0.18);
+                col = base
+                    + dA * float3(0.058, 0.042, 0.014)
+                    + dB * float3(0.036, 0.022, 0.008)
+                    + dC * float3(0.018, 0.024, 0.030);
             } else if (u.themeKind > 0.5) {
                 // Obsidian Studio & Moonlit Lapis
-                float3 base = mix(float3(0.066, 0.071, 0.083), float3(0.082, 0.088, 0.108), uv.y * 0.8 + uv.x * 0.2);
-                col = base + dA * float3(0.026, 0.044, 0.072) + dB * float3(0.032, 0.024, 0.010);
+                float3 base = mix(float3(0.051, 0.059, 0.078), float3(0.072, 0.084, 0.118), uv.y * 0.78 + uv.x * 0.22);
+                col = base
+                    + dA * float3(0.048, 0.082, 0.145)
+                    + dB * float3(0.052, 0.036, 0.016)
+                    + dC * float3(0.032, 0.026, 0.068);
             } else {
                 // Warm Alabaster & Imperial Lapis
-                float3 base = mix(float3(0.969, 0.961, 0.937), float3(0.945, 0.933, 0.902), uv.y * 0.78 + uv.x * 0.22);
-                col = base + dA * float3(0.012, 0.022, 0.034) + dB * float3(0.024, 0.018, 0.006);
+                float3 base = mix(float3(0.952, 0.941, 0.914), float3(0.922, 0.906, 0.868), uv.y * 0.78 + uv.x * 0.22);
+                col = base
+                    + dA * float3(0.022, 0.042, 0.068)
+                    + dB * float3(0.046, 0.034, 0.012)
+                    + dC * float3(0.030, 0.034, 0.040);
             }
 
-            // Ultra-fine archival micro-grain to eliminate gradient banding & impart physical paper feel
-            float grain = (hash12(uv * u.resolution) - 0.5) * (u.themeKind > 0.5 && u.themeKind < 1.5 ? 0.011 : 0.013);
+            // Ultra-fine archival micro-grain to eliminate gradient banding & impart physical craft
+            float grain = (hash12(uv * u.resolution) - 0.5) * (u.themeKind > 0.5 && u.themeKind < 1.5 ? 0.012 : 0.014);
             col = clamp(col + grain, 0.0, 1.0);
             return float4(col, 1.0);
         }
@@ -342,15 +353,14 @@ struct AppShellBackdrop: View {
 
             if isDesk {
                 HStack(spacing: 0) {
-                    ZStack(alignment: .trailing) {
+                    ZStack {
                         VisualEffectSurface(material: .sidebar, blendingMode: .behindWindow)
-                        Rectangle()
-                            .fill(theme.panelTint.opacity(theme.mode == .manuscript ? 0.48 : 0.30))
-                        Rectangle()
-                            .fill(theme.stroke(0.12))
-                            .frame(width: 0.5)
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(theme.panelTint.opacity(theme.mode == .manuscript ? 0.52 : 0.34))
                     }
-                    .frame(width: 244)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .frame(width: 248)
+                    .padding(EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 0))
                     Spacer(minLength: 0)
                 }
                 .ignoresSafeArea()
