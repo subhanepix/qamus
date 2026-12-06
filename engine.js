@@ -378,6 +378,7 @@ export function loadChunk(k) {
           if (f) f[3] = c.f[i];
         }
         state.plainDefs = null;
+        state.enDefs = null;
         p.done = true;
       })
       .catch(err => {
@@ -926,24 +927,134 @@ export function nearestMatches(n) {
   return near.slice(0, 24);
 }
 
+function cleanEnglishBody(e) {
+  const s = plain(stripHead(e));
+  const bar = s.indexOf('│');
+  let main = bar >= 0 ? s.slice(0, bar) : s;
+  const idioms = bar >= 0 ? s.slice(bar + 1) : '';
+  main = main.replace(/^[\u0600-\u06FF\u064B-\u0652]+\s+/, '');
+  main = main.replace(/^(?:\([^)]{1,40}\)\s*)+/, '');
+  main = main.replace(/^,\s*[\u0600-\u06FF\s]+(?:\([^)]*\)\s*)?/, '');
+  if (!/^(?:I{1,3}|IV|VI{0,3}|IX|X)\s*\(/.test(main)) {
+    main = main.replace(/^(?!to\s|a\s|an\s|the\s|pl\.\s)[A-Za-zāīūḥṣḍṭẓʿʾšǧḡḵṯḏġčēōë’‘\-]+(?:,)?(?:\s+[uia](?:\s+[uia])?)?(?:\s+[\u0600-\u06FF]+\s+[A-Za-zāīūḥṣḍṭẓʿʾšǧḡḵṯḏġčēōë’‘\-]+)?(?:\s+\([^)]{1,90}\))?\s+/, '');
+  }
+  main = main.replace(/\b(?:I{1,3}|IV|VI{0,3}|IX|X)\s*\([^)]*\)\s*/g, '; ');
+  main = stripGrammar(main);
+  main = main.replace(/\((?:pl\.|coll\.|n\.\s*un\.|f\.|dual)[^)]*\)/gi, ' ');
+  return { main: main.toLowerCase(), idioms: idioms.toLowerCase() };
+}
+
+function firstLatinToken(e) {
+  const s = plain(stripHead(e))
+    .replace(/^[\u0600-\u06FF\u064B-\u0652\s,;:]+/, '')
+    .replace(/^(?:\([^)]*\)\s*)+/, '');
+  const m = s.match(/^[A-Za-zāīūḥṣḍṭẓʿʾšǧḡḵṯḏġčēōë’‘\-]+/);
+  return m ? latin(m[0]) : '';
+}
+
 export function searchEnglish(q) {
   const l = latin(q);
-  const tr = state.HW.entries.filter(e => e[6] && latin(e[6]) === l);
-  if (!state.plainDefs) state.plainDefs = state.HW.entries.map(e => plain(stripHead(e)).toLowerCase());
-  const terms = q.toLowerCase().split(/\s+/).filter(Boolean).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  if (!terms.length) return { tr, scored: [], terms };
-  const re = new RegExp(terms.map(t => `(?=[\\s\\S]*\\b${t})`).join(''), '');
-  const first = new RegExp('\\b' + terms[0]);
+  const tr = l ? state.HW.entries.filter(e => e[6] && latin(e[6]) === l && firstLatinToken(e) === l) : [];
+  if (!state.enDefs) state.enDefs = state.HW.entries.map(cleanEnglishBody);
+  const qNorm = q.toLowerCase().trim().replace(/\s+/g, ' ');
+  const rawTerms = qNorm.split(/\s+/).filter(Boolean);
+  const terms = rawTerms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!terms.length) return { tr: tr.slice(0, 20), scored: [], total: 0, terms: [] };
+
+  const wholeRe = new RegExp(terms.map(t => `(?=[\\s\\S]*\\b${t}\\b)`).join(''), '');
+  const phraseRe = new RegExp(`\\b${terms.join('\\s+')}\\b`);
+  const prefixRe = new RegExp(terms.map(t => `(?=[\\s\\S]*\\b${t})`).join(''), '');
+  const wholeFirst = new RegExp(`\\b${terms[0]}\\b`);
+  const prefixFirst = new RegExp(`\\b${terms[0]}`);
+  const wantVerb = qNorm.startsWith('to ');
+  const bareQ = qNorm.replace(/^to\s+/, '');
+
   const scored = [];
   state.HW.entries.forEach((e, i) => {
-    const d = state.plainDefs[i];
-    if (!re.test(d)) return;
-    const pos = d.search(first);
-    const semi = d.indexOf(';');
-    scored.push([pos + (semi >= 0 && pos > semi ? 200 : 0) + (e[3] ? 0 : 5), e]);
+    const { main, idioms } = state.enDefs[i];
+    const inMainWhole = wholeRe.test(main);
+    const inIdiomWhole = !inMainWhole && wholeRe.test(idioms);
+    const inMainPrefix = !inMainWhole && !inIdiomWhole && prefixRe.test(main);
+    if (!inMainWhole && !inIdiomWhole && !inMainPrefix) return;
+
+    const rq = state.byId.get(e[4])?.[5] || e[5] || 0;
+    const freqBoost = Math.min(35, Math.log1p(rq) * 5.5);
+    const multiWordHeadPenalty = /\s/.test(e[1].trim()) ? 25 : 0;
+    let score = 0;
+
+    if (inMainWhole) {
+      const rawGroups = main.replace(/\([^)]*\)/g, m => m.replace(/;/g, '\u0000')).split(';');
+      let bestExact = null;
+      for (let gi = 0; gi < rawGroups.length; gi++) {
+        const gNoParen = rawGroups[gi].replace(/\([^)]*\)/g, ' ');
+        const gTrim = gNoParen.trim();
+        const isVerbGroup = /^to\s+/.test(gTrim);
+        const parts = gTrim.split(',');
+        for (let pi = 0; pi < parts.length; pi++) {
+          const cl = parts[pi].replace(/[\[\]]/g, ' ').replace(/^--+\s*/, '').replace(/\s+/g, ' ').trim();
+          const clBare = cl.replace(/^(?:to|a|an|the)\s+/, '');
+          if (cl === qNorm || clBare === bareQ) {
+            const groupPen = Math.min(gi * 3, 18) + Math.min(pi * 1.5, 6);
+            const verbPen = !wantVerb && isVerbGroup ? (pi > 0 ? 28 : 8) : 0;
+            const qualPen = /\(\s*(?:adj\.|past\s+part\.|chess|mil\.|pol\.)\s*\)/i.test(rawGroups[gi]) ? 14 : 0;
+            const cand = groupPen + verbPen + qualPen;
+            if (bestExact === null || cand < bestExact) bestExact = cand;
+          }
+        }
+      }
+      if (bestExact !== null) {
+        score = bestExact - freqBoost + multiWordHeadPenalty;
+      } else {
+        const phraseBonus = rawTerms.length > 1 && phraseRe.test(main) ? -30 : 0;
+        const pos = main.search(wholeFirst);
+        score = 100 + Math.min(pos * 0.4, 80) + phraseBonus - freqBoost * 0.7 + multiWordHeadPenalty;
+      }
+    } else if (inIdiomWhole) {
+      const pos = idioms.search(wholeFirst);
+      score = 260 + Math.min(pos * 0.3, 60) - freqBoost * 0.4 + multiWordHeadPenalty;
+    } else {
+      const pos = main.search(prefixFirst);
+      score = 400 + Math.min(pos * 0.4, 80) - freqBoost * 0.3 + multiWordHeadPenalty;
+    }
+    scored.push([score, e]);
   });
   scored.sort((a, b) => a[0] - b[0]);
   return { tr: tr.slice(0, 20), scored: scored.slice(0, 80), total: scored.length, terms };
+}
+
+export function englishSnippet(text, terms = [], maxLen = 220) {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (s.length <= maxLen) return s;
+  let at = -1;
+  if (terms.length) {
+    for (const t of terms) {
+      const i = s.search(new RegExp(`\\b${t}\\b`, 'i'));
+      if (i >= 0 && (at < 0 || i < at)) at = i;
+    }
+    if (at < 0) {
+      for (const t of terms) {
+        const i = s.search(new RegExp(`\\b${t}`, 'i'));
+        if (i >= 0 && (at < 0 || i < at)) at = i;
+      }
+    }
+  }
+  if (at > maxLen - 40) {
+    let start = Math.max(0, at - Math.floor(maxLen * 0.35));
+    let end = Math.min(s.length, start + maxLen);
+    if (start > 0) {
+      const sp = s.indexOf(' ', start);
+      if (sp >= 0 && sp < at) start = sp + 1;
+    }
+    if (end < s.length) {
+      const sp = s.lastIndexOf(' ', end);
+      if (sp > at) end = sp;
+    }
+    const mid = s.slice(start, end).replace(/[\s,;:.(–-]+$/, '');
+    return (start > 0 ? '…' : '') + mid + (end < s.length ? '…' : '');
+  }
+  const cut = s.lastIndexOf(' ', maxLen);
+  const head = s.slice(0, cut > maxLen * 0.6 ? cut : maxLen).replace(/[\s,;:.(–-]+$/, '');
+  return head + '…';
 }
 
 // ---------- Formatting Helpers ----------
@@ -952,6 +1063,36 @@ export function defHtml(s, tags = ['b', 'i']) {
   for (const t of tags) h = h.replace(new RegExp(`&lt;(/?)${t}&gt;`, 'g'), `<$1${t}>`);
   h = h.replace(/[\u0600-\u06FF][\u0600-\u06FF\u064B-\u0652 ]*[\u0600-\u06FF]|[\u0600-\u06FF]/g,
     m => `<bdi class="ar lk" dir="rtl" data-q="${esc(m.trim())}">${m}</bdi>`);
+  return h;
+}
+
+export function laneHtml(s) {
+  let h = esc(s);
+  for (const t of ['i', 'br', 'table', 'tbody', 'tr', 'td']) {
+    h = h.replace(new RegExp(`&lt;(/?)${t}&gt;`, 'g'), `<$1${t}>`);
+  }
+  h = h.replace(/&lt;td rowspan=&quot;(\d+)&quot;&gt;/g, '<td rowspan="$1">');
+  h = h.replace(/&lt;center&gt;/g, '<div class="lane-quote">').replace(/&lt;\/center&gt;/g, '</div>');
+  h = h.replace(/&lt;h3&gt;/g, '<div class="lane-verse" dir="rtl" lang="ar">').replace(/&lt;\/h3&gt;/g, '</div>');
+  h = h.replace(/[\u0600-\u06FF][\u0600-\u06FF\u064B-\u0652 ]*[\u0600-\u06FF]|[\u0600-\u06FF]/g,
+    m => `<bdi class="ar lk" dir="rtl" data-q="${esc(m.trim())}">${m}</bdi>`);
+  h = h
+    .replace(/\uFE77/g, '<span class="lane-vowel" dir="rtl">ـَ</span>')
+    .replace(/\uFE79/g, '<span class="lane-vowel" dir="rtl">ـُ</span>')
+    .replace(/\uFE7B/g, '<span class="lane-vowel" dir="rtl">ـِ</span>')
+    .replace(/\s*___\s*/g, '<hr class="lane-rule">');
+  const parts = h.split(/\s*===\s*/);
+  if (parts.length > 1) {
+    let out = parts[0], depth = 0;
+    for (let i = 0; i < parts.length - 1; i++) {
+      for (const ch of parts[i]) {
+        if (ch === '[') depth++;
+        else if (ch === ']' && depth > 0) depth--;
+      }
+      out += (depth > 0 ? ' — ' : '<span class="lane-sep" aria-hidden="true"></span>') + parts[i + 1];
+    }
+    h = out;
+  }
   return h;
 }
 

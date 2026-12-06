@@ -35,7 +35,9 @@ import {
   glossFor,
   nearestMatches,
   searchEnglish,
+  englishSnippet,
   defHtml,
+  laneHtml,
   arHtml,
   bwRoot,
   tokenIs,
@@ -74,10 +76,8 @@ const loadPill = $('#load-pill');
 const railScroll = $('#rail-scroll');
 
 // ---------- Theme & Typography Preferences ----------
-const THEMES = ['paper', 'night', 'sepia'];
-const THEME_LABELS = { paper: 'Washi', night: 'Prussian', sepia: 'Aged' };
-const THEME_COLORS = { paper: '#f3ecda', night: '#0d1d31', sepia: '#e9dec4' };
-const THEME_KEY = 'qamus.ui.theme.v3';
+const THEMES = ['paper', 'sepia', 'night'];
+const THEME_LABELS = { paper: 'Paper', sepia: 'Sepia', night: 'Night' };
 const AR_FONTS = [
   { id: 'amiri', name: 'Amiri', desc: 'Classical book Naskh', sample: 'الكِتَابُ وَالقَلَمُ' },
   { id: 'scheherazade', name: 'Scheherazade New', desc: 'Crisp scholarly marks', sample: 'الكِتَابُ وَالقَلَمُ' },
@@ -85,18 +85,16 @@ const AR_FONTS = [
 ];
 
 function getTheme() {
-  const saved = lsGet(THEME_KEY);
+  const saved = lsGet('qamus.ui.theme');
   if (THEMES.includes(saved)) return saved;
-  return 'paper';
+  return matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'paper';
 }
-function applyTheme(t, persist = true) {
+function applyTheme(t) {
   const next = THEMES.includes(t) ? t : 'paper';
   document.documentElement.dataset.theme = next;
-  if (persist) lsSet(THEME_KEY, next);
+  lsSet('qamus.ui.theme', next);
   const lbl = $('#theme-label');
   if (lbl) lbl.textContent = THEME_LABELS[next];
-  const meta = $('#meta-theme-color');
-  if (meta) meta.setAttribute('content', THEME_COLORS[next]);
 }
 function getArFont() {
   const f = lsGet('qamus.ui.arFont');
@@ -108,7 +106,7 @@ function applyArFont(f) {
   lsSet('qamus.ui.arFont', next);
 }
 
-applyTheme(getTheme(), false);
+applyTheme(getTheme());
 applyArFont(getArFont());
 
 // ---------- App View State ----------
@@ -359,6 +357,24 @@ function addCard(fields, folder, newFolderName) {
   lsSet('qamus.lastFolder', folder || INBOX);
   return id;
 }
+function addCardsBatch(items, folder) {
+  if (!items.length) return [];
+  const ids = [];
+  Store.mutate(d => {
+    if (d.cards.length + items.length > QM.LIMITS.cards) {
+      throw new Error(`Exceeds ${QM.LIMITS.cards} card limit.`);
+    }
+    const now = Date.now();
+    ensureInbox(d);
+    for (const fields of items) {
+      const c = cardRec(fields, folder || INBOX, now);
+      d.cards.push(c);
+      ids.push(c.id);
+    }
+  });
+  lsSet('qamus.lastFolder', folder || INBOX);
+  return ids;
+}
 function updateCard(id, patch, newFolderName) {
   Store.mutate(d => {
     const now = Date.now();
@@ -580,6 +596,7 @@ function renderRail() {
 }
 
 function route() {
+  hideSuggest();
   const p = new URLSearchParams(location.hash.slice(1));
   const q = p.get('q') || '';
   if (q && qEl.value !== q && document.activeElement !== qEl) qEl.value = q;
@@ -862,13 +879,15 @@ async function renderEnglishSearch(q) {
   }
   const { tr, scored, total, terms } = searchEnglish(q);
   const hl = s => {
-    let h = esc(s);
-    for (const t of terms) h = h.replace(new RegExp(`\\b(${t})`, 'gi'), '<mark>$1</mark>');
-    return h;
+    const h = esc(s);
+    if (!terms.length) return h;
+    const parts = terms.map(t => (new RegExp(`\\b${t}\\b`, 'i').test(h) ? `${t}\\b` : t));
+    parts.sort((a, b) => b.length - a.length);
+    return h.replace(new RegExp(`\\b(${parts.join('|')})`, 'gi'), '<mark>$1</mark>');
   };
   const itemHtml = e => `<div class="en-item" data-e="${e[0]}">
     <span class="en-item-w" lang="ar">${esc(e[1])}</span>
-    <span class="en-item-g">${e[6] ? `<i class="muted" style="margin-right:8px">${esc(e[6])}</i>` : ''}${hl(plain(stripHead(e)).slice(0, 220))}</span>
+    <span class="en-item-g">${hl(englishSnippet(plain(stripHead(e)), terms, 220))}</span>
   </div>`;
 
   main.innerHTML = `
@@ -1310,7 +1329,7 @@ async function fillLaneCard(d) {
           <span class="entry-hw" lang="ar">${esc(w)}</span>
           ${saveBtnHtml({ s: 'lane', r: `${k}:${i}` }, w)}
         </div>
-        <div class="def-text">${defHtml(def, ['i', 'br', 'table', 'tbody', 'tr', 'td', 'center'])}</div>
+        <div class="def-text">${laneHtml(def)}</div>
       </div>`;
     }).join('')}</div>` : `<p class="muted" style="padding:16px 20px">No Lane entries.</p>`;
     syncBookmarkStates(body);
@@ -2009,15 +2028,15 @@ function renderSettingsView() {
         <div class="theme-swatches">
           <button type="button" class="swatch-btn" data-set-theme="paper" aria-pressed="${curTheme === 'paper'}">
             <span class="swatch-preview sw-paper" lang="ar">قاموس</span>
-            <span>Washi Wave</span>
-          </button>
-          <button type="button" class="swatch-btn" data-set-theme="night" aria-pressed="${curTheme === 'night'}">
-            <span class="swatch-preview sw-night" lang="ar">قاموس</span>
-            <span>Deep Prussian</span>
+            <span>Paper Light</span>
           </button>
           <button type="button" class="swatch-btn" data-set-theme="sepia" aria-pressed="${curTheme === 'sepia'}">
             <span class="swatch-preview sw-sepia" lang="ar">قاموس</span>
-            <span>Aged Print</span>
+            <span>Parchment Sepia</span>
+          </button>
+          <button type="button" class="swatch-btn" data-set-theme="night" aria-pressed="${curTheme === 'night'}">
+            <span class="swatch-preview sw-night" lang="ar">قاموس</span>
+            <span>Obsidian Night</span>
           </button>
         </div>
       </section>
@@ -2144,6 +2163,7 @@ function renderSettingsView() {
 // 8. SHEETS: Save to Folder, Card Edit/Add, Folder Actions, Export/Import, Account
 // ==========================================================================
 function openSheet({ title, body, onMount, onClose }) {
+  hideSuggest();
   if (openSheetApi) openSheetApi.close();
   const wrap = document.createElement('div');
   wrap.className = 'sheet-backdrop';
@@ -2503,6 +2523,60 @@ function exportSheet(cards, baseName) {
   });
 }
 
+function parseDelimited(text) {
+  const src = String(text || '').replace(/^\uFEFF/, '');
+  let inQ = false, sep = ',';
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (ch === '"') {
+      if (inQ && src[i + 1] === '"') i++;
+      else inQ = !inQ;
+    } else if (!inQ && (ch === '\n' || ch === '\r')) {
+      break;
+    } else if (!inQ && ch === '\t') {
+      sep = '\t';
+      break;
+    }
+  }
+  const rows = [];
+  let row = [], cell = '';
+  inQ = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (inQ) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') { cell += '"'; i++; }
+        else inQ = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQ = true;
+    } else if (ch === sep) {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && src[i + 1] === '\n') i++;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  if (cell.length || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows.filter(r => r.some(c => c.trim()));
+}
+
+const CSV_HEADER_MAP = {
+  word: 'word', gloss: 'gloss', argloss: 'arGloss', root: 'root',
+  translit: 'translit', context: 'context', note: 'note', tags: 'tags',
+};
+
 function importSheet(folderId) {
   openSheet({
     title: 'Import cards',
@@ -2523,12 +2597,35 @@ function importSheet(folderId) {
             const j = JSON.parse(txt);
             parsed = (Array.isArray(j) ? j : j.cards || []).filter(x => x && x.word);
           } else {
-            const lines = txt.split(/\r?\n/).filter(Boolean);
-            const sep = lines[0].includes('\t') ? '\t' : ',';
-            const rows = lines.map(l => l.split(sep).map(c => c.replace(/^"|"$/g, '').replace(/""/g, '"').trim()));
-            const hasHeader = /^word$/i.test(rows[0][0]);
-            const body = hasHeader ? rows.slice(1) : rows;
-            parsed = body.filter(r => r[0]).map(r => ({ word: r[0], gloss: r[1] || '', arGloss: r[2] || '', root: r[3] || '', translit: r[4] || '', context: r[5] || '', note: r[6] || '' }));
+            const rows = parseDelimited(txt);
+            if (!rows.length) {
+              parsed = [];
+            } else {
+              const headerCols = rows[0].map(c => CSV_HEADER_MAP[c.trim().toLowerCase()] || null);
+              const hasHeader = headerCols.includes('word');
+              const body = hasHeader ? rows.slice(1) : rows;
+              parsed = body.map(r => {
+                if (hasHeader) {
+                  const item = {};
+                  headerCols.forEach((field, idx) => {
+                    if (!field) return;
+                    const val = (r[idx] || '').trim();
+                    item[field] = field === 'tags' ? val.split(/\s+/).filter(Boolean) : val;
+                  });
+                  return item;
+                }
+                return {
+                  word: (r[0] || '').trim(),
+                  gloss: (r[1] || '').trim(),
+                  arGloss: (r[2] || '').trim(),
+                  root: (r[3] || '').trim(),
+                  translit: (r[4] || '').trim(),
+                  context: (r[5] || '').trim(),
+                  note: (r[6] || '').trim(),
+                  tags: (r[7] || '').trim().split(/\s+/).filter(Boolean),
+                };
+              }).filter(item => item.word);
+            }
           }
           p.querySelector('#imp-status').textContent = `Ready to import ${plural(parsed.length, 'card')}.`;
           p.querySelector('#imp-go').disabled = !parsed.length;
@@ -2537,9 +2634,13 @@ function importSheet(folderId) {
         }
       });
       p.querySelector('#imp-go').addEventListener('click', () => {
-        parsed.forEach(item => addCard(item, folderId));
-        api.close();
-        toast(`Imported ${plural(parsed.length, 'card')}`);
+        try {
+          addCardsBatch(parsed, folderId);
+          api.close();
+          toast(`Imported ${plural(parsed.length, 'card')}`);
+        } catch (err) {
+          p.querySelector('#imp-status').textContent = err?.message || 'Could not import cards.';
+        }
       });
     },
   });
@@ -2565,7 +2666,7 @@ function loginSheet({ onClose } = {}) {
   openSheet({
     onClose,
     title: 'Choose a username to sync across devices',
-    body: `<p class="muted" style="margin:0 0 12px;font:14px/1.55 var(--ui)">Your username is your key: there’s no password, so anyone who types it sees your words. Keep the suggestion below or pick your own with digits, and use it on your other devices.</p>
+    body: `<p class="muted" style="margin:0 0 12px;font:14px/1.55 var(--ui)">Your username is your key: there’s no password, so anyone who types it sees your words. Keep the suggestion below (or pick your own with digits) and save it somewhere — there’s no password reset.</p>
       <label class="lbl" for="lg-name">Username</label>
       <div style="display:flex;gap:8px">
         <input id="lg-name" class="inp" value="${randName()}" style="font-family:var(--mono);font-weight:600" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" enterkeyhint="go" autofocus>
@@ -2577,19 +2678,28 @@ function loginSheet({ onClose } = {}) {
       <div class="toolbar-row" id="lg-actions" style="margin-top:14px"></div>`,
     onMount(p, api) {
       const inp = p.querySelector('#lg-name'), msg = p.querySelector('#lg-msg'), acts = p.querySelector('#lg-actions'), hint = p.querySelector('#lg-hint');
-      let checked = null, busy = false;
-      const say = (html, err) => { msg.innerHTML = html; msg.classList.toggle('err', !!err); };
+      let checked = null, checkedKind = null, busy = false;
+      const say = (html, err, warn) => {
+        msg.innerHTML = html;
+        msg.classList.toggle('err', !!err);
+        msg.classList.toggle('warn', !!warn);
+      };
       const buttons = list => {
         acts.innerHTML = list.map(([id, label, cls]) => `<button type="button" class="btn ${cls || ''}" id="${id}">${label}</button>`).join('');
       };
-      const idle = () => { checked = null; buttons([['lg-go', 'Continue', 'primary'], ['lg-skip', 'Use without syncing', 'quiet']]); };
+      const idle = () => { checked = null; checkedKind = null; buttons([['lg-go', 'Continue', 'primary'], ['lg-skip', 'Use without syncing', 'quiet']]); };
       const confirmState = (name, kind) => {
         checked = name;
-        say(kind === 'existing'
-          ? `Welcome back — data on this device will be merged into <strong>${esc(name)}</strong>.`
-          : `New account — nothing is saved under <strong>${esc(name)}</strong> yet.`);
-        buttons([['lg-confirm', kind === 'existing' ? 'Sign in' : 'Create account', 'primary'], ['lg-change', 'Change name', 'quiet']]);
-        p.querySelector('#lg-confirm')?.focus();
+        checkedKind = kind;
+        if (kind === 'existing') {
+          say(`<strong>${esc(name)}</strong> is already in use. Only sign in if this is your own account from another device (data on this device will merge into it) — otherwise choose a different name.`, false, true);
+          buttons([['lg-change', 'Choose another name', ''], ['lg-confirm', 'Yes, sign in', 'primary']]);
+          p.querySelector('#lg-change')?.focus();
+        } else {
+          say(`New account — <strong>${esc(name)}</strong> is available. Save this username so you can sign in on other devices.`);
+          buttons([['lg-confirm', 'Create account', 'primary'], ['lg-change', 'Change name', 'quiet']]);
+          p.querySelector('#lg-confirm')?.focus();
+        }
       };
       const checkName = async () => {
         if (busy) return;
@@ -2618,7 +2728,14 @@ function loginSheet({ onClose } = {}) {
         else if (id === 'lg-confirm' && checked) { Sync.signIn(checked); api.close(); toast(`Signed in as <strong>${esc(checked)}</strong>`); }
       });
       inp.addEventListener('input', () => { showHint(); if (checked) { idle(); say(''); } });
-      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); checked ? p.querySelector('#lg-confirm')?.click() : checkName(); } });
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (!checked) checkName();
+          else if (checkedKind === 'new') p.querySelector('#lg-confirm')?.click();
+          else p.querySelector('#lg-change')?.focus();
+        }
+      });
       p.querySelector('#lg-regen').addEventListener('click', () => { inp.value = randName(); inp.dispatchEvent(new Event('input')); inp.focus(); });
       p.querySelector('#lg-copy').addEventListener('click', () => copyText(inp.value.trim(), 'Username copied'));
       showHint();
@@ -2723,6 +2840,13 @@ function updateSyncUi(st) {
 // ==========================================================================
 let sugTimer = 0, blurTimer = 0;
 
+function hideSuggest() {
+  clearTimeout(sugTimer);
+  clearTimeout(blurTimer);
+  suggestIdx = -1;
+  sugEl.hidden = true;
+}
+
 function renderSuggest() {
   const q = qEl.value;
   clearBtn.hidden = !q;
@@ -2747,7 +2871,7 @@ function renderSuggest() {
 }
 
 function pickSuggestion(r) {
-  sugEl.hidden = true;
+  hideSuggest();
   qEl.blur();
   if (r[2] === 'h') go({ e: r[3], q: r[1] });
   else if (r[2] === 'f') go({ f: r[3], q: r[1] });
@@ -2769,13 +2893,13 @@ qEl.addEventListener('keydown', e => {
     e.preventDefault();
     if (suggestIdx >= 0 && suggestItems[suggestIdx]) pickSuggestion(suggestItems[suggestIdx]);
     else {
-      sugEl.hidden = true;
+      hideSuggest();
       qEl.blur();
       const val = qEl.value.trim();
       go(val ? { q: val } : '');
     }
   } else if (e.key === 'Escape') {
-    sugEl.hidden = true;
+    hideSuggest();
     qEl.blur();
   }
 });
@@ -2794,7 +2918,11 @@ document.addEventListener('click', e => {
     if (t === 'search') {
       if (curView === 'home') { qEl.focus(); qEl.select(); }
       else go('');
-    } else go(t);
+    } else {
+      hideSuggest();
+      if (document.activeElement === qEl) qEl.blur();
+      go(t);
+    }
     return;
   }
   const navHome = e.target.closest('[data-nav]');

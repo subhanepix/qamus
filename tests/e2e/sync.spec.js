@@ -19,14 +19,15 @@ test('Two-device login, card sync, and safe sign-out', async ({ browser, page, u
   await page.locator('.sheet .pick-folder-btn', { hasText: 'Inbox' }).click();
   await page.evaluate(() => QamusSync.syncNow());
 
-  // Sign in with same username on Device B (HEAD check -> Welcome back -> Sign in)
+  // Sign in with same username on Device B (HEAD check -> collision warning -> focus safe option -> Yes, sign in)
   const devB = await newDevice(browser);
   try {
     await devB.page.goto('/');
     await devB.page.locator('#rail-acct').click();
     await devB.page.locator('#lg-name').fill(user);
     await devB.page.locator('#lg-go').click();
-    await expect(devB.page.locator('#lg-msg')).toContainText('Welcome back');
+    await expect(devB.page.locator('#lg-msg')).toContainText('already in use');
+    await expect(devB.page.locator('#lg-change')).toBeFocused();
     await devB.page.locator('#lg-confirm').click();
     await expect.poll(() => devB.page.evaluate(() => QamusSync.state.status)).toBe('synced');
 
