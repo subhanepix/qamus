@@ -40,8 +40,8 @@ struct CurrentLookupSnapshot: Equatable, Sendable {
 
     /// Compact grounded context string using proportional per-section budgets so Hans Wehr
     /// never silently crowds out Lane's Lexicon or al-Mufradāt / Mukhtār al-Ṣiḥāḥ.
-    /// Tiers: <= 3200 compact (Apple on-device), <= 4000 lean (word-in-context JSON, where every prompt token is
-    /// re-read on each click because Ollama's MLX runner keeps no prompt cache), otherwise full (TL;DR / Ask).
+    /// Tiers: <= 3200 compact (Apple on-device), <= 4000 lean (word-in-context JSON, re-read on most clicks: Ollama's
+    /// MLX runner restores cached prefixes only at restore points), otherwise full (TL;DR / Ask).
     func groundedContext(maxChars: Int = 6200) -> String {
         let compact = maxChars <= 3200
         let lean = !compact && maxChars <= 4000

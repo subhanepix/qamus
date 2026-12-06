@@ -184,8 +184,8 @@ enum ScholarPrompts {
         ]
     }
 
-    /// Kept short on purpose: Ollama's MLX runner re-reads the whole prompt on every click (no prompt cache), so
-    /// each token here costs ~1.6 ms per word. Every rule of the longer original is kept; only wording was cut.
+    /// Kept short on purpose: Ollama's MLX runner caches a prompt prefix only at restore points and drops them under
+    /// memory pressure, so these tokens are often re-read (~1.7 ms each). Every rule of the longer original is kept.
     static func structuredSystemInstructions() -> String {
         """
         You are Qamus, a strict classical & modern Arabic morpho-syntax engine. Analyze ONLY the target word in its passage, grounded in printed footnotes and the retrieved dictionaries (Hans Wehr, Lane, Mukhtār al-Ṣiḥāḥ, al-Mufradāt). No sharh, no filler.

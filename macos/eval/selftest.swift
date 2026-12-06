@@ -185,6 +185,31 @@ enum SelfTest {
         check(BuckwalterAnalyzer.droppingVerbsAfterPreposition(dafa, word: "دفعها", line: "دفعها ثم رغب في دفعها", occurrence: 1).count == 2,
               "only the clicked occurrence counts")
 
+        // Wrong-root dictionary guard.
+        check(ClassicalLexiconLoader.sectionsMissRoots(
+                lane: "Root بتل:\nبتله: he cut it off", arabic: "[Mukhtār al-Ṣiḥāḥ · بتل] ب ت ل : …", verifiedRoots: ["ب ل و"]),
+              "ابتُلي: بتل sections for a ب ل و word are replaced")
+        check(!ClassicalLexiconLoader.sectionsMissRoots(
+                lane: "Root بلا:\nبلاه: he tried him", arabic: "", verifiedRoots: ["ب ل و"]),
+              "weak radicals: بلا is the same root as ب ل و")
+        check(!ClassicalLexiconLoader.sectionsMissRoots(
+                lane: "Root مر:\nمرّ: he passed", arabic: "", verifiedRoots: ["م ر ر"]),
+              "doubled root: مر is the same root as م ر ر")
+        check(!ClassicalLexiconLoader.sectionsMissRoots(
+                lane: "Root اجر:\n…\n\nRoot مجر:\n…", arabic: "", verifiedRoots: ["م ج ر", "أ ج ر"]),
+              "one matching section is enough (مأجورين keeps أجر)")
+        check(ClassicalLexiconLoader.sectionsMissRoots(
+                lane: "Root عني:\n…", arabic: "[al-Mufradāt · عنو] …", verifiedRoots: ["ع و ن"]),
+              "أعان: عني/عنو sections for an ع و ن word are replaced")
+        check(!ClassicalLexiconLoader.sectionsMissRoots(lane: "", arabic: "", verifiedRoots: ["ب ل و"]),
+              "no sections: nothing to replace here")
+        check(ClassicalLexiconLoader.preferringVerifiedRoots("Root بتل:\nsever\n\nRoot بلو:\ntry", verifiedRoots: ["ب ل و"])
+                == "Root بلو:\ntry\n\nRoot بتل:\nsever", "Lane: the verified root's block moves ahead of بتل")
+        check(ClassicalLexiconLoader.preferringVerifiedRoots("[Mukhtār al-Ṣiḥāḥ · بتل] x\n\n[al-Mufradāt · بلو] y", verifiedRoots: ["ب ل و"])
+                == "[al-Mufradāt · بلو] y\n\n[Mukhtār al-Ṣiḥāḥ · بتل] x", "Arabic dictionaries: same reordering")
+        check(ClassicalLexiconLoader.preferringVerifiedRoots("Root اجر:\na\n\nRoot مجر:\nb", verifiedRoots: ["م ج ر", "أ ج ر"])
+                == "Root اجر:\na\n\nRoot مجر:\nb", "all blocks verified: order unchanged")
+
         print(failures == 0 ? "\nself-test: all passed" : "\nself-test: \(failures) failed")
         return failures == 0
     }

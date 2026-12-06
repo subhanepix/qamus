@@ -151,6 +151,54 @@ actor ClassicalLexiconLoader {
         return String(format: "%04x", scalar.value)
     }
 
+    /// Roots named by the dictionary sections' own headers: "Root بتل:" (Lane) and "[Mukhtār al-Ṣiḥāḥ · بتل]" /
+    /// "[al-Mufradāt · بتل]".
+    static func sectionRoots(lane: String, arabic: String) -> [String] {
+        var out: [String] = []
+        for line in lane.split(separator: "\n") where line.hasPrefix("Root ") && line.hasSuffix(":") {
+            out.append(String(line.dropFirst(5).dropLast()))
+        }
+        for chunk in arabic.components(separatedBy: " · ").dropFirst() {
+            if let end = chunk.firstIndex(of: "]") { out.append(String(chunk[..<end])) }
+        }
+        return out
+    }
+
+    /// Same root up to hamza spelling, weak radicals (و/ي/ا/ى: بلو = بلي = بلا) and a doubled last radical (مر = مرر).
+    static func sameRootFamily(_ a: String, _ b: String) -> Bool {
+        func key(_ r: String) -> String {
+            var chars = Array(normAr(r)).map { "ويا".contains($0) ? Character("*") : $0 }
+            if chars.count == 3, chars[1] == chars[2] { chars.removeLast() }
+            return String(chars)
+        }
+        let ka = key(a), kb = key(b)
+        return !ka.isEmpty && ka == kb
+    }
+
+    /// Moves the dictionary blocks (separated by blank lines) whose root Buckwalter verified to the front, keeping order
+    /// otherwise: the prompt caps each dictionary, so a wrong-root block listed first (ابتُلي: بتل before بلو) used to
+    /// push the right one out of the prompt entirely.
+    static func preferringVerifiedRoots(_ text: String, verifiedRoots: [String]) -> String {
+        guard !verifiedRoots.isEmpty, text.contains("\n\n") else { return text }
+        let blocks = text.components(separatedBy: "\n\n")
+        func matches(_ block: String) -> Bool {
+            let head = block.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? ""
+            let named = sectionRoots(lane: head, arabic: head)
+            return named.contains { n in verifiedRoots.contains { sameRootFamily(n, $0) } }
+        }
+        let first = blocks.filter(matches)
+        guard !first.isEmpty, first.count < blocks.count else { return text }
+        return (first + blocks.filter { !matches($0) }).joined(separator: "\n\n")
+    }
+
+    /// True when Buckwalter verified roots for the word and not one dictionary section is for any of them: the Desk's
+    /// headword match then landed on another root (ابتُلي -> بتل "to sever", أعان -> عني, وبنى -> بن/نوي).
+    static func sectionsMissRoots(lane: String, arabic: String, verifiedRoots: [String]) -> Bool {
+        let named = sectionRoots(lane: lane, arabic: arabic)
+        guard !verifiedRoots.isEmpty, !named.isEmpty else { return false }
+        return !named.contains { n in verifiedRoots.contains { sameRootFamily(n, $0) } }
+    }
+
     private static func normAr(_ s: String) -> String {
         let filtered = s.unicodeScalars.filter { scalar in
             let v = scalar.value

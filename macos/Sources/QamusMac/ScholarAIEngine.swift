@@ -614,6 +614,23 @@ final class ScholarAIEngine {
             if enrichedSnapshot.laneText.isEmpty { enrichedSnapshot.laneText = classical.laneText }
             if enrichedSnapshot.arabicDictsText.isEmpty { enrichedSnapshot.arabicDictsText = classical.arabicDictsText }
         }
+        // Wrong-root guard: the Desk's headword match can land on another root (ابتُلي -> بتل "to sever"), and the model
+        // then wrote notes from that entry. Put the sections for roots Buckwalter verified first (each dictionary is
+        // capped in the prompt), and when there are none, look the verified roots up instead.
+        let verifiedRoots = Array(Set(candidates.compactMap(\.root).filter { !$0.isEmpty }))
+        if ClassicalLexiconLoader.sectionsMissRoots(
+            lane: enrichedSnapshot.laneText, arabic: enrichedSnapshot.arabicDictsText, verifiedRoots: verifiedRoots
+        ) {
+            let classical = await classicalLexicon.lookup(roots: verifiedRoots, targetWord: word)
+            if !classical.laneText.isEmpty || !classical.arabicDictsText.isEmpty {
+                enrichedSnapshot.laneText = classical.laneText
+                enrichedSnapshot.arabicDictsText = classical.arabicDictsText
+                enrichedSnapshot.roots = verifiedRoots
+            }
+        } else {
+            enrichedSnapshot.laneText = ClassicalLexiconLoader.preferringVerifiedRoots(enrichedSnapshot.laneText, verifiedRoots: verifiedRoots)
+            enrichedSnapshot.arabicDictsText = ClassicalLexiconLoader.preferringVerifiedRoots(enrichedSnapshot.arabicDictsText, verifiedRoots: verifiedRoots)
+        }
 
         let prompt = ScholarPrompts.structuredPrompt(
             word: word,
