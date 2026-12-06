@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Qamus Web Preview</title>
+  <style>
+    :root {
+      --bg: #efede7; --ink: #1d1f21; --muted: #6f7277; --line: #dcd8ce; --card: #f8f7f3; --accent: #1f5f8b;
+      --frame: #ffffff; --phone: #1b1c1f;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) { --bg: #121315; --ink: #ecebe6; --muted: #8d8f93; --line: #2b2d31; --card: #1b1c1f; --accent: #84b6dc; --frame: #26272b; --phone: #000; color-scheme: dark; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 48px 16px 96px; }
+    header { display: flex; gap: 14px; align-items: center; margin-bottom: 8px; }
+    .mark { width: 40px; height: 40px; border-radius: 10px; background: var(--ink); color: var(--bg); display: grid; place-items: center; font: 28px/1 "Geeza Pro", serif; padding-bottom: 4px; }
+    h1 { font-size: clamp(26px, 4vw, 36px); letter-spacing: -0.02em; margin: 0; }
+    .lede { color: var(--muted); max-width: 720px; margin: 10px 0 0; }
+    nav.jump { display: flex; gap: 8px; flex-wrap: wrap; margin: 22px 0 40px; }
+    nav.jump a { color: var(--ink); text-decoration: none; border: 1px solid var(--line); background: var(--card); padding: 5px 13px; border-radius: 99px; font-size: 13.5px; }
+    nav.jump a:hover { border-color: var(--accent); color: var(--accent); }
+    h2 { font-size: 13px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); margin: 56px 0 18px; font-weight: 650; }
+    figure { margin: 0; }
+    figcaption { margin-top: 12px; font-size: 14px; }
+    figcaption strong { display: block; font-weight: 620; }
+    figcaption span { color: var(--muted); font-size: 13.5px; }
+
+    /* Desktop browser frames */
+    .desktop-grid { display: grid; gap: 44px; }
+    .desktop-grid.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 540px), 1fr)); gap: 32px; }
+    .browser { border-radius: 12px; overflow: hidden; background: var(--frame); border: 1px solid var(--line); box-shadow: 0 2px 6px rgba(0,0,0,.06), 0 30px 70px rgba(0,0,0,.12); }
+    .chrome { height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+    .chrome i { width: 11px; height: 11px; border-radius: 50%; background: var(--line); }
+    .chrome .url { margin-left: 14px; flex: 1; max-width: 340px; height: 20px; border-radius: 6px; background: var(--bg); font-size: 11.5px; color: var(--muted); display: flex; align-items: center; padding: 0 10px; }
+    .browser img { display: block; width: 100%; height: auto; }
+
+    /* Phone frames */
+    .phones { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 36px 28px; }
+    .phone { background: var(--phone); border-radius: 42px; padding: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.1), 0 26px 60px rgba(0,0,0,.18); max-width: 300px; margin: 0 auto; }
+    .phone img { display: block; width: 100%; height: auto; border-radius: 33px; }
+    .phones figcaption { text-align: center; }
+
+    .notes { margin-top: 64px; border-top: 1px solid var(--line); padding-top: 28px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 24px; }
+    .notes h3 { margin: 0 0 6px; font-size: 15px; }
+    .notes p { margin: 0; color: var(--muted); font-size: 14px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <span class="mark" aria-hidden="true">ق</span>
+      <h1>Qamus on the web, in the Reading Desk design</h1>
+    </header>
+    <p class="lede">What the website would look like with the Mac app’s new design, on a laptop and on a phone, in light and dark. Each screen is a real capture of the Desk running on the live dictionary engine and data (local preview only; nothing deployed).</p>
+    <nav class="jump"><a href="#desktop">Desktop</a><a href="#desktop-dark">Desktop · dark</a><a href="#phone">Phone</a><a href="#phone-dark">Phone · dark</a><a href="#notes">What changed for the web</a></nav>
+
+    <h2 id="desktop">Desktop · 1440 × 900</h2>
+    <div class="desktop-grid">
+      <figure>
+        <div class="browser"><div class="chrome"><i></i><i></i><i></i><span class="url">alqamus.pages.dev</span></div><img src="shots/desktop-reader.png" alt="Reader with a word selected and the lookup inspector open" loading="lazy"></div>
+        <figcaption><strong>Reader + lookup inspector</strong><span>Click يقرأُ: parse (يَ + قْرَأ), the sentence it came from, and the Form I meaning first. Saved words get a dotted underline.</span></figcaption>
+      </figure>
+      <div class="desktop-grid two">
+        <figure>
+          <div class="browser"><div class="chrome"><i></i><i></i><i></i><span class="url">alqamus.pages.dev</span></div><img src="shots/desktop-desk.png" alt="Desk home screen" loading="lazy"></div>
+          <figcaption><strong>Desk</strong><span>Search, what you were reading, what’s due, recent lookups. No landing-page copy.</span></figcaption>
+        </figure>
+        <figure>
+          <div class="browser"><div class="chrome"><i></i><i></i><i></i><span class="url">alqamus.pages.dev</span></div><img src="shots/desktop-reader-quran.png" alt="Reading Sūrat al-Fātiḥa" loading="lazy"></div>
+          <figcaption><strong>Reading the Qur’an</strong><span>Fully vowelled text; sentences stop at verse markers.</span></figcaption>
+        </figure>
+        <figure>
+          <div class="browser"><div class="chrome"><i></i><i></i><i></i><span class="url">alqamus.pages.dev</span></div><img src="shots/desktop-entry.png" alt="Full dictionary entry for kitab" loading="lazy"></div>
+          <figcaption><strong>Full entry</strong><span>The answer first; Hans Wehr, verb forms, Wiktionary, Lane, al-Mufradāt and Mukhtār as sections.</span></figcaption>
+        </figure>
+        <figure>
+          <div class="browser"><div class="chrome"><i></i><i></i><i></i><span class="url">alqamus.pages.dev</span></div><img src="shots/desktop-palette.png" alt="Command palette with suggestions" loading="lazy"></div>
+          <figcaption><strong>⌘K palette</strong><span>Live suggestions with glosses, plus commands.</span></figcaption>
+        </figure>
+        <figure>
+          <div class="browser"><div class="chrome"><i></i><i></i><i></i><span class="url">alqamus.pages.dev</span></div><img src="shots/desktop-vocab.png" alt="Vocabulary list with context sentences" loading="lazy"></div>
+          <figcaption><strong>Vocabulary</strong><span>Every saved word keeps the sentence you met it in.</span></figcaption>
+        </figure>
+        <figure>
+          <div class="browser"><div class="chrome"><i></i><i></i><i></i><span class="url">alqamus.pages.dev</span></div><img src="shots/desktop-review.png" alt="Review flashcard with grades" loading="lazy"></div>
+          <figcaption><strong>Review</strong><span>Cards show the original sentence; grades preview the next interval.</span></figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <h2 id="desktop-dark">Desktop · dark</h2>
+    <div class="desktop-grid two">
+      <figure>
+        <div class="browser"><div class="chrome"><i></i><i></i><i></i><span class="url">alqamus.pages.dev</span></div><img src="shots/desktop-reader-dark.png" alt="Reader in dark mode" loading="lazy"></div>
+        <figcaption><strong>Reader</strong><span>Follows the system appearance; no manual theme cycling.</span></figcaption>
+      </figure>
+      <figure>
+        <div class="browser"><div class="chrome"><i></i><i></i><i></i><span class="url">alqamus.pages.dev</span></div><img src="shots/desktop-desk-dark.png" alt="Desk in dark mode" loading="lazy"></div>
+        <figcaption><strong>Desk</strong><span>Same layout, dark tokens.</span></figcaption>
+      </figure>
+    </div>
+
+    <h2 id="phone">Phone · iPhone 14 (390 × 844)</h2>
+    <div class="phones">
+      <figure><div class="phone"><img src="shots/phone-desk.png" alt="Phone Desk" loading="lazy"></div><figcaption><strong>Desk</strong><span>Tab bar, short search, two-up stats, your texts.</span></figcaption></figure>
+      <figure><div class="phone"><img src="shots/phone-reader.png" alt="Phone reader" loading="lazy"></div><figcaption><strong>Reader</strong><span>Tap any word.</span></figcaption></figure>
+      <figure><div class="phone"><img src="shots/phone-lookup.png" alt="Phone lookup sheet" loading="lazy"></div><figcaption><strong>Lookup sheet</strong><span>Slides up above the tab bar.</span></figcaption></figure>
+      <figure><div class="phone"><img src="shots/phone-review.png" alt="Phone review" loading="lazy"></div><figcaption><strong>Review</strong><span>All four grades in one thumb-reach row.</span></figcaption></figure>
+      <figure><div class="phone"><img src="shots/phone-vocab.png" alt="Phone vocabulary" loading="lazy"></div><figcaption><strong>Vocabulary</strong><span>Word, meaning, sentence.</span></figcaption></figure>
+    </div>
+
+    <h2 id="phone-dark">Phone · dark</h2>
+    <div class="phones">
+      <figure><div class="phone"><img src="shots/phone-desk-dark.png" alt="Phone Desk dark" loading="lazy"></div><figcaption><strong>Desk</strong></figcaption></figure>
+      <figure><div class="phone"><img src="shots/phone-reader-dark.png" alt="Phone reader dark" loading="lazy"></div><figcaption><strong>Reader</strong></figcaption></figure>
+      <figure><div class="phone"><img src="shots/phone-lookup-dark.png" alt="Phone lookup dark" loading="lazy"></div><figcaption><strong>Lookup sheet</strong></figcaption></figure>
+    </div>
+
+    <div class="notes" id="notes">
+      <div><h3>One codebase, three places</h3><p>The same <code>redesign/</code> front end runs in the Mac app, in a desktop browser and as the phone PWA. The layout adapts: three panes, a slide-over inspector, then a bottom sheet.</p></div>
+      <div><h3>Phone-specific</h3><p>A bottom tab bar replaces the library drawer, keyboard hints become “Tap any word”, stats sit two-up, and the lookup sheet and review fit above the tab bar.</p></div>
+      <div><h3>Before it can replace the site</h3><p>Keep the current URL routes (<code>#q=</code>, <code>#vocab</code>) as redirects, register a scoped service worker for offline use, add the intro tour, and run the Playwright suite against it.</p></div>
+    </div>
+  </div>
+</body>
+</html>

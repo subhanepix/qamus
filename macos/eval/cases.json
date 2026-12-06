@@ -1,0 +1,464 @@
+{
+  "passages": {
+    "dawa": "ما تقول السادة العلماء أئمة الدين رضي الله عنهم أجمعين في رجل ابتلي ببلية، وعلم أنها إن استمرت به أفسدت عليه دنياه وآخرته، وقد اجتهد في دفعها عن نفسه بكل طريق، فما يزداد الأمر إلا توقدا وشدة، فما الحيلة في دفعها؟ وما الطريق إلى كشفها؟ فرحم الله من أعان مبتلى، والله في عون العبد ما كان العبد في عون أخيه، أفتونا مأجورين رحمكم الله تعالى.",
+    "quduri": "ولا يدعو بما يُشبه كلام الناس، ثم يُسلّم عن يمينه، ويقول: السلام عليكم ورحمة الله، ويسلّم عن يساره مثل ذلك. ويجهر بالقراءة في الفجر.",
+    "raghiba": "رَغِبَ الزَّاهِدُ عَنِ الدُّنْيَا، فَلَمْ يَطْلُبْ مِنْهَا شَيْئًا.",
+    "quduri-hadath": "ومن سبقه الحدث في الصلاة انصرف، فإن كان إمامًا استخلف وتوضأ وبنى على صلاته، والاستئناف أفضل.",
+    "hadith-ihtisab": "قال رسول الله صلى الله عليه وسلم: من صام رمضان إيمانًا واحتسابًا غُفر له ما تقدم من ذنبه."
+  },
+  "cases": [
+    {
+      "id": "dawa-ibtuliya",
+      "word": "ابتلي",
+      "passage": "dawa",
+      "sentence": "ما تقول السادة العلماء أئمة الدين رضي الله عنهم أجمعين في رجل ابتلي ببلية",
+      "expect": {
+        "pos": "verb",
+        "voice": "passive",
+        "roots": [
+          "بلو",
+          "بلي"
+        ]
+      }
+    },
+    {
+      "id": "dawa-bibaliyya",
+      "word": "ببلية",
+      "passage": "dawa",
+      "sentence": "ما تقول السادة العلماء أئمة الدين رضي الله عنهم أجمعين في رجل ابتلي ببلية",
+      "expect": {
+        "pos": "noun",
+        "roots": [
+          "بلو",
+          "بلي"
+        ]
+      }
+    },
+    {
+      "id": "dawa-istamarrat",
+      "word": "استمرت",
+      "passage": "dawa",
+      "sentence": "وعلم أنها إن استمرت به أفسدت عليه دنياه وآخرته",
+      "expect": {
+        "pos": "verb",
+        "voice": "active",
+        "roots": [
+          "مرر"
+        ]
+      }
+    },
+    {
+      "id": "dawa-afsadat",
+      "word": "أفسدت",
+      "passage": "dawa",
+      "sentence": "وعلم أنها إن استمرت به أفسدت عليه دنياه وآخرته",
+      "expect": {
+        "pos": "verb",
+        "voice": "active",
+        "tense": "past",
+        "roots": [
+          "فسد"
+        ]
+      }
+    },
+    {
+      "id": "dawa-ijtahada",
+      "word": "اجتهد",
+      "passage": "dawa",
+      "sentence": "وقد اجتهد في دفعها عن نفسه بكل طريق",
+      "expect": {
+        "pos": "verb",
+        "voice": "active",
+        "roots": [
+          "جهد"
+        ]
+      }
+    },
+    {
+      "id": "dawa-dafiha",
+      "word": "دفعها",
+      "passage": "dawa",
+      "sentence": "وقد اجتهد في دفعها عن نفسه بكل طريق",
+      "expect": {
+        "pos": "noun",
+        "roots": [
+          "دفع"
+        ],
+        "vocalized": "دَفْعِهَا"
+      },
+      "why": "genitive after في"
+    },
+    {
+      "id": "dawa-yazdadu",
+      "word": "يزداد",
+      "passage": "dawa",
+      "sentence": "فما يزداد الأمر إلا توقدا وشدة",
+      "expect": {
+        "pos": "verb",
+        "voice": "active",
+        "tense": "present",
+        "roots": [
+          "زيد"
+        ]
+      }
+    },
+    {
+      "id": "dawa-tawaqqudan",
+      "word": "توقدا",
+      "passage": "dawa",
+      "sentence": "فما يزداد الأمر إلا توقدا وشدة",
+      "expect": {
+        "pos": "noun",
+        "roots": [
+          "وقد"
+        ]
+      }
+    },
+    {
+      "id": "dawa-hila",
+      "word": "الحيلة",
+      "passage": "dawa",
+      "sentence": "فما الحيلة في دفعها؟",
+      "expect": {
+        "pos": "noun",
+        "roots": [
+          "حيل",
+          "حول"
+        ]
+      }
+    },
+    {
+      "id": "dawa-aana",
+      "word": "أعان",
+      "passage": "dawa",
+      "sentence": "فرحم الله من أعان مبتلى",
+      "expect": {
+        "pos": "verb",
+        "voice": "active",
+        "tense": "past",
+        "roots": [
+          "عون"
+        ]
+      }
+    },
+    {
+      "id": "dawa-mubtala",
+      "word": "مبتلى",
+      "passage": "dawa",
+      "sentence": "فرحم الله من أعان مبتلى",
+      "expect": {
+        "pos": "noun",
+        "roots": [
+          "بلو",
+          "بلي"
+        ]
+      }
+    },
+    {
+      "id": "dawa-aftuna",
+      "word": "أفتونا",
+      "passage": "dawa",
+      "sentence": "أفتونا مأجورين رحمكم الله تعالى",
+      "expect": {
+        "pos": "verb",
+        "tense": "imperative",
+        "roots": [
+          "فتي",
+          "فتو"
+        ]
+      }
+    },
+    {
+      "id": "dawa-majurin",
+      "word": "مأجورين",
+      "passage": "dawa",
+      "sentence": "أفتونا مأجورين رحمكم الله تعالى",
+      "expect": {
+        "pos": "noun",
+        "roots": [
+          "أجر"
+        ]
+      }
+    },
+    {
+      "id": "trap-yukrimu",
+      "word": "يُكْرِمُ",
+      "sentence": "إِنَّ اللهَ يُكْرِمُ عِبَادَهُ الصَّالِحِينَ",
+      "expect": {
+        "pos": "verb",
+        "voice": "active",
+        "tense": "present",
+        "roots": [
+          "كرم"
+        ]
+      },
+      "why": "printed u…i on a Form IV present must not be read as passive"
+    },
+    {
+      "id": "trap-yuallimu",
+      "word": "يُعَلِّمُ",
+      "sentence": "كَانَ النَّبِيُّ يُعَلِّمُ أَصْحَابَهُ القُرْآنَ",
+      "expect": {
+        "pos": "verb",
+        "voice": "active",
+        "tense": "present",
+        "roots": [
+          "علم"
+        ]
+      },
+      "why": "Form II present, same u…i pattern"
+    },
+    {
+      "id": "trap-fayaskut",
+      "word": "فيسكت",
+      "sentence": "إذا سئل عن شيء لا يعلمه فيسكت",
+      "expect": {
+        "pos": "verb",
+        "voice": "active",
+        "tense": "present",
+        "roots": [
+          "سكت"
+        ]
+      },
+      "why": "ends in ت after a ف proclitic: must stay present"
+    },
+    {
+      "id": "trap-watamutu",
+      "word": "وتموت",
+      "sentence": "تحيا الأمم وتموت",
+      "expect": {
+        "pos": "verb",
+        "voice": "active",
+        "tense": "present",
+        "roots": [
+          "موت"
+        ]
+      },
+      "why": "ends in ت after a و proclitic: must stay present"
+    },
+    {
+      "id": "trap-humila",
+      "word": "حُمِلَ",
+      "sentence": "حُمِلَ المَتَاعُ عَلَى الجَمَلِ",
+      "expect": {
+        "pos": "verb",
+        "voice": "passive",
+        "tense": "past",
+        "roots": [
+          "حمل"
+        ]
+      },
+      "why": "printed passive harakat"
+    },
+    {
+      "id": "hadith-amal",
+      "word": "الأعمال",
+      "sentence": "إنما الأعمال بالنيات",
+      "expect": {
+        "pos": "noun",
+        "roots": [
+          "عمل"
+        ]
+      }
+    },
+    {
+      "id": "quduri-yusallim",
+      "word": "يُسلّم",
+      "passage": "quduri",
+      "sentence": "ولا يدعو بما يُشبه كلام الناس، ثم يُسلّم عن يمينه",
+      "expect": {
+        "pos": "verb",
+        "voice": "active",
+        "tense": "present",
+        "roots": [
+          "سلم"
+        ],
+        "meaningMatches": "tasl[iī]m|end(s|ing)? (the )?prayer|closing sal[aā]m|salutation",
+        "note": "present"
+      },
+      "why": "fiqh technical sense + direction particle عن يمينه"
+    },
+    {
+      "id": "quduri-yajhar",
+      "word": "يجهر",
+      "passage": "quduri",
+      "sentence": "ويجهر بالقراءة في الفجر",
+      "expect": {
+        "pos": "verb",
+        "voice": "active",
+        "tense": "present",
+        "roots": [
+          "جهر"
+        ],
+        "meaningMatches": "aloud|audibl"
+      },
+      "why": "liturgical fiqh recitation aloud"
+    },
+    {
+      "id": "prep-raghiba-an",
+      "word": "رَغِبَ",
+      "passage": "raghiba",
+      "sentence": "رَغِبَ الزَّاهِدُ عَنِ الدُّنْيَا",
+      "expect": {
+        "pos": "verb",
+        "voice": "active",
+        "tense": "past",
+        "roots": [
+          "رغب"
+        ],
+        "meaningMatches": "turn(s|ed)? away|shun|averse|abstain|renounc|disinclin|reject|detest",
+        "note": "present"
+      },
+      "why": "رغب عن = turned away from (one occurrence; رغب في would mean desire)"
+    },
+    {
+      "id": "control-yaqul",
+      "word": "ويقول",
+      "passage": "quduri",
+      "sentence": "ويقول: السلام عليكم ورحمة الله",
+      "expect": {
+        "pos": "verb",
+        "voice": "active",
+        "tense": "present",
+        "roots": [
+          "قول"
+        ],
+        "meaningMatches": "say|speak|utter",
+        "note": "absent"
+      },
+      "why": "ordinary dictionary sense — contextNote must stay null"
+    },
+    {
+      "id": "held-sabaqahu",
+      "word": "سبقه",
+      "passage": "quduri-hadath",
+      "sentence": "ومن سبقه الحدث في الصلاة انصرف",
+      "expect": {
+        "pos": "verb",
+        "tense": "past",
+        "meaningMatches": "involuntar|happen|occur|overt(ook|aken|akes)|befall|came upon|struck|unintention|loses|loss of|broke|invalidat",
+        "note": "present",
+        "roots": [
+          "سبق"
+        ]
+      },
+      "why": "held-out: not quoted anywhere in the prompts"
+    },
+    {
+      "id": "held-insarafa",
+      "word": "انصرف",
+      "passage": "quduri-hadath",
+      "sentence": "ومن سبقه الحدث في الصلاة انصرف",
+      "expect": {
+        "pos": "verb",
+        "meaningMatches": "leave|withdraw|depart|turn(s|ed)? away|step(s|ped)? (away|out)|exit|goes? out|break(s)? off",
+        "roots": [
+          "صرف"
+        ]
+      },
+      "why": "held-out: not quoted anywhere in the prompts"
+    },
+    {
+      "id": "held-istakhlafa",
+      "word": "استخلف",
+      "passage": "quduri-hadath",
+      "sentence": "فإن كان إمامًا استخلف",
+      "expect": {
+        "pos": "verb",
+        "meaningMatches": "successor|replacement|deput|substitut|appoint|designat|someone (else )?to (lead|take)",
+        "roots": [
+          "خلف"
+        ]
+      },
+      "why": "held-out: not quoted anywhere in the prompts"
+    },
+    {
+      "id": "held-bana",
+      "word": "وبنى",
+      "passage": "quduri-hadath",
+      "sentence": "وتوضأ وبنى على صلاته",
+      "expect": {
+        "pos": "verb",
+        "meaningMatches": "resum|continu|build(s)? (up)?on|complet|carr(y|ies) on|pick(s)? up",
+        "note": "present",
+        "roots": [
+          "بني"
+        ]
+      },
+      "why": "held-out: not quoted anywhere in the prompts"
+    },
+    {
+      "id": "held-istinaf",
+      "word": "والاستئناف",
+      "passage": "quduri-hadath",
+      "sentence": "والاستئناف أفضل",
+      "expect": {
+        "pos": "noun",
+        "meaningMatches": "restart|(start|begin)(ning|s)? (over|afresh|anew|again)|recommenc|from the beginning",
+        "note": "present",
+        "roots": [
+          "انف"
+        ]
+      },
+      "why": "held-out: not quoted anywhere in the prompts"
+    },
+    {
+      "id": "held-tawadda",
+      "word": "وتوضأ",
+      "passage": "quduri-hadath",
+      "sentence": "وتوضأ وبنى على صلاته",
+      "expect": {
+        "pos": "verb",
+        "meaningMatches": "ablution|wu[dḍ][uū]",
+        "roots": [
+          "وضا"
+        ]
+      },
+      "why": "held-out: not quoted anywhere in the prompts"
+    },
+    {
+      "id": "held-ihtisaban",
+      "word": "واحتسابًا",
+      "passage": "hadith-ihtisab",
+      "sentence": "من صام رمضان إيمانًا واحتسابًا غُفر له ما تقدم من ذنبه",
+      "expect": {
+        "pos": "noun",
+        "meaningMatches": "reward|seeking (God|Allah)|for (the sake of )?(God|Allah)|sincer|hope",
+        "note": "present",
+        "roots": [
+          "حسب"
+        ]
+      },
+      "why": "held-out: not quoted anywhere in the prompts"
+    },
+    {
+      "id": "held-ghufira",
+      "word": "غُفر",
+      "passage": "hadith-ihtisab",
+      "sentence": "من صام رمضان إيمانًا واحتسابًا غُفر له ما تقدم من ذنبه",
+      "expect": {
+        "pos": "verb",
+        "voice": "passive",
+        "meaningMatches": "forgiven|pardon",
+        "roots": [
+          "غفر"
+        ]
+      },
+      "why": "held-out: not quoted anywhere in the prompts"
+    },
+    {
+      "id": "held-taqaddama",
+      "word": "تقدم",
+      "passage": "hadith-ihtisab",
+      "sentence": "غُفر له ما تقدم من ذنبه",
+      "expect": {
+        "pos": "verb",
+        "meaningMatches": "past|previous|preced|before|earlier|already|prior",
+        "roots": [
+          "قدم"
+        ]
+      },
+      "why": "held-out: not quoted anywhere in the prompts"
+    }
+  ]
+}
