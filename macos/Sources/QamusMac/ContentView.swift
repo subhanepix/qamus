@@ -161,6 +161,13 @@ struct ContentView: View {
                 webBridge.showAnalysis(json: encoded, word: word)
             }
         }
+        // The line's vocalization arrives a moment after the card: re-send the completed analysis (same word only).
+        .onChange(of: ai.lineVocalizationDelivery) { _, delivery in
+            guard let delivery, deskAnalysisWord == nil,
+                  let data = try? JSONEncoder().encode(delivery.analysis),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            webBridge.showAnalysis(json: json, word: delivery.word)
+        }
         // Desk: a finished OCR scan opens straight as a text in the reader (with its persisted source image).
         .onChange(of: scanDock.pages.first?.id) { _, newID in
             guard webBridge.isDesk, newID != nil, let page = scanDock.pages.first else { return }

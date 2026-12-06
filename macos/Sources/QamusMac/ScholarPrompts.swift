@@ -193,7 +193,7 @@ enum ScholarPrompts {
         FIELDS (crisp English, no repetition):
         - clauseTranslation: natural English honoring Reading Context genre/terms (never stiff literalism).
         - contextualMeaning: <=12 words for the target word ONLY, never neighbours. Footnotes win. When the word itself has a technical sense in the passage's discipline (fiqh, hadith, tafsir, adab), use it (e.g. قضى in fiqh = "makes up a missed act"; مرفوع in hadith = "traced back to the Prophet"); If Reading Context lists the word as a key term, use that sense. In fiqh, a verb naming an act inside worship or purification means the ritual act itself (ركع = "performs the rukūʿ", not "bends"); a fixed legal phrase keeps its legal sense. When its ordinary sense applies, keep it direct and plain.
-        - contextualNote: 1–2 crisp sentences ONLY if context, a technical sense, or a governing/attached particle shifts the MEANING from its usual dictionary sense: state the usual sense + why it differs here (e.g. "Usually 'to judge, decree'; in fiqh of worship it means making up a missed act."). Also write it when the word is part of a fixed technical phrase whose meaning is not the literal sum of its words (قامت الصلاة: not "the prayer stood" but "the iqāma is called"): name the phrase and its technical meaning. Meaning only: never mention voice, tense, form or iʿrāb there. Else MUST be null.
+        - contextualNote: 1–2 crisp sentences ONLY if context, a technical sense, or a governing/attached particle shifts the MEANING from its usual dictionary sense: state the usual sense as the retrieved dictionaries give it (never invent one) + why it differs here (e.g. "Usually 'to judge, decree'; in fiqh of worship it means making up a missed act."). Also write it when the word is part of a fixed technical phrase whose meaning is not the literal sum of its words (قامت الصلاة: not "the prayer stood" but "the iqāma is called"): name the phrase and its technical meaning. Meaning only: never mention voice, tense, form or iʿrāb there. Else MUST be null.
         - syntaxRole: 3–8 words, exact iʿrāb + Arabic term.
         - modifiersActingOnIt: <=2 governing particles/prepositions BEFORE or AFTER target (`لا`, attached `لِـ/بِـ/كَـ`, following `ذهب بـ`, `قام إلى`); `effect` MUST state the meaning shift or direction ("ذهب + بـ: took away, not 'went with'").
         - syntaxArguments: <=2 direct partners (`arabic` = clause words only, never a term); note null unless needed.
@@ -208,7 +208,7 @@ enum ScholarPrompts {
         - After إِنَّ, لَـ on predicate = اللام المزحلقة before nominative خبر إنّ (often أَفْعَلُ), never لِـ + subjunctive.
         - Distinguish interrogative أَ (أ… أم), reproachful أَلَّا/هَلَّا + past (تحضيض وتوبيخ), and concessive استثناء.
 
-        BUCKWALTER: set parseIndex to a listed parse ONLY if its root, POS, voice AND tense/mood (past vs present vs imperative) all match your reading; else null.
+        BUCKWALTER: set parseIndex to a listed parse ONLY if its root, POS, voice AND tense/mood (past vs present vs imperative) all match your reading; else null. When parseIndex is set, posArabic and posEnglish are "" (the app shows that parse's labels) unless you give a finer label than the parse does (e.g. اسم مفعول / passive participle, جمع تكسير).
         """
     }
 
@@ -226,6 +226,108 @@ enum ScholarPrompts {
         """
     }
 
+    /// System message for Ollama's prompted-JSON path (Gemma 4 on the MLX runner, where `format` returns 501): the same
+    /// rules as `structuredSystemInstructions`, minus the line vocalization (fetched after the card by
+    /// `lineVocalizationPrompt`; it was the last key, so nothing else in the reply was conditioned on it).
+    /// It is ONE fixed text for every request of that path, word analysis and follow-up alike: Ollama's MLX runner
+    /// restores a cached token prefix from its branch points, so the system message plus the page part of the user
+    /// message (reading context, footnotes, passage) is only re-read when memory pressure has evicted it.
+    static func ollamaSystemInstructions() -> String {
+        structuredSystemInstructions().replacingOccurrences(of: " vocalizedClause: <=18 words.", with: "")
+    }
+
+    /// The output contract, appended to the END of the user message (the cached prefix is everything before it, so its
+    /// place costs nothing there; tried in the system message, the model wrote terser iʿrāb and more spurious notes).
+    /// Identical to `promptedJSONSuffix` except: one line with no indentation (pretty-printed JSON cost up to ~60 extra
+    /// output tokens) and no vocalizedClause.
+    static func compactJSONSuffix(includeClause: Bool) -> String {
+        let head = includeClause ? "\"clauseTranslation\":string," : ""
+        return """
+        Return ONLY a single valid JSON object (no markdown fences, no commentary) with English explanations and these exact keys in this exact order, written on ONE line without line breaks or indentation (whitespace only; every field keeps the full detail the rules ask for):
+        {\(head)"contextualMeaning":string,"contextualNote":string|null,"modifiersActingOnIt":[{"particle":string,"role":string,"effect":string}],"parseIndex":integer|null,"posArabic":string,"posEnglish":string,"root":string|null,"syntaxArguments":[{"relation":string,"arabic":string,"note":string|null}],"syntaxRole":string,"uncertaintyNote":string|null,"vocalized":string}
+        """
+    }
+
+    /// The page and line part of every word prompt, in cache order: what is the same for a whole page first (reading
+    /// context, printed footnotes, passage), then the line. The line-vocalization follow-up starts with the same text.
+    static func contextPrefix(line: String, surrounding: String, readingContext: ReadingContext?, pageFootnotes: String?) -> String {
+        let trimmedSurrounding = surrounding.trimmingCharacters(in: .whitespacesAndNewlines)
+        var passageSection = trimmedSurrounding.isEmpty || trimmedSurrounding == line
+            ? "Target Line:\n\(line)"
+            : "Immediate Passage (surrounding sentences for full clause):\n\(trimmedSurrounding)\n\nTarget Line:\n\(line)"
+        if let fns = pageFootnotes?.trimmingCharacters(in: .whitespacesAndNewlines), !fns.isEmpty {
+            passageSection = "Printed Page Footnotes (authoritative critical-edition glosses — use verbatim if they define the target word):\n\(fns)\n\n\(passageSection)"
+        }
+        if let ctxBlock = readingContext?.promptBlock.trimmingCharacters(in: .whitespacesAndNewlines), !ctxBlock.isEmpty {
+            passageSection = "Reading Context:\n\(ctxBlock)\n\n\(passageSection)"
+        }
+        return passageSection
+    }
+
+    /// Follow-up request after the card: the clause around the clicked word, fully vocalized (what `vocalizedClause`
+    /// used to carry). It is deliberately small (~250 tokens, its own short system message) instead of sharing the word
+    /// prompt's cached prefix: under memory pressure Ollama's MLX runner evicts its restore points, and re-reading a
+    /// 1,100-token shared prefix took ~2.3 s where this takes ~0.8 s.
+    static func lineVocalizationSystemInstructions() -> String {
+        """
+        You vocalize classical Arabic. Write the clause of the Target Line that contains the target word (at most 18 words) with full, accurate classical harakat, including every iʿrāb ending. Keep the printed letters, their order and any printed harakat exactly; do not add, drop or reorder words. Output ONLY the vocalized Arabic clause on one line: no translation, no quotes, no commentary.
+        """
+    }
+
+    /// Second turn of the word-analysis conversation (see `ScholarAIEngine.completeLineVocalization`).
+    static func lineVocalizationFollowUp() -> String {
+        "Now write the clause of the Target Line that contains the target word (at most 18 words) with full, accurate classical harakat, including every iʿrāb ending. Keep the printed letters, their order and any printed harakat exactly; do not add, drop or reorder words. Output ONLY the vocalized Arabic clause on one line: no JSON, no translation, no commentary."
+    }
+
+    static func lineVocalizationPrompt(
+        word: String,
+        wordVocalized: String,
+        line: String,
+        surrounding: String,
+        translation: String,
+        readingContext: ReadingContext?,
+        pageFootnotes: String?
+    ) -> String {
+        var parts: [String] = []
+        if let ctx = readingContext?.promptBlock.trimmingCharacters(in: .whitespacesAndNewlines), !ctx.isEmpty {
+            parts.append("Reading Context:\n\(ctx)")
+        }
+        let trimmedSurrounding = surrounding.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedSurrounding.isEmpty, trimmedSurrounding != line {
+            parts.append("Passage:\n\(trimmedSurrounding)")
+        }
+        parts.append("Target Line:\n\(line)")
+        if !translation.isEmpty { parts.append("Translation of the clause:\n\(translation)") }
+        let voc = wordVocalized.trimmingCharacters(in: .whitespacesAndNewlines)
+        parts.append("Target word: \(word)" + (voc.isEmpty || voc == "—" ? "" : " (read here as \(voc))"))
+        return parts.joined(separator: "\n\n")
+    }
+
+    /// The Buckwalter parses, grouped: candidates that share a label, root and lemma (أَفْسَدْتُ / أَفْسَدْتَ / أَفْسَدَت …)
+    /// differ only in their suffix, so the label is written once per group. Indices are unchanged.
+    static func groupedParseLines(_ candidates: [BuckwalterCandidate]) -> String {
+        var groups: [(key: String, items: [BuckwalterCandidate])] = []
+        for c in candidates {
+            guard !c.isSyntheticImperative else { groups.append((key: "", items: [c])); continue }
+            var parts = ["\(c.englishPOS) | \(c.arabicTag)"]
+            if let root = c.root, !root.isEmpty { parts.append("Root: \(root)") }
+            if !c.lemma.isEmpty { parts.append("Lemma: \(c.lemma)") }
+            let key = parts.joined(separator: " · ")
+            if let i = groups.firstIndex(where: { $0.key == key && !key.isEmpty }) {
+                groups[i].items.append(c)
+            } else {
+                groups.append((key: key, items: [c]))
+            }
+        }
+        return groups.map { g in
+            if g.key.isEmpty || g.items.count == 1 { return g.items.map(\.promptLine).joined(separator: "\n") }
+            let rows = g.items.map { c in
+                "  [\(c.id)] \(c.vocalized)" + ((c.affixNote ?? "").isEmpty ? "" : " · \(c.affixNote!)")
+            }
+            return "\(g.key):\n" + rows.joined(separator: "\n")
+        }.joined(separator: "\n")
+    }
+
     static func structuredPrompt(
         word: String,
         line: String,
@@ -240,16 +342,7 @@ enum ScholarPrompts {
         knownClause: ClauseContext? = nil
     ) -> String {
         let grounded = snapshot.groundedContext(maxChars: backendMode == .appleOnDevice ? 2400 : 3400)
-        let trimmedSurrounding = surrounding.trimmingCharacters(in: .whitespacesAndNewlines)
-        var passageSection = trimmedSurrounding.isEmpty || trimmedSurrounding == line
-            ? "Target Line:\n\(line)"
-            : "Immediate Passage (surrounding sentences for full clause):\n\(trimmedSurrounding)\n\nTarget Line:\n\(line)"
-        if let fns = pageFootnotes?.trimmingCharacters(in: .whitespacesAndNewlines), !fns.isEmpty {
-            passageSection = "Printed Page Footnotes (authoritative critical-edition glosses — use verbatim if they define the target word):\n\(fns)\n\n\(passageSection)"
-        }
-        if let ctxBlock = readingContext?.promptBlock.trimmingCharacters(in: .whitespacesAndNewlines), !ctxBlock.isEmpty {
-            passageSection = "Reading Context:\n\(ctxBlock)\n\n\(passageSection)"
-        }
+        var passageSection = contextPrefix(line: line, surrounding: surrounding, readingContext: readingContext, pageFootnotes: pageFootnotes)
 
         if let knownClause {
             // Only the translation goes back in. The line's vocalization from an earlier word is not shown: it was made
@@ -272,7 +365,7 @@ enum ScholarPrompts {
         if morphCandidates.isEmpty {
             morphSection = "Verified Buckwalter Morphological Parses:\n(None in Buckwalter table — set parseIndex to null and determine morphology directly from context + dictionary.)"
         } else {
-            let lines = morphCandidates.map(\.promptLine).joined(separator: "\n")
+            let lines = groupedParseLines(morphCandidates)
             morphSection = """
             Verified Buckwalter Morphological Parses for "\(word)" (pick the matching index in `parseIndex`, or null ONLY if none fits):
             \(lines)

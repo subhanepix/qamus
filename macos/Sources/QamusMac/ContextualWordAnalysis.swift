@@ -446,17 +446,21 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
             let bwIsActive = chosen.englishPOS.lowercased().contains("active") || chosen.arabicTag.contains("مبني للمعلوم")
             if (llmSaidPassive || sourceHasPrintedPassive) && bwIsActive {
                 // Swap an explicit "Active" for "Passive" instead of appending, so labels never read "Active … Passive".
-                let posLower = self.partOfSpeech.lowercased()
+                // The model may leave its labels empty for a verb parse (the prompt says the app takes them from the
+                // parse), so start from the parse's own labels then.
+                let basePOS = self.partOfSpeech.isEmpty ? chosen.englishPOS : self.partOfSpeech
+                let baseAr = self.arabicTag.isEmpty ? chosen.arabicTag : self.arabicTag
+                let posLower = basePOS.lowercased()
                 let upgradedPOS = posLower.contains("passive")
-                    ? self.partOfSpeech
+                    ? basePOS
                     : posLower.contains("active")
-                        ? self.partOfSpeech.replacingOccurrences(of: "active", with: "Passive", options: .caseInsensitive)
-                        : (self.partOfSpeech.isEmpty ? "Verb · Passive" : "\(self.partOfSpeech) · Passive")
-                let upgradedAr = self.arabicTag.contains("مبني للمجهول")
-                    ? self.arabicTag
-                    : self.arabicTag.contains("مبني للمعلوم")
-                        ? self.arabicTag.replacingOccurrences(of: "مبني للمعلوم", with: "مبني للمجهول")
-                        : (self.arabicTag.isEmpty ? "فعل مبني للمجهول" : "\(self.arabicTag) (مبني للمجهول)")
+                        ? basePOS.replacingOccurrences(of: "active", with: "Passive", options: .caseInsensitive)
+                        : (basePOS.isEmpty ? "Verb · Passive" : "\(basePOS) · Passive")
+                let upgradedAr = baseAr.contains("مبني للمجهول")
+                    ? baseAr
+                    : baseAr.contains("مبني للمعلوم")
+                        ? baseAr.replacingOccurrences(of: "مبني للمعلوم", with: "مبني للمجهول")
+                        : (baseAr.isEmpty ? "فعل مبني للمجهول" : "\(baseAr) (مبني للمجهول)")
                 return ContextualWordAnalysis(
                     selectedParseIndex: idx,
                     vocalized: self.vocalized == "—" ? chosen.vocalized : self.vocalized,

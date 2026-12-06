@@ -225,6 +225,35 @@ actor BuckwalterAnalyzer {
         )
     }
 
+    /// A preposition (في، إلى، عن، على) is never followed directly by a finite verb, so the verb readings of a word right
+    /// after one are dropped: في دفعها is the noun دَفْع + ها, never the verb دَفَعَها. مِن is not in the set because مَن
+    /// "who" is spelled the same and does take a verb (فرحم الله من أعان). Ids are renumbered to stay 0-based; the list is
+    /// returned unchanged when no non-verb reading would remain.
+    static func droppingVerbsAfterPreposition(
+        _ candidates: [BuckwalterCandidate], word: String, line: String, occurrence: Int?
+    ) -> [BuckwalterCandidate] {
+        guard candidates.contains(where: \.isVerb), candidates.contains(where: { !$0.isVerb }) else { return candidates }
+        let trimSet = CharacterSet(charactersIn: "«»\"'،,.؛;:!؟?()[]{}ـ").union(.whitespaces)
+        let tokens = line.components(separatedBy: .whitespacesAndNewlines)
+            .map { ContextualWordAnalysis.bareArabicSkeleton($0.trimmingCharacters(in: trimSet)) }
+            .filter { !$0.isEmpty }
+        let target = ContextualWordAnalysis.bareArabicSkeleton(word)
+        guard !target.isEmpty else { return candidates }
+        let hits = tokens.indices.filter { tokens[$0] == target }
+        let nth = max(1, occurrence ?? 1)
+        guard hits.count >= nth, hits[nth - 1] > 0 else { return candidates }
+        let previous = tokens[hits[nth - 1] - 1]
+        let prepositions: Set<String> = ["في", "الى", "إلى", "عن", "على"].map(ContextualWordAnalysis.bareArabicSkeleton).reduce(into: []) { $0.insert($1) }
+        guard prepositions.contains(previous) else { return candidates }
+        return candidates.filter { !$0.isVerb }.enumerated().map { i, c in
+            BuckwalterCandidate(
+                id: i, vocalized: c.vocalized, lemma: c.lemma, root: c.root, isVerb: c.isVerb, isNoun: c.isNoun,
+                isParticle: c.isParticle, verbFormLabel: c.verbFormLabel, englishPOS: c.englishPOS, arabicTag: c.arabicTag,
+                affixNote: c.affixNote, isSyntheticImperative: c.isSyntheticImperative
+            )
+        }
+    }
+
     /// False when `candidate` contradicts a vowel, sukun or shadda printed on `source` (the last letter is ignored:
     /// case and mood endings vary and the tables rarely carry them). Unvoweled sources always fit.
     static func fitsPrintedHarakat(source: String, candidate: String) -> Bool {

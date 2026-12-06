@@ -169,6 +169,22 @@ enum SelfTest {
         check(bare("Model's own note.").withPhraseNote(from: fiqhCtx, sourceWord: "سبقه").contextNote == "Model's own note.",
               "the model's own note wins")
 
+        // No finite verb right after في / إلى / عن / على; مَن "who" (spelled من) keeps its verb.
+        func cand(_ id: Int, _ voc: String, verb: Bool) -> BuckwalterCandidate {
+            BuckwalterCandidate(id: id, vocalized: voc, lemma: "", root: "د ف ع", isVerb: verb, isNoun: !verb, isParticle: false,
+                                verbFormLabel: nil, englishPOS: verb ? "Verb · Form I · Past Active" : "Noun / Verbal Noun",
+                                arabicTag: verb ? "فعل ماضٍ" : "اسم / مصدر", affixNote: nil)
+        }
+        let dafa = [cand(0, "دَفَعَها", verb: true), cand(1, "دَفْعها", verb: false)]
+        let afterFi = BuckwalterAnalyzer.droppingVerbsAfterPreposition(dafa, word: "دفعها", line: "وقد اجتهد في دفعها عن نفسه", occurrence: nil)
+        check(afterFi.count == 1 && afterFi[0].id == 0 && !afterFi[0].isVerb, "في دفعها keeps only the noun reading, renumbered")
+        check(BuckwalterAnalyzer.droppingVerbsAfterPreposition(dafa, word: "دفعها", line: "ثم دفعها إليه", occurrence: nil).count == 2,
+              "no preposition before the word: both readings stay")
+        check(BuckwalterAnalyzer.droppingVerbsAfterPreposition(dafa, word: "دفعها", line: "رحم الله من دفعها", occurrence: nil).count == 2,
+              "من (possibly مَن 'who') does not drop the verb")
+        check(BuckwalterAnalyzer.droppingVerbsAfterPreposition(dafa, word: "دفعها", line: "دفعها ثم رغب في دفعها", occurrence: 1).count == 2,
+              "only the clicked occurrence counts")
+
         print(failures == 0 ? "\nself-test: all passed" : "\nself-test: \(failures) failed")
         return failures == 0
     }

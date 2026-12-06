@@ -4,6 +4,17 @@
 // Build & run: sh macos/eval/run-eval.sh   (needs Ollama running; touches no user data)
 import Foundation
 
+/// Records when the streamed card first shows text (any field) and when its meaning line starts, as the app's Desk
+/// renders `showPartialAnalysis` while the reply streams.
+final class StreamClock: @unchecked Sendable {
+    let start = ContinuousClock.now
+    var firstMs: Int?
+    var meaningMs: Int?
+    func ms() -> Int { let d = (ContinuousClock.now - start).components; return Int(d.seconds * 1000 + d.attoseconds / 1_000_000_000_000_000) }
+}
+nonisolated(unsafe) var streamFirst: [Int] = []
+nonisolated(unsafe) var streamMeaning: [Int] = []
+
 @main
 struct EvalMain {
     struct Expect: Decodable {
@@ -26,6 +37,13 @@ struct EvalMain {
         let contextNote: String?
         let syntaxRole: String
         let note: String?
+        // Everything else the card shows, so a speed change can be checked for lost information.
+        var clauseTranslation: String = ""
+        var diacritizedLine: String? = nil
+        var actingOnIt: [ContextualWordAnalysis.ModifierItem] = []
+        var arguments: [ContextualWordAnalysis.GrammarArgument] = []
+        /// Wall time of the line-vocalization follow-up (after the card), when one was needed.
+        var lineVocalMs: Int? = nil
         let stats: HarnessStats?
         let error: String?
     }
@@ -74,6 +92,9 @@ struct EvalMain {
             ai.promptObserver = { sys, prompt in
                 try? "SYSTEM:\n\(sys)\n\nUSER:\n\(prompt)".write(toFile: "\(dumpDir)/\(currentId).txt", atomically: true, encoding: .utf8)
             }
+            ai.rawExchangeObserver = { sys, raw in
+                try? "SYSTEM:\n\(sys)\n\nREPLY:\n\(raw)".write(toFile: "\(dumpDir)/\(currentId).reply.txt", atomically: true, encoding: .utf8)
+            }
         }
         let wanted = only.map { Set($0.split(separator: ",").map(String.init)) }
         var passageContexts: [String: ReadingContext] = [:]
@@ -93,6 +114,12 @@ struct EvalMain {
                 }
             }
         }
+        // As the app's launch pre-warm does: seed Ollama's prefix cache with the word-analysis system message.
+        if !flag("--no-seed"), let url = URL(string: "http://127.0.0.1:11434/api/chat") {
+            await ScholarAIEngine.seedPromptCache(url: url, model: ai.localModelName,
+                                                  system: ScholarPrompts.ollamaSystemInstructions(),
+                                                  sendThinkFalse: ai.supportsThinkParam)
+        }
         var rows: [Row] = []
         for c in suite.cases where wanted?.contains(c.id) ?? true {
             currentId = c.id
@@ -102,13 +129,33 @@ struct EvalMain {
             snap.deskContextSurrounding = surrounding
             let rCtx = c.passage.flatMap { passageContexts[$0] }
             do {
-                let (a, stats) = try await ai.analyzeWord(
-                    word: c.word, line: c.sentence, surrounding: surrounding, snapshot: snap, readingContextOverride: rCtx
+                let sc = StreamClock()
+                let (card, stats) = try await ai.analyzeWord(
+                    word: c.word, line: c.sentence, surrounding: surrounding, snapshot: snap, readingContextOverride: rCtx,
+                    onPartial: { p in
+                        if sc.firstMs == nil, !((p.clauseTranslation ?? "").isEmpty && (p.meaningHere ?? "").isEmpty) { sc.firstMs = sc.ms() }
+                        if sc.meaningMs == nil, !(p.meaningHere ?? "").isEmpty { sc.meaningMs = sc.ms() }
+                    }
                 )
+                if let f = sc.firstMs { streamFirst.append(f) }
+                if let f = sc.meaningMs { streamMeaning.append(f) }
+                // As in the app: the vocalized line follows the card in its own request.
+                var a = card
+                var lineVocalMs: Int? = nil
+                if ai.needsLineVocalization(card) {
+                    let t = ContinuousClock.now
+                    if let (merged, _) = try? await ai.completeLineVocalization(
+                        analysis: card, word: c.word, line: c.sentence, surrounding: surrounding, readingContextOverride: rCtx
+                    ) { a = merged }
+                    let d = (ContinuousClock.now - t).components
+                    lineVocalMs = Int(d.seconds * 1000 + d.attoseconds / 1_000_000_000_000_000)
+                }
                 let failures = grade(a, c.expect)
                 rows.append(Row(id: c.id, word: c.word, pass: failures.isEmpty, failures: failures, vocalized: a.vocalized,
                                 pos: a.partOfSpeech, arabicTag: a.arabicTag, root: a.root ?? "", meaning: a.meaningHere,
-                                contextNote: a.contextNote, syntaxRole: a.syntaxRole, note: a.ambiguityNote, stats: stats, error: nil))
+                                contextNote: a.contextNote, syntaxRole: a.syntaxRole, note: a.ambiguityNote,
+                                clauseTranslation: a.clauseTranslation, diacritizedLine: a.diacritizedLine,
+                                actingOnIt: a.actingOnIt, arguments: a.arguments, lineVocalMs: lineVocalMs, stats: stats, error: nil))
             } catch {
                 rows.append(Row(id: c.id, word: c.word, pass: false, failures: ["error"], vocalized: "", pos: "", arabicTag: "",
                                 root: "", meaning: "", contextNote: nil, syntaxRole: "", note: nil, stats: nil, error: error.localizedDescription))
@@ -116,7 +163,8 @@ struct EvalMain {
             let r = rows.last!
             let s = r.stats
             let timing = s.map { "\($0.totalMs)ms (prep \($0.prepMs), load \($0.loadMs ?? 0), prefill \($0.prefillMs ?? 0)/\($0.promptTokens ?? 0)tok, decode \($0.decodeMs ?? 0)/\($0.outputTokens ?? 0)tok\($0.clauseReused ? ", clause reused" : "")\($0.doneReason == "length" ? ", TRUNCATED" : ""))" } ?? ""
-            print("\(r.pass ? "PASS" : "FAIL") \(c.id.padding(toLength: 16, withPad: " ", startingAt: 0)) \(r.vocalized) · \(r.pos) · \(r.root) · “\(r.meaning)” \(timing)")
+            let lineNote = r.lineVocalMs.map { " +line \($0)ms" } ?? ""
+            print("\(r.pass ? "PASS" : "FAIL") \(c.id.padding(toLength: 16, withPad: " ", startingAt: 0)) \(r.vocalized) · \(r.pos) · \(r.root) · “\(r.meaning)” \(timing)\(lineNote)")
             if !r.pass {
                 let noteDiag = r.contextNote.map { " [contextNote: \($0)]" } ?? " [contextNote: nil]"
                 print("     ↳ \(r.error ?? r.failures.joined(separator: "; "))\(noteDiag)")
@@ -127,12 +175,18 @@ struct EvalMain {
         let st = rows.compactMap(\.stats)
         func median(_ xs: [Int]) -> Int { let s = xs.sorted(); return s.isEmpty ? 0 : s[s.count / 2] }
         print("\n\(passed)/\(rows.count) passed")
+        do { func med(_ xs: [Int]) -> Int { let s = xs.sorted(); return s.isEmpty ? 0 : s[s.count / 2] }
+            print("streamed card: first text median \(med(streamFirst))ms (n=\(streamFirst.count)) · meaning line starts median \(med(streamMeaning))ms (n=\(streamMeaning.count))") }
         if !st.isEmpty {
             print("median total \(median(st.map(\.totalMs)))ms · prep \(median(st.map(\.prepMs)))ms · prefill \(median(st.compactMap(\.prefillMs)))ms · decode \(median(st.compactMap(\.decodeMs)))ms")
             print("median prompt \(median(st.compactMap(\.promptTokens))) tokens (\(median(st.map(\.promptChars))) chars) · output \(median(st.compactMap(\.outputTokens))) tokens · max prompt \(st.compactMap(\.promptTokens).max() ?? 0) tokens")
             let reused = st.filter(\.clauseReused), fresh = st.filter { !$0.clauseReused }
             if !reused.isEmpty {
                 print("first word of a line: median \(median(fresh.map(\.totalMs)))ms, \(median(fresh.compactMap(\.outputTokens))) out tokens (n=\(fresh.count)) · later words (clause reused): median \(median(reused.map(\.totalMs)))ms, \(median(reused.compactMap(\.outputTokens))) out tokens (n=\(reused.count))")
+            }
+            let lineMs = rows.compactMap(\.lineVocalMs)
+            if !lineMs.isEmpty {
+                print("line vocalization follow-up (after the card): median \(median(lineMs))ms (n=\(lineMs.count)) · lines vocalized \(rows.filter { !($0.diacritizedLine ?? "").isEmpty }.count)/\(rows.count)")
             }
             let truncated = st.filter { $0.doneReason == "length" }.count
             if truncated > 0 { print("⚠️ \(truncated) responses hit num_predict and were cut off") }

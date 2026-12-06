@@ -22,6 +22,14 @@ struct OllamaTimings: Sendable {
 }
 
 /// A line's clause translation and vocalized clause, generated once and reused for every word in that line.
+/// A follow-up that added the vocalized line to an analysis already on screen (compared by id only).
+struct LineVocalizationDelivery: Equatable {
+    let id = UUID()
+    let word: String
+    let analysis: ContextualWordAnalysis
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+}
+
 struct ClauseContext: Sendable {
     let translation: String
     let vocalized: String?

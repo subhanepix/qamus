@@ -56,6 +56,10 @@ final class ScholarAIEngine {
     private(set) var cachedEntryCount: Int = 0
 
     private var currentTask: Task<Void, Never>?
+    /// The line-vocalization follow-up of the last click. A new click cancels it (it never delays the next word).
+    private var lineVocalizationTask: Task<Void, Never>?
+    /// Set when a follow-up adds the vocalized line to an analysis the Desk already shows; ContentView re-sends it.
+    var lineVocalizationDelivery: LineVocalizationDelivery?
     /// Bumped on every run and cancel. A task only writes results/state while its run is still the latest, so a
     /// superseded request (e.g. clicking a second word before the first finishes) can never mark the new run as
     /// finished or overwrite it with its own "cancelled" error.
@@ -67,6 +71,12 @@ final class ScholarAIEngine {
     let rootEssenceService = RootEssenceService()
     /// Eval/debug hook: receives (system instructions, user prompt) for each word analysis. Nil in the app.
     var promptObserver: ((String, String) -> Void)?
+    /// Eval/debug hook: the exact system message sent and the model's raw reply text (prompted-JSON Ollama path).
+    var rawExchangeObserver: ((String, String) -> Void)?
+    /// The last word-analysis exchange sent to Ollama (system, user prompt, raw reply). The line-vocalization follow-up
+    /// continues that same conversation, so Ollama's prefix cache resumes from the card's own state: only the reply and
+    /// one short instruction are new tokens, and the follow-up never forks the cached system prefix the next card needs.
+    private var lastCardExchange: (system: String, user: String, reply: String)?
 
     func loadMorphology(from webRootURL: URL) {
         let analyzer = morphAnalyzer
@@ -286,6 +296,9 @@ final class ScholarAIEngine {
 
     /// Pre-loads the active Ollama model into Unified Memory once per launch (only when auto-analyze is enabled)
     /// using the exact shared `num_ctx` so the very first word click or scan has zero cold-load stall.
+    /// It also seeds Ollama's prefix cache with the word-analysis system message: two one-token requests that share
+    /// it and then differ make the MLX runner snapshot its state at that branch point, so even the first click
+    /// resumes after the ~950 system tokens instead of re-reading them.
     private func prewarmModelIfNeeded() {
         guard !didPrewarmThisSession,
               backendMode == .localOpenAI,
@@ -296,27 +309,38 @@ final class ScholarAIEngine {
         guard !model.isEmpty else { return }
         didPrewarmThisSession = true
         let sendThinkFalse = supportsThinkParam
+        let system = ScholarPrompts.ollamaSystemInstructions()
 
         Task.detached(priority: .utility) {
+            await ScholarAIEngine.seedPromptCache(url: url, model: model, system: system, sendThinkFalse: sendThinkFalse)
+        }
+    }
+
+    /// Two one-token requests with the word-analysis system message (see `prewarmModelIfNeeded`). The eval runner
+    /// calls it too, so its first case starts like a click after the app's launch pre-warm.
+    nonisolated static func seedPromptCache(url: URL, model: String, system: String, sendThinkFalse: Bool) async {
+        for (i, userText) in ["hi", "ok"].enumerated() {
             var req = URLRequest(url: url)
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.timeoutInterval = 30
+            req.timeoutInterval = i == 0 ? 180 : 60   // the first one may cold-load ~16 GB of weights
             var body: [String: Any] = [
                 "model": model,
                 "stream": false,
                 "keep_alive": "30m",
                 "options": [
+                    "temperature": 0,
                     "num_ctx": ScholarAIEngine.sharedOllamaNumCtx,
                     "num_predict": 1
                 ],
                 "messages": [
-                    ["role": "user", "content": "hi"]
+                    ["role": "system", "content": system],
+                    ["role": "user", "content": userText]
                 ]
             ]
             if sendThinkFalse { body["think"] = false }
             req.httpBody = try? JSONSerialization.data(withJSONObject: body)
-            _ = try? await URLSession.shared.data(for: req)
+            guard (try? await URLSession.shared.data(for: req)) != nil else { return }
         }
     }
 
@@ -332,6 +356,8 @@ final class ScholarAIEngine {
         runID &+= 1
         currentTask?.cancel()
         currentTask = nil
+        lineVocalizationTask?.cancel()
+        lineVocalizationTask = nil
         partialAnalysis = nil
         isGenerating = false
         statusLabel = ""
@@ -391,6 +417,9 @@ final class ScholarAIEngine {
                     guard self.runID == myRun else { return }
                     self.partialAnalysis = nil
                     self.structuredAnalysis = checked
+                    self.scheduleLineVocalization(
+                        for: checked, word: word, line: line, surrounding: surrounding, cacheKey: cacheKey, run: myRun
+                    )
                 } catch {
                     if !Self.isCancellation(error) {
                         stats.error = error.localizedDescription
@@ -431,6 +460,116 @@ final class ScholarAIEngine {
         }
     }
 
+    /// True when the card came back without the line's vocalization (the prompted-JSON Ollama path leaves it out and
+    /// no earlier word of the line supplied it), so `completeLineVocalization` should fetch it.
+    func needsLineVocalization(_ a: ContextualWordAnalysis) -> Bool {
+        backendMode == .localOpenAI && isOllamaEndpoint
+            && (a.diacritizedLine?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+
+    /// Follow-up after the card is shown: the clause around the word, fully vocalized, as `vocalizedClause` used to be.
+    /// It was the last key of the JSON reply, so no other field depended on it; moving it here takes ~50 output tokens
+    /// (~1 s) off the first click of every line. The result also fills the line cache for later words.
+    func completeLineVocalization(
+        analysis: ContextualWordAnalysis,
+        word: String,
+        line: String,
+        surrounding: String,
+        readingContextOverride: ReadingContext? = nil
+    ) async throws -> (ContextualWordAnalysis, OllamaTimings?) {
+        let ctx = readingContextOverride ?? pageBriefService.activeContext()
+        let clauseKey = "\(activeModelLabel)|\(line.trimmingCharacters(in: .whitespacesAndNewlines))"
+        let translation = analysis.clauseTranslation.isEmpty ? (clauseCache[clauseKey]?.translation ?? "") : analysis.clauseTranslation
+        let messages: [[String: String]]
+        if let ex = lastCardExchange, ex.user.contains(line.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            messages = [
+                ["role": "system", "content": ex.system],
+                ["role": "user", "content": ex.user],
+                ["role": "assistant", "content": ex.reply],
+                ["role": "user", "content": ScholarPrompts.lineVocalizationFollowUp()]
+            ]
+        } else {
+            let prompt = ScholarPrompts.lineVocalizationPrompt(
+                word: word, wordVocalized: analysis.vocalized, line: line, surrounding: surrounding,
+                translation: translation, readingContext: ctx, pageFootnotes: pageBriefService.activeFootnotes()
+            )
+            messages = [
+                ["role": "system", "content": ScholarPrompts.lineVocalizationSystemInstructions()],
+                ["role": "user", "content": prompt]
+            ]
+        }
+        let (text, timings) = try await callOllamaPlainText(messages: messages, maxTokens: 160)
+        let cleaned = Self.cleanVocalizedLine(text)
+        guard !cleaned.isEmpty else { return (analysis, timings) }
+        if !translation.isEmpty {
+            clauseCache[clauseKey] = ClauseContext(translation: translation, vocalized: cleaned)
+        }
+        let merged = analysis.withClause(ClauseContext(translation: translation, vocalized: cleaned), sourceWord: word)
+        return (merged, timings)
+    }
+
+    /// One line of Arabic from {"vocalizedClause": …} or plain text: drops code fences, quotes and other lines.
+    nonisolated static func cleanVocalizedLine(_ raw: String) -> String {
+        var t = raw.replacingOccurrences(of: "```json", with: "").replacingOccurrences(of: "```", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let start = t.firstIndex(of: "{"), let end = t.lastIndex(of: "}"), start < end,
+           let obj = try? JSONSerialization.jsonObject(with: Data(t[start...end].utf8)) as? [String: Any] {
+            t = (obj["vocalizedClause"] as? String) ?? (obj.values.compactMap { $0 as? String }.first ?? "")
+        }
+        if let first = t.split(whereSeparator: \.isNewline).first(where: { line in
+            line.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
+        }) { t = String(first) }
+        t = t.trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”«» ").union(.whitespaces))
+        // Refuse anything that is not mostly Arabic (an English sentence would be a failed reply, not a vocalization).
+        let letters = t.unicodeScalars.filter { CharacterSet.letters.contains($0) }
+        let arabic = letters.filter { (0x0600...0x06FF).contains($0.value) }
+        return letters.isEmpty || arabic.count * 10 < letters.count * 9 ? "" : t
+    }
+
+    private func scheduleLineVocalization(
+        for analysis: ContextualWordAnalysis, word: String, line: String, surrounding: String, cacheKey: String, run: Int
+    ) {
+        guard needsLineVocalization(analysis) else { return }
+        lineVocalizationTask?.cancel()
+        lineVocalizationTask = Task {
+            guard let (merged, _) = try? await self.completeLineVocalization(
+                analysis: analysis, word: word, line: line, surrounding: surrounding
+            ), self.runID == run, merged.diacritizedLine != nil else { return }
+            self.storeCachedAnalysis(merged, forKey: cacheKey)
+            self.structuredAnalysis = merged
+            self.lineVocalizationDelivery = LineVocalizationDelivery(word: word, analysis: merged)
+        }
+    }
+
+    /// Plain-text Ollama chat call (no JSON), same model / num_ctx / keep-alive as the word analysis so the runner
+    /// never reloads between the two.
+    private func callOllamaPlainText(messages: [[String: String]], maxTokens: Int) async throws -> (String, OllamaTimings?) {
+        guard let url = URL(string: "\(ollamaBaseURL)/api/chat") else {
+            throw NSError(domain: "QamusAI", code: 2, userInfo: [NSLocalizedDescriptionKey: "Invalid Ollama URL."])
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.timeoutInterval = 120
+        var body: [String: Any] = [
+            "model": localModelName,
+            "stream": false,
+            "keep_alive": "30m",
+            "options": ["temperature": 0, "seed": 7, "num_ctx": Self.sharedOllamaNumCtx, "num_predict": maxTokens],
+            "messages": messages
+        ]
+        if supportsThinkParam { body["think"] = false }
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await URLSession.shared.data(for: req)
+        try Task.checkCancellation()
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let message = json["message"] as? [String: Any] else {
+            throw NSError(domain: "QamusAI", code: 3, userInfo: [NSLocalizedDescriptionKey: "Ollama line vocalization failed."])
+        }
+        return ((message["content"] as? String) ?? "", OllamaTimings(json))
+    }
+
     var activeModelLabel: String {
         backendMode == .appleOnDevice ? "apple-on-device" : localModelName.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -448,6 +587,7 @@ final class ScholarAIEngine {
     ) async throws -> (ContextualWordAnalysis, HarnessStats) {
         let clock = ContinuousClock()
         let t0 = clock.now
+        lastCardExchange = nil
         var stats = HarnessStats(word: word, model: activeModelLabel)
         let instructions = ScholarPrompts.structuredSystemInstructions()
         let activeBackend = backendMode
@@ -461,7 +601,9 @@ final class ScholarAIEngine {
 
         async let bwTask = morphAnalyzer.analyze(word)
         async let camelTask = camelClient.analyze(sentence: camelSentence, targetWord: word, occurrence: occurrenceIndex)
-        let candidates = await bwTask
+        let candidates = BuckwalterAnalyzer.droppingVerbsAfterPreposition(
+            await bwTask, word: word, line: line, occurrence: occurrenceIndex
+        )
         let camelResult = await camelTask
 
         // Enrich Desk & PDF clicks with Lane's Lexicon, al-Mufradāt, and Mukhtār al-Ṣiḥāḥ.
@@ -575,8 +717,13 @@ final class ScholarAIEngine {
         req.timeoutInterval = useThinking ? 240 : 120
 
         let finalPrompt: String
+        var systemContent = instructions
         if useSchemaFormat {
             finalPrompt = prompt
+        } else if !useThinking {
+            // One fixed system message for every request of this path, so it stays in Ollama's cached token prefix.
+            systemContent = ScholarPrompts.ollamaSystemInstructions()
+            finalPrompt = "\(prompt)\n\n\(ScholarPrompts.compactJSONSuffix(includeClause: includeClause))"
         } else {
             finalPrompt = "\(prompt)\n\n\(ScholarPrompts.promptedJSONSuffix(useThinking: useThinking, includeClause: includeClause))"
         }
@@ -597,7 +744,7 @@ final class ScholarAIEngine {
             "keep_alive": "30m",
             "options": options,
             "messages": [
-                ["role": "system", "content": instructions],
+                ["role": "system", "content": systemContent],
                 ["role": "user", "content": finalPrompt]
             ]
         ]
@@ -683,6 +830,8 @@ final class ScholarAIEngine {
                 }
                 throw NSError(domain: "QamusAI", code: 4, userInfo: [NSLocalizedDescriptionKey: "Ollama returned an empty response."])
             }
+            rawExchangeObserver?(systemContent, content)
+            lastCardExchange = (systemContent, finalPrompt, content)
             return (try decodeAnalysis(from: content), timings)
         }
 
@@ -725,6 +874,8 @@ final class ScholarAIEngine {
             throw NSError(domain: "QamusAI", code: 4, userInfo: [NSLocalizedDescriptionKey: "Ollama returned an empty response."])
         }
 
+        rawExchangeObserver?(systemContent, content)
+        lastCardExchange = (systemContent, finalPrompt, content)
         return (try decodeAnalysis(from: content), timings)
     }
 

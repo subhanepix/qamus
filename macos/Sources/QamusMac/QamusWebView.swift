@@ -70,11 +70,13 @@ struct CurrentLookupSnapshot: Equatable, Sendable {
         }
         if !hansWehrText.isEmpty {
             // The Desk lists one "Parsed:" line per clitic split (…+ I / + you m. / + you f.); two are plenty.
+            // In the lean word-in-context tier none are kept: the prompt already lists the same Buckwalter splits with labels.
             var parsedSeen = 0
+            let parsedCap = lean ? 0 : 2
             let hw = hansWehrText.split(separator: "\n", omittingEmptySubsequences: true).filter { line in
                 guard line.hasPrefix("Parsed:") else { return true }
                 parsedSeen += 1
-                return parsedSeen <= 2
+                return parsedSeen <= parsedCap
             }.joined(separator: "\n")
             chunks.append("[Hans Wehr]\n\(hw.prefix(hwCap))")
         }
