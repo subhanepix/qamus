@@ -184,6 +184,28 @@ enum SelfTest {
               "من (possibly مَن 'who') does not drop the verb")
         check(BuckwalterAnalyzer.droppingVerbsAfterPreposition(dafa, word: "دفعها", line: "دفعها ثم رغب في دفعها", occurrence: 1).count == 2,
               "only the clicked occurrence counts")
+        check(BuckwalterAnalyzer.prepositionBefore(word: "دفعها", line: "وقد اجتهد في دفعها عن نفسه", occurrence: nil) == "في",
+              "prepositionBefore finds في")
+
+        // Genitive endings after a preposition: fix only what is never genitive.
+        let gen: [(String, String?)] = [
+            ("دَفْعَهَا", "دَفْعِهَا"), ("بَيْتَهُ", "بَيْتِهِ"), ("أَمْرُهُمْ", "أَمْرِهِمْ"), ("الْحُكْمَ", "الْحُكْمِ"),
+            ("كِتَابًا", "كِتَابٍ"), ("كِتَابٌ", "كِتَابٍ"), ("دَفْعِهَا", nil), ("مَسَاجِدَ", nil), ("وَجْهِ", nil),
+            ("الْمُسْلِمُونَ", nil), ("فِيهِ", nil), ("فَهْمَ", nil),
+        ]
+        for (input, want) in gen {
+            let got = ContextualWordAnalysis.genitiveVocalization(input)
+            check(got == want, "genitive \(input) -> \(want ?? "unchanged") (got \(got ?? "unchanged"))")
+        }
+
+        // Roots morph.json files under a neighbouring heading.
+        check(BuckwalterAnalyzer.correctedMisfiledRoot(raw: "انا", lemma: "ٱِسْتِئْناف") == "أ ن ف", "استئناف is أ ن ف, not أ ن ا")
+        check(BuckwalterAnalyzer.correctedMisfiledRoot(raw: "انا", lemma: "أَنا") == nil, "أنا stays under أ ن ا")
+        check(BuckwalterAnalyzer.correctedMisfiledRoot(raw: "جار", lemma: "أَجْبَر") == "ج ب ر", "أجبر is ج ب ر")
+        check(BuckwalterAnalyzer.correctedMisfiledRoot(raw: "جار", lemma: "جار") == nil, "جار stays")
+        check(BuckwalterAnalyzer.cleanRootString("نو/يف") == "ن و ف", "middle-weak alternation keeps the last radical")
+        check(BuckwalterAnalyzer.cleanRootString("ضور/ضير") == "ض و ر", "full alternative roots take the first")
+        check(BuckwalterAnalyzer.cleanRootString("بلو/ي") == "ب ل و", "final-weak alternation unchanged")
 
         // Wrong-root dictionary guard.
         check(ClassicalLexiconLoader.sectionsMissRoots(

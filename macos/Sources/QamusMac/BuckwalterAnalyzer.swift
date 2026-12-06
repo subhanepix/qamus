@@ -54,6 +54,7 @@ actor BuckwalterAnalyzer {
     private var suffixes: [String: [RawEntry]] = [:]
     private var stems: [String: [RawEntry]] = [:]
     private var roots: [String] = []
+    private var rawRoots: [String] = []
     private var ab: Set<String> = []
     private var ac: Set<String> = []
     private var bc: Set<String> = []
@@ -71,10 +72,8 @@ actor BuckwalterAnalyzer {
         if let bcArr = json["BC"] as? [String] { self.bc = Set(bcArr) }
 
         if let rawRoots = json["roots"] as? [[Any]] {
-            self.roots = rawRoots.map { arr in
-                let raw = (arr.first as? String) ?? ""
-                return Self.cleanRootString(raw)
-            }
+            self.rawRoots = rawRoots.map { ($0.first as? String) ?? "" }
+            self.roots = self.rawRoots.map(Self.cleanRootString)
         }
 
         self.prefixes = Self.parseAffixTable(json["prefixes"] as? [String: [[Any]]])
@@ -141,7 +140,8 @@ actor BuckwalterAnalyzer {
 
         for m in rawMatches {
             let rootStr: String? = (m.stem.rootIdx >= 0 && m.stem.rootIdx < roots.count && !roots[m.stem.rootIdx].isEmpty)
-                ? Self.resolveTwoLetterRoot(roots[m.stem.rootIdx], lemma: m.stem.lemma)
+                ? (Self.correctedMisfiledRoot(raw: rawRoots[m.stem.rootIdx], lemma: m.stem.lemma)
+                    ?? Self.resolveTwoLetterRoot(roots[m.stem.rootIdx], lemma: m.stem.lemma))
                 : nil
             let decoded = Self.decodeMorphology(pre: m.pre, stem: m.stem, suf: m.suf, root: rootStr)
             let vocalized = m.pre.vocalized + m.stem.vocalized + m.suf.vocalized
@@ -225,6 +225,24 @@ actor BuckwalterAnalyzer {
         )
     }
 
+    /// The separate preposition (في، إلى، عن، على) written directly before the target word in `line`, if any, as printed.
+    /// مِن is left out: مَن "who" is spelled the same and is followed by verbs and nominatives.
+    static func prepositionBefore(word: String, line: String, occurrence: Int?) -> String? {
+        let trimSet = CharacterSet(charactersIn: "«»\"'،,.؛;:!؟?()[]{}ـ").union(.whitespaces)
+        let raw = line.components(separatedBy: .whitespacesAndNewlines)
+            .map { $0.trimmingCharacters(in: trimSet) }
+            .filter { !ContextualWordAnalysis.bareArabicSkeleton($0).isEmpty }
+        let tokens = raw.map(ContextualWordAnalysis.bareArabicSkeleton)
+        let target = ContextualWordAnalysis.bareArabicSkeleton(word)
+        guard !target.isEmpty else { return nil }
+        let hits = tokens.indices.filter { tokens[$0] == target }
+        let nth = max(1, occurrence ?? 1)
+        guard hits.count >= nth, hits[nth - 1] > 0 else { return nil }
+        let previous = tokens[hits[nth - 1] - 1]
+        let prepositions = Set(["في", "الى", "إلى", "عن", "على"].map(ContextualWordAnalysis.bareArabicSkeleton))
+        return prepositions.contains(previous) ? raw[hits[nth - 1] - 1] : nil
+    }
+
     /// A preposition (في، إلى، عن، على) is never followed directly by a finite verb, so the verb readings of a word right
     /// after one are dropped: في دفعها is the noun دَفْع + ها, never the verb دَفَعَها. مِن is not in the set because مَن
     /// "who" is spelled the same and does take a verb (فرحم الله من أعان). Ids are renumbered to stay 0-based; the list is
@@ -232,19 +250,8 @@ actor BuckwalterAnalyzer {
     static func droppingVerbsAfterPreposition(
         _ candidates: [BuckwalterCandidate], word: String, line: String, occurrence: Int?
     ) -> [BuckwalterCandidate] {
-        guard candidates.contains(where: \.isVerb), candidates.contains(where: { !$0.isVerb }) else { return candidates }
-        let trimSet = CharacterSet(charactersIn: "«»\"'،,.؛;:!؟?()[]{}ـ").union(.whitespaces)
-        let tokens = line.components(separatedBy: .whitespacesAndNewlines)
-            .map { ContextualWordAnalysis.bareArabicSkeleton($0.trimmingCharacters(in: trimSet)) }
-            .filter { !$0.isEmpty }
-        let target = ContextualWordAnalysis.bareArabicSkeleton(word)
-        guard !target.isEmpty else { return candidates }
-        let hits = tokens.indices.filter { tokens[$0] == target }
-        let nth = max(1, occurrence ?? 1)
-        guard hits.count >= nth, hits[nth - 1] > 0 else { return candidates }
-        let previous = tokens[hits[nth - 1] - 1]
-        let prepositions: Set<String> = ["في", "الى", "إلى", "عن", "على"].map(ContextualWordAnalysis.bareArabicSkeleton).reduce(into: []) { $0.insert($1) }
-        guard prepositions.contains(previous) else { return candidates }
+        guard candidates.contains(where: \.isVerb), candidates.contains(where: { !$0.isVerb }),
+              prepositionBefore(word: word, line: line, occurrence: occurrence) != nil else { return candidates }
         return candidates.filter { !$0.isVerb }.enumerated().map { i, c in
             BuckwalterCandidate(
                 id: i, vocalized: c.vocalized, lemma: c.lemma, root: c.root, isVerb: c.isVerb, isNoun: c.isNoun,
@@ -620,8 +627,67 @@ actor BuckwalterAnalyzer {
         return "\(parts[0]) \(parts[1]) \(weak)"
     }
 
+    /// `morph.json` files some word families under the neighbouring dictionary heading instead of their own root:
+    /// اِسْتِئْناف and أَنْف under "انا" (أ ن ا) instead of أ ن ف, بَكَرَ under "بكا", جَبَرَ under "جار", حَرْب under "حر".
+    /// Each correction here was found by scanning the table for stems whose letters the filed root cannot account for,
+    /// checked against Lane's root list, backed by a verb of the same family, and reviewed by hand. (Loanwords such as
+    /// إنجيل، أوروبا، برونز trip the same scan and are deliberately left alone.) A stem is re-rooted only when the filed
+    /// root leaves a radical unexplained and the corrected root accounts for every letter but pattern letters, so أَنا
+    /// stays under أ ن ا.
+    static let misfiledRoots: [String: [String]] = [
+        "انا": ["انف", "انق", "انث", "انب"],
+        "بكا": ["بكر"],
+        "جار": ["جبر", "جحر"],
+        "حر": ["حرب"],
+        "باس": ["بجس", "بخس"],
+        "بري": ["بزر"],
+        "بلو/ي": ["بلور"],
+        "بن(3)": ["بنج", "بند"],
+        "حشر": ["حشرج"],
+        "رعص": ["رعش"],
+        "اسو/ي": ["اصل"],
+        "توب": ["تبل"],
+        "بشك": ["بشع"],
+    ]
+
+    static func correctedMisfiledRoot(raw: String, lemma: String) -> String? {
+        guard let options = misfiledRoots[raw], !lemma.isEmpty else { return nil }
+        func skeleton(_ s: String) -> [Character] {
+            var out: [Character] = []
+            for scalar in s.unicodeScalars where !isDiacritic(scalar) && scalar != " " {
+                switch scalar {
+                case "أ", "إ", "آ", "ٱ", "ء", "ؤ", "ئ": out.append("ا")
+                case "ى": out.append("ي")
+                default: out.append(Character(scalar))
+                }
+            }
+            return out
+        }
+        let patternLetters: Set<Character> = ["ا", "س", "ت", "م", "ن", "ة", "ي", "و"]
+        let word = skeleton(lemma)
+        let filed = Set(skeleton(cleanRootString(raw)))
+        guard word.contains(where: { !filed.contains($0) && !patternLetters.contains($0) }) else { return nil }
+        for option in options {
+            let radicals = skeleton(option)
+            var i = 0
+            var leftoverOK = true
+            for c in word {
+                if i < radicals.count && c == radicals[i] { i += 1 } else if !patternLetters.contains(c) { leftoverOK = false; break }
+            }
+            if leftoverOK && i == radicals.count { return cleanRootString(option) }
+        }
+        return nil
+    }
+
     static func cleanRootString(_ raw: String) -> String {
-        let firstAlternative = raw.split(separator: "/", maxSplits: 1).first.map(String.init) ?? raw
+        let halves = raw.split(separator: "/", maxSplits: 1).map(String.init)
+        var firstAlternative = halves.first ?? raw
+        // "بلو/ي" alternates the last radical; "نو/يف" (= نوف / نيف) alternates the middle one, so the radicals after
+        // the alternative letter still belong to the root: نو + ف, not the doubled "ن و و".
+        if halves.count == 2, firstAlternative.unicodeScalars.filter({ (0x0621...0x064A).contains($0.value) }).count < 3 {
+            let tail = halves[1].unicodeScalars.filter { (0x0621...0x064A).contains($0.value) }
+            if tail.count >= 2 { firstAlternative += String(String.UnicodeScalarView(tail.dropFirst())) }
+        }
         var letters = firstAlternative.unicodeScalars.filter { (0x0621...0x064A).contains($0.value) }
             .map { $0 == "ا" ? "أ" : String($0) }
         if letters.count == 2, let last = letters.last { letters.append(last) }

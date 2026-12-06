@@ -601,6 +601,7 @@ final class ScholarAIEngine {
 
         async let bwTask = morphAnalyzer.analyze(word)
         async let camelTask = camelClient.analyze(sentence: camelSentence, targetWord: word, occurrence: occurrenceIndex)
+        let governingPreposition = BuckwalterAnalyzer.prepositionBefore(word: word, line: line, occurrence: occurrenceIndex)
         let candidates = BuckwalterAnalyzer.droppingVerbsAfterPreposition(
             await bwTask, word: word, line: line, occurrence: occurrenceIndex
         )
@@ -643,7 +644,8 @@ final class ScholarAIEngine {
             readingContext: activeCtx,
             pageFootnotes: activeFootnotes,
             occurrenceHint: occurrenceIndex,
-            knownClause: knownClause
+            knownClause: knownClause,
+            governingPreposition: governingPreposition
         )
         promptObserver?(instructions, prompt)
         stats.prepMs = Self.ms(clock.now - t0)
@@ -684,6 +686,7 @@ final class ScholarAIEngine {
         }
         let checked = rawResult.withPhraseNote(from: activeCtx, sourceWord: word)
             .crossChecked(with: candidates, camel: camelResult, sourceWord: word)
+            .withGenitiveEnding(afterPreposition: governingPreposition)
         stats.totalMs = Self.ms(clock.now - t0)
         return (checked, stats)
     }

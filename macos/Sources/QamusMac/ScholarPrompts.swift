@@ -339,7 +339,8 @@ enum ScholarPrompts {
         readingContext: ReadingContext? = nil,
         pageFootnotes: String? = nil,
         occurrenceHint: Int? = nil,
-        knownClause: ClauseContext? = nil
+        knownClause: ClauseContext? = nil,
+        governingPreposition: String? = nil
     ) -> String {
         let grounded = snapshot.groundedContext(maxChars: backendMode == .appleOnDevice ? 2400 : 3400)
         var passageSection = contextPrefix(line: line, surrounding: surrounding, readingContext: readingContext, pageFootnotes: pageFootnotes)
@@ -350,9 +351,13 @@ enum ScholarPrompts {
             passageSection += "\n\nEstablished Translation of the Target Line (already settled; do not repeat it):\n\(knownClause.translation)"
         }
 
-        let targetLabel = (occurrenceHint ?? 0) > 1
+        var targetLabel = (occurrenceHint ?? 0) > 1
             ? "\(word) (occurrence #\(occurrenceHint!) in the target line)"
             : word
+        if let governingPreposition {
+            // The model tends to write the accusative fatha out of habit after في (it read the noun as a verb's object).
+            targetLabel += "\nIt comes straight after the preposition \(governingPreposition), so it is مجرور (genitive): its case vowel is kasra, also before an attached pronoun (فِي بَيْتِهِ، عَلَى أَمْرِهِمْ)."
+        }
 
         let camelSection: String
         if let camelResult, !camelResult.diacritizedSentence.isEmpty {

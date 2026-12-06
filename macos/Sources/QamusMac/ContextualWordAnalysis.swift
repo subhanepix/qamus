@@ -304,6 +304,89 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
         )
     }
 
+    /// A noun straight after في / إلى / عن / على is genitive, but the model sometimes keeps a habitual accusative fatha
+    /// (في دفعَها). Fixes only endings that are never genitive:
+    /// - a damma or fatha on the case letter before an attached pronoun (ـَها -> ـِها, ـَهُ -> ـِهِ, ـُهُم -> ـِهِم);
+    /// - a final damma, or a final fatha on a word with ال (a bare fatha may be a diptote: في مساجدَ);
+    /// - nunation ـٌ / ـًا -> ـٍ.
+    /// Dual and plural endings, long-vowel endings and verbs are left alone.
+    func withGenitiveEnding(afterPreposition preposition: String?) -> ContextualWordAnalysis {
+        guard preposition != nil, !vocalized.isEmpty, vocalized != "—" else { return self }
+        let pos = partOfSpeech.lowercased()
+        let nounish = pos.contains("noun") || pos.contains("adjective") || pos.contains("participle")
+            || arabicTag.contains("اسم") || arabicTag.contains("مصدر") || arabicTag.contains("صفة")
+        // "Verbal Noun" starts with "verb" too, so only a label without "noun" counts as a verb.
+        let verb = (pos.hasPrefix("verb") && !pos.contains("noun")) || arabicTag.hasPrefix("فعل")
+        guard nounish, !verb else { return self }
+        guard let fixed = Self.genitiveVocalization(vocalized), fixed != vocalized else { return self }
+        return ContextualWordAnalysis(
+            selectedParseIndex: selectedParseIndex, vocalized: fixed, partOfSpeech: partOfSpeech, arabicTag: arabicTag,
+            root: root, meaningHere: meaningHere, contextNote: contextNote,
+            actingOnIt: actingOnIt, syntaxRole: syntaxRole, arguments: arguments, clauseTranslation: clauseTranslation,
+            ambiguityNote: ambiguityNote, morphVerified: morphVerified, diacritizedLine: diacritizedLine,
+            camelConfidence: camelConfidence, camelAgreement: camelAgreement, camelAlternative: camelAlternative
+        )
+    }
+
+    static func genitiveVocalization(_ word: String) -> String? {
+        let fatha: Unicode.Scalar = "\u{064E}", damma: Unicode.Scalar = "\u{064F}", kasra: Unicode.Scalar = "\u{0650}"
+        let fathatan: Unicode.Scalar = "\u{064B}", dammatan: Unicode.Scalar = "\u{064C}", kasratan: Unicode.Scalar = "\u{064D}"
+        func isMark(_ s: Unicode.Scalar) -> Bool { (0x064B...0x065F).contains(s.value) || s.value == 0x0670 }
+        // Group into letters with their marks.
+        var letters: [(base: Unicode.Scalar, marks: [Unicode.Scalar])] = []
+        for s in word.unicodeScalars {
+            if isMark(s), !letters.isEmpty { letters[letters.count - 1].marks.append(s) }
+            else if !isMark(s) { letters.append((s, [])) }
+        }
+        guard letters.count >= 2 else { return nil }
+        func render() -> String {
+            String(String.UnicodeScalarView(letters.flatMap { [$0.base] + $0.marks }))
+        }
+        func swapVowel(at i: Int, allowFatha: Bool) -> Bool {
+            if let j = letters[i].marks.firstIndex(where: { $0 == damma || (allowFatha && $0 == fatha) }) {
+                letters[i].marks[j] = kasra
+                return true
+            }
+            return false
+        }
+        let bases = String(String.UnicodeScalarView(letters.map(\.base)))
+        // Attached pronouns: the case vowel sits on the letter before them; ه / هم / هما / هن harmonise to kasra after it.
+        let pronouns: [(suffix: String, harmonises: Bool)] = [
+            ("هما", true), ("هم", true), ("هن", true), ("ها", false), ("كما", false), ("كم", false), ("كن", false), ("نا", false), ("ه", true),
+        ]
+        for p in pronouns where bases.hasSuffix(p.suffix) && letters.count > p.suffix.count + 1 {
+            let h = letters.count - p.suffix.count
+            let caseIdx = h - 1
+            // The suffix counts as a pronoun only when voweled like one (هَا، هُمْ، كُمْ، هُ): in الحُكْم، فَهْم، وَجْه the
+            // same letters are radicals and carry sukun or nothing.
+            // A lone ه only after a non-genitive vowel is هُ; a final هِ may be a radical already in the genitive (شَبَهِ).
+            let pronounVowels: [Unicode.Scalar] = p.suffix == "ه" ? [damma] : [fatha, damma, kasra]
+            guard letters[h].marks.contains(where: { pronounVowels.contains($0) }) else { continue }
+            // A long vowel or sukun before the pronoun carries no case vowel (فِيهِ، أَبِيهِ، عَلَيْهِ).
+            if ["ا", "و", "ي", "ى"].contains(letters[caseIdx].base) { return nil }
+            guard swapVowel(at: caseIdx, allowFatha: true) else { return nil }
+            if p.harmonises, let j = letters[h].marks.firstIndex(of: damma) { letters[h].marks[j] = kasra }
+            return render()
+        }
+        // No pronoun: the case vowel is on the last letter.
+        var last = letters.count - 1
+        if letters[last].base == "ا", last > 0, letters[last - 1].marks.contains(fathatan) {
+            // كِتابًا -> كِتابٍ: the alif only carries the accusative nunation.
+            letters.removeLast(); last -= 1
+            if let j = letters[last].marks.firstIndex(of: fathatan) { letters[last].marks[j] = kasratan }
+            return render()
+        }
+        if ["ا", "ى", "و", "ي"].contains(letters[last].base) { return nil }
+        // Dual / sound plural نون (ـانِ، ـونَ، ـينَ): the case is in the long vowel, not here.
+        if letters[last].base == "ن", ["ا", "و", "ي"].contains(letters[last - 1].base) { return nil }
+        if let j = letters[last].marks.firstIndex(where: { $0 == dammatan || $0 == fathatan }) {
+            letters[last].marks[j] = kasratan
+            return render()
+        }
+        let definite = bases.hasPrefix("ال") || bases.hasPrefix("وال") || bases.hasPrefix("فال") || bases.hasPrefix("ٱل")
+        return swapVowel(at: last, allowFatha: definite) ? render() : nil
+    }
+
     func withClause(_ clause: ClauseContext, sourceWord: String) -> ContextualWordAnalysis {
         var line = clause.vocalized
         let src = Self.bareArabicSkeleton(sourceWord)
