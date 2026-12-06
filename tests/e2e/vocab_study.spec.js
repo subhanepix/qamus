@@ -92,3 +92,39 @@ test('A card saved with its sentence shows the sentence as a hint on the front (
   await expect(page.locator('.fc-front .fc-en-front')).toBeVisible();
   await expect(page.locator('.fc-front .fc-hint')).toHaveCount(0);
 });
+
+test('CSV export/import round-trips UTF-8 BOM, quoted commas, escaped quotes, and tags', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => document.documentElement.dataset.engineStage === 'full');
+
+  // Create Inbox via bookmark, then open Inbox
+  await page.evaluate(() => { location.hash = new URLSearchParams({ q: 'عِلْم' }).toString(); });
+  await page.locator('section[data-sec="hw"] .entry-row').first().locator('.bm-btn').click();
+  await page.locator('.sheet .pick-folder-btn', { hasText: 'Inbox' }).click();
+  await page.evaluate(() => { location.hash = 'vocab'; });
+  await page.locator('.folder-card', { hasText: 'Inbox' }).locator('.fc-open').click();
+
+  const csv = '\uFEFF' + [
+    'word,gloss,arGloss,root,translit,context,note,tags',
+    '"كِتَاب","book, letter, writing","","ك ت ب","kitāb","","a ""classic"" text","ch1 noun"',
+    '"قَلَم","pen, reed","","ق ل م","qalam","","","ch1"',
+  ].join('\n');
+
+  await page.locator('#vf-import').click();
+  await page.locator('#imp-file').setInputFiles({
+    name: 'vocab.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(csv, 'utf8'),
+  });
+  await expect(page.locator('#imp-status')).toHaveText('Ready to import 2 cards.');
+  await page.locator('#imp-go').click();
+
+  // Header row was NOT imported: 1 existing + 2 imported = 3 cards
+  await expect(page.locator('.vcard-row')).toHaveCount(3);
+  const cards = await page.evaluate(() => QamusStore.doc.cards.filter(c => !c.deleted));
+  const kitab = cards.find(c => c.word === 'كِتَاب');
+  expect(kitab).toBeTruthy();
+  expect(kitab.gloss).toBe('book, letter, writing');
+  expect(kitab.note).toBe('a "classic" text');
+  expect(kitab.tags).toEqual(['ch1', 'noun']);
+});

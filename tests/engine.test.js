@@ -131,3 +131,55 @@ test('و or ف glued to a particle reads as that particle (فلمّا is فَ + 
   // A particle found directly carries no prefix
   assert.equal(ps('في')[0]?.[1], undefined);
 });
+
+test('laneHtml cleans verses, tables, separators, and presentation-form aorist vowels', () => {
+  const sample = 'كَتَبَهُ 1 , aor. \uFE79, [inf. n. === as a subst.,] <center><h3>وَلَيْلَةٍ</h3></center> ___ <table><tbody><tr><td rowspan="2">A</td></tr></tbody></table>';
+  const out = eng.laneHtml(sample);
+  assert.ok(!/<h3>|===|___|\uFE79/.test(out), 'no raw h3, ===, ___, or presentation glyphs remain');
+  assert.ok(out.includes('<div class="lane-quote"><div class="lane-verse" dir="rtl" lang="ar">'));
+  assert.ok(out.includes('<span class="lane-vowel" dir="rtl">ـُ</span>'));
+  assert.ok(out.includes('<hr class="lane-rule">'));
+  assert.ok(out.includes(' — '), '=== inside [...] becomes em-dash separator');
+  assert.ok(out.includes('<td rowspan="2">A</td>'));
+
+  const lane643 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/lane/0643.json'), 'utf8'));
+  for (const [, def] of lane643['كتب'] || []) {
+    const html = eng.laneHtml(def);
+    assert.ok(!/<h3>|===|___|[\uFE77\uFE79\uFE7B]/.test(html), 'real Lane كتب entries must have zero raw artifacts');
+  }
+});
+
+test('searchEnglish ranks core words #1, guards translit, and englishSnippet truncates cleanly', async () => {
+  await eng.loadAllHw();
+  const top1 = {
+    book: 'كتاب',
+    write: 'كتب',
+    'to write': 'كتب',
+    pen: 'قلم',
+    read: 'قرا',
+    day: 'يوم',
+    water: 'ماء',
+    knowledge: 'علم',
+    heart: 'قلب',
+    light: 'نور',
+    king: 'ملك',
+    library: 'مكتبة',
+  };
+  for (const [q, expected] of Object.entries(top1)) {
+    const r = eng.searchEnglish(q);
+    assert.equal(r.scored[0]?.[1][1], expected, `"${q}" top result should be ${expected}, got ${r.scored[0]?.[1][1]}`);
+  }
+  assert.ok(eng.searchEnglish('house').scored.slice(0, 2).some(([, e]) => e[1] === 'بيت'), 'house top 2 includes بيت');
+  assert.ok(eng.searchEnglish('school').scored.slice(0, 3).some(([, e]) => e[1] === 'مدرسة'), 'school top 3 includes مدرسة');
+
+  const dayTop20 = eng.searchEnglish('day').scored.slice(0, 20).map(([, e]) => e[1]);
+  assert.ok(!dayTop20.includes('ديوث'), 'day top 20 must not match substring in dayyūt');
+
+  assert.ok(!eng.searchEnglish('booklet').tr.some(e => e[1] === 'كتيب'), 'corrupted e[6] booklet does not match Exact Transliteration');
+  assert.ok(eng.searchEnglish('kitab').tr.some(e => e[1] === 'كتاب'), 'kitab still matches Exact Transliteration');
+
+  const snip = eng.englishSnippet('one two three four five six seven', ['two'], 17);
+  assert.equal(snip, 'one two three…');
+  const late = eng.englishSnippet('alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu', ['lambda'], 28);
+  assert.ok(late.startsWith('…') && late.includes('lambda'), 'late match centers snippet cleanly');
+});

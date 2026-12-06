@@ -101,3 +101,32 @@ test('Soft tashkeel prioritization promotes exact match and falls back gracefull
   await expect(page.locator('.result-hero')).toContainText('No exact harakat match');
   await expect(page.locator('section[data-sec="hw"] details.root-folio')).toBeVisible();
 });
+
+test('Lane’s Lexicon renders clean verses, rules, and vowel marks without raw tags/separators', async ({ page }) => {
+  await bootFull(page);
+  await lookup(page, 'ك ت ب');
+  const lane = page.locator('details.lane-details').first();
+  await lane.locator('summary').click();
+  await expect(lane.locator('.entry-row').first()).toBeVisible();
+  await expect(lane.locator('.lane-vowel').first()).toBeVisible();
+  await expect(lane.locator('.lane-rule').first()).toBeVisible();
+  await expect(lane.locator('.lane-verse').first()).toBeVisible();
+  const txt = await lane.locator('.lane-body').textContent();
+  expect(txt).not.toMatch(/<h3>|===|___|[\uFE77\uFE79\uFE7B]/);
+});
+
+test('English search ranks كتاب for "book" and يوم for "day" with clean snippets', async ({ page }) => {
+  await bootFull(page);
+  await lookup(page, 'book');
+  const firstBook = page.locator('.en-list .en-item').first();
+  await expect(firstBook).toBeVisible();
+  await expect(firstBook.locator('.en-item-w')).toHaveText('كتاب');
+  const gloss = await firstBook.locator('.en-item-g').textContent();
+  expect(gloss).not.toMatch(/^kitāb\s+kitāb/);
+  expect(gloss.endsWith('…')).toBe(true);
+
+  await lookup(page, 'day');
+  const firstDay = page.locator('.en-list .en-item').first();
+  await expect(firstDay).toBeVisible();
+  await expect(firstDay.locator('.en-item-w')).toHaveText('يوم');
+});

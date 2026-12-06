@@ -29,6 +29,8 @@
   --again: #b84225;
   --again-soft: #fae4dd;
   --danger: #b42318;
+  --danger-hover: #911b12;
+  --danger-ink: #ffffff;
   --danger-soft: #fee4e2;
   --shadow-sm: 0 1px 2px rgba(27, 26, 23, 0.04), 0 1px 3px rgba(27, 26, 23, 0.05);
   --shadow-md: 0 6px 20px rgba(27, 26, 23, 0.08), 0 2px 6px rgba(27, 26, 23, 0.04);
@@ -58,6 +60,8 @@
   --again: #a63d22;
   --again-soft: #efd5c9;
   --danger: #9e271b;
+  --danger-hover: #7f1e14;
+  --danger-ink: #faf5ea;
   --danger-soft: #f1d4cf;
   --shadow-sm: 0 1px 2px rgba(42, 32, 22, 0.06);
   --shadow-md: 0 8px 22px rgba(42, 32, 22, 0.1);
@@ -87,6 +91,8 @@
   --again: #f09275;
   --again-soft: #3a211c;
   --danger: #f58a82;
+  --danger-hover: #f8a29b;
+  --danger-ink: #1b0908;
   --danger-soft: #3b1d1c;
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.42);
@@ -368,6 +374,7 @@ mark { background: var(--hl); color: inherit; border-radius: 3px; padding: 0 2px
   padding: calc(10px + env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) 10px max(14px, env(safe-area-inset-left, 0px));
 }
 .topbar-inner {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -459,8 +466,13 @@ mark { background: var(--hl); color: inherit; border-radius: 3px; padding: 0 2px
   border-radius: var(--r-md);
   box-shadow: var(--shadow-lg);
   max-height: 60vh;
+  overflow-x: hidden;
   overflow-y: auto;
   z-index: 40;
+}
+@media (max-width: 480px) {
+  .suggest li { gap: 10px; padding: 6px 10px; }
+  .suggest .sw { min-width: 3.5rem; font-size: 21px; }
 }
 .suggest li {
   display: flex;
@@ -560,7 +572,7 @@ body.studying .main { padding-top: 16px; padding-bottom: calc(120px + env(safe-a
 
 @media (min-width: 960px) {
   .rail { display: flex; }
-  .mobile-brand, .mobile-only, .bottom-nav { display: none !important; }
+  .mobile-brand, .mobile-only, .topbar-actions, .bottom-nav { display: none !important; }
   .main { padding: 26px 34px 72px; }
   #q:placeholder-shown:not(:focus) ~ .omni-kbd { display: inline-flex; }
 }
@@ -588,7 +600,8 @@ body.studying .main { padding-top: 16px; padding-bottom: calc(120px + env(safe-a
 .btn.soft:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-soft) 75%, var(--accent) 12%); }
 .btn.quiet { background: transparent; border-color: transparent; color: var(--muted); }
 .btn.quiet:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); border-color: transparent; }
-.btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: var(--danger-ink); }
+.btn.danger:hover:not(:disabled) { background: var(--danger-hover); border-color: var(--danger-hover); color: var(--danger-ink); }
 .btn.danger-ghost { background: transparent; border-color: transparent; color: var(--danger); }
 .btn.danger-ghost:hover { background: var(--danger-soft); color: var(--danger); }
 .btn.sm { min-height: 32px; padding: 0 10px; font-size: 12.5px; }
@@ -1528,6 +1541,7 @@ body.sheet-open { overflow: hidden; }
 .key-hint.weak { color: var(--again); }
 .form-msg { margin: 8px 0 0; min-height: 1.3em; font: 13.5px/1.45 var(--ui); color: var(--ink-soft); }
 .form-msg.err { color: var(--danger); }
+.form-msg.warn { color: var(--again); font-weight: 500; }
 .confirm-box {
   margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);
   display: flex; flex-direction: column; gap: 10px;
@@ -1611,3 +1625,12 @@ body.sheet-open { overflow: hidden; }
 
 /* Keyboard hints only where there's a keyboard */
 @media (hover: none), (pointer: coarse) { .key-hint-kbd { display: none; } }
+
+/* Lane's Lexicon formatting: verses, rules, sense breaks, aorist vowel marks, tables */
+.lane-quote { margin: 10px 0; padding: 8px 14px; text-align: center; background: var(--surface-2); border-radius: var(--r-sm); }
+.lane-verse { font: 500 calc(1.18em * var(--t-ar)) / 1.9 var(--ar); color: var(--ink); text-align: center; }
+.lane-rule { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
+.lane-sep { display: block; height: 8px; }
+.lane-vowel { font: 700 1.25em/1 var(--ar); color: var(--ink); padding: 0 2px; }
+.lane-body table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 0.92em; display: block; overflow-x: auto; }
+.lane-body td { border: 1px solid var(--border); padding: 6px 8px; vertical-align: top; }
