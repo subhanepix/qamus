@@ -6,6 +6,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
@@ -476,7 +477,7 @@ async function run() {
               const m = await readMetrics();
               zoomSteps.push(m);
               if (m.lbl === '190%') {
-                await page.screenshot({ path: '/Users/subhan/.gemini/antigravity/brain/7abcf527-8ca1-4e00-ac39-c433028f4530/scratch/pdf-zoom-190.png' });
+                await page.screenshot({ path: path.join(os.tmpdir(), 'qamus-pdf-zoom-190.png') });
               }
             }
             await page.locator('[data-act="pdf-zoom-reset"]').click();
