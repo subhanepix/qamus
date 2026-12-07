@@ -320,62 +320,64 @@ struct ContentView: View {
 
     private var deskStatusGlassHUD: some View {
         let isError = scanDock.errorMessage != nil && !scanDock.isScanning && verifyingBookPageLabel == nil
-        return GlassEffectContainer(spacing: 8) {
-            HStack(spacing: 10) {
-                if let verifyLabel = verifyingBookPageLabel {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text(verifyLabel)
-                        .font(.caption.weight(.medium))
-                } else if scanDock.isScanning {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text(
-                        scanDock.ocrMode == .appleVision
-                            ? "Scanning screenshot with 2× Apple Vision…"
-                            : (scanDock.ocrMode == .hybridVisual
-                                ? "Scanning & visually proofreading with Vision + \(ai.visionModelName)…"
-                                : (scanDock.ocrMode == .fastProofread
-                                    ? "Scanning screenshot with Vision + \(ai.localModelName)…"
-                                    : "Scanning screenshot with AI Vision (\(ai.visionModelName))…"))
-                    )
+        return HStack(spacing: 10) {
+            if let verifyLabel = verifyingBookPageLabel {
+                ProgressView()
+                    .controlSize(.small)
+                Text(verifyLabel)
                     .font(.caption.weight(.medium))
-                } else if let err = scanDock.errorMessage {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                    Text(err)
-                        .font(.caption.weight(.medium))
-                        .lineLimit(2)
-                }
-
-                if verifyingBookPageLabel != nil {
-                    Button("Cancel") {
-                        verifyBookTask?.cancel()
-                        verifyBookTask = nil
-                        verifyingBookPageLabel = nil
-                    }
-                    .buttonStyle(.borderless)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(webBridge.nativeTheme.accent)
-                } else if isError {
-                    Button {
-                        scanDock.errorMessage = nil
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.borderless)
-                }
+            } else if scanDock.isScanning {
+                ProgressView()
+                    .controlSize(.small)
+                Text(
+                    scanDock.ocrMode == .appleVision
+                        ? "Scanning screenshot with 2× Apple Vision…"
+                        : (scanDock.ocrMode == .hybridVisual
+                            ? "Scanning & visually proofreading with Vision + \(ai.visionModelName)…"
+                            : (scanDock.ocrMode == .fastProofread
+                                ? "Scanning screenshot with Vision + \(ai.localModelName)…"
+                                : "Scanning screenshot with AI Vision (\(ai.visionModelName))…"))
+                )
+                .font(.caption.weight(.medium))
+            } else if let err = scanDock.errorMessage {
+                Image(systemName: "exclamationmark.triangle")
+                    .foregroundStyle(.red)
+                Text(err)
+                    .font(.caption.weight(.medium))
+                    .lineLimit(2)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 9)
-            .glassEffect(
-                isError ? .regular.tint(.orange.opacity(0.22)) : .regular,
-                in: .capsule
-            )
-            .shadow(color: Color.black.opacity(0.14), radius: 14, y: 6)
+
+            if verifyingBookPageLabel != nil {
+                Button("Cancel") {
+                    verifyBookTask?.cancel()
+                    verifyBookTask = nil
+                    verifyingBookPageLabel = nil
+                }
+                .buttonStyle(.borderless)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(webBridge.nativeTheme.accent)
+            } else if isError {
+                Button {
+                    scanDock.errorMessage = nil
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+            }
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(webBridge.nativeTheme.card(), in: Capsule())
+        .overlay(
+            Capsule()
+                .strokeBorder(
+                    isError ? Color.red.opacity(0.35) : webBridge.nativeTheme.stroke(0.16),
+                    lineWidth: 1
+                )
+        )
+        .shadow(color: webBridge.nativeTheme.cardShadow, radius: 6, y: 2)
         .frame(maxWidth: 560)
         .themedColorScheme(webBridge.nativeTheme)
     }
@@ -386,8 +388,8 @@ struct ContentView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 12) {
-                Image(systemName: "book.closed.fill")
-                    .font(.system(size: 36, weight: .medium))
+                Image(systemName: "book.closed")
+                    .font(.system(size: 32, weight: .regular))
                     .foregroundStyle(webBridge.nativeTheme.accent)
                 Text("Drop PDF Book to Import")
                     .font(.title3.weight(.semibold))
@@ -397,12 +399,12 @@ struct ContentView: View {
             }
             .padding(.horizontal, 36)
             .padding(.vertical, 28)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(webBridge.nativeTheme.card(), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(webBridge.nativeTheme.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [7, 5]))
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(webBridge.nativeTheme.accent.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
             )
-            .shadow(color: Color.black.opacity(0.22), radius: 24, y: 12)
+            .shadow(color: webBridge.nativeTheme.cardShadow, radius: 14, y: 6)
         }
         .allowsHitTesting(false)
     }

@@ -346,21 +346,36 @@ function toast(msg, action) {
 }
 
 const ICON = {
-  save: '<svg viewBox="0 0 20 20"><path d="M5.5 3h9a.5.5 0 0 1 .5.5v13.3a.3.3 0 0 1-.47.25L10 14l-4.53 3.05a.3.3 0 0 1-.47-.25V3.5a.5.5 0 0 1 .5-.5z"/></svg>',
-  expand: '<svg viewBox="0 0 20 20"><path d="M11.5 3.5h5v5M8.5 16.5h-5v-5M16.5 3.5 11 9M3.5 16.5 9 11"/></svg>',
-  copy: '<svg viewBox="0 0 20 20"><rect x="7" y="7" width="9.5" height="9.5" rx="1.5"/><path d="M13 7V4.5A1.5 1.5 0 0 0 11.5 3h-7A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13H7"/></svg>',
-  plus: '<svg viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></svg>',
-  text: '<svg viewBox="0 0 20 20"><path d="M5 3.5h7l3 3v10H5z"/><path d="M8 9.5h5M8 12.5h5"/></svg>',
-  review: '<svg viewBox="0 0 20 20"><rect x="3.5" y="5" width="13" height="10" rx="1.5"/><path d="M6.5 3h7"/></svg>',
+  save: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 3h9a.5.5 0 0 1 .5.5v13.3a.3.3 0 0 1-.47.25L10 14l-4.53 3.05a.3.3 0 0 1-.47-.25V3.5a.5.5 0 0 1 .5-.5z"/></svg>',
+  expand: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11.5 3.5h5v5M8.5 16.5h-5v-5M16.5 3.5 11 9M3.5 16.5 9 11"/></svg>',
+  copy: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9.5" height="9.5" rx="1.5"/><path d="M13 7V4.5A1.5 1.5 0 0 0 11.5 3h-7A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13H7"/></svg>',
+  plus: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>',
+  text: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.5h7l3 3v10H5z"/><path d="M8 9.5h5M8 12.5h5"/></svg>',
+  book: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 4.5A2 2 0 0 1 6.5 3H16v13.5H6.5a2 2 0 0 0-2 1.5z"/><path d="M4.5 16a2 2 0 0 1 2-1.5H16"/></svg>',
+  review: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="5" width="13" height="10" rx="1.5"/><path d="M6.5 3h7"/></svg>',
+  learn: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5 17 7l-7 3.5L3 7z"/><path d="M5.5 8.5v4.5c0 1.4 2 2.5 4.5 2.5s4.5-1.1 4.5-2.5V8.5"/></svg>',
   vocab: ICON_VOCAB(),
-  moon: '<svg viewBox="0 0 20 20"><path d="M15.5 12.5A6 6 0 0 1 7.5 4.5a6 6 0 1 0 8 8z"/></svg>',
-  search: '<svg viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>',
-  trash: '<svg viewBox="0 0 20 20"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.7 10h6.6L14 6"/></svg>',
-  back: '<svg viewBox="0 0 20 20"><path d="M12 4.5 6.5 10l5.5 5.5"/></svg>',
-  next: '<svg viewBox="0 0 20 20"><path d="M8 4.5 13.5 10 8 15.5"/></svg>',
-  download: '<svg viewBox="0 0 20 20"><path d="M10 3.5v9M6.5 9 10 12.5 13.5 9M4 16h12"/></svg>',
-  edit: '<svg viewBox="0 0 20 20"><path d="M12.5 4.5l3 3L8 15H5v-3z"/></svg>',
-  folder: '<svg viewBox="0 0 20 20"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H8l1.5 1.5h6A1.5 1.5 0 0 1 17 8v6.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5z"/></svg>',
+  history: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.5"/></svg>',
+  moon: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 12.5A6 6 0 0 1 7.5 4.5a6 6 0 1 0 8 8z"/></svg>',
+  search: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>',
+  trash: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.7 10h6.6L14 6"/></svg>',
+  back: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4.5 6.5 10l5.5 5.5"/></svg>',
+  next: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4.5 13.5 10 8 15.5"/></svg>',
+  download: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v9M6.5 9 10 12.5 13.5 9M4 16h12"/></svg>',
+  edit: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5l3 3L8 15H5v-3z"/></svg>',
+  folder: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H8l1.5 1.5h6A1.5 1.5 0 0 1 17 8v6.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5z"/></svg>',
+  sparkle: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 11.7 7.3 16.5 9 11.7 10.7 10 15.5 8.3 10.7 3.5 9 8.3 7.3z"/><path d="M15.5 13.5v3M14 15h3"/></svg>',
+  check: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5 8.2 14.2 15.5 6.5"/></svg>',
+  warn: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5 17.2 16H2.8z"/><path d="M10 8.5v3.5"/><circle cx="10" cy="14" r=".6" fill="currentColor" stroke="none"/></svg>',
+  close: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/></svg>',
+  chevUp: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 12.5 10 8l4.5 4.5"/></svg>',
+  chevDown: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 7.5 10 12l4.5-4.5"/></svg>',
+  refresh: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 8A6 6 0 0 0 4.8 6.5M4.5 4v3h3M4.5 12A6 6 0 0 0 15.2 13.5M15.5 16v-3h-3"/></svg>',
+  zoomIn: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M9 6.5v5M6.5 9h5M13 13l4 4"/></svg>',
+  zoomOut: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M6.5 9h5M13 13l4 4"/></svg>',
+  toc: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13M3.5 10h9M3.5 14.5h11"/></svg>',
+  filter: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.5"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2"/></svg>',
+  settings: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.5"/><path d="M10 2.5v2m0 11v2m7.5-7.5h-2m-11 0h-2m12.8-5.3-1.4 1.4m-7.8 7.8-1.4 1.4m10.6 0-1.4-1.4M6.1 6.1 4.7 4.7"/></svg>',
 };
 function ICON_VOCAB() { return '<svg viewBox="0 0 20 20"><path d="M5.5 3h9a.5.5 0 0 1 .5.5v13.3a.3.3 0 0 1-.47.25L10 14l-4.53 3.05a.3.3 0 0 1-.47-.25V3.5a.5.5 0 0 1 .5-.5z"/></svg>'; }
 
@@ -1167,7 +1182,7 @@ function renderGrammarTray() {
   grammarTray.classList.toggle('collapsed', trayCollapsed);
   const a = cur?.analysis;
   const word = ctx.word || cur?.q || '';
-  const chev = trayCollapsed ? '▴' : '▾';
+  const chev = trayCollapsed ? ICON.chevUp : ICON.chevDown;
 
   // Respect the anti-crutch Recall Gate: don't spoil the English answer in the bottom Grammar tray while gated!
   if (cur?.scaffold?.gated) {
@@ -1195,7 +1210,7 @@ function renderGrammarTray() {
         <span class="gt-title">Grammar</span>
         <span class="gt-word" lang="ar">${esc(word)}</span>
         <span class="gt-pos muted">Finishing iʿrāb…</span>
-        <div class="gt-bar-right"><span class="muted" style="font-size:13px">${chev}</span></div>
+        <div class="gt-bar-right"><span class="gt-chev">${chev}</span></div>
       </div>
       ${trayCollapsed ? '' : `<div class="gt-body">
         ${a.clauseTranslation ? `<div class="gt-band">
@@ -1227,7 +1242,7 @@ function renderGrammarTray() {
         <span class="gt-title">Grammar in context</span>
         <span class="gt-word" lang="ar">${esc(word)}</span>
         <span class="gt-pos muted">Analyzing with local AI…</span>
-        <div class="gt-bar-right"><span class="muted" style="font-size:12px">${chev}</span></div>
+        <div class="gt-bar-right"><span class="gt-chev">${chev}</span></div>
       </div>
     </div>`;
     return;
@@ -1239,11 +1254,11 @@ function renderGrammarTray() {
         <span class="gt-title">Grammar in context</span>
         <span class="gt-word" lang="ar">${esc(word)}</span>
         <div class="gt-bar-right">
-          <button type="button" class="btn sm" data-act="analyze">Retry</button>
-          <span class="muted" style="font-size:12px">${chev}</span>
+          <button type="button" class="btn sm" data-act="analyze">${ICON.refresh}<span>Retry</span></button>
+          <span class="gt-chev">${chev}</span>
         </div>
       </div>
-      ${trayCollapsed ? '' : `<div class="gt-body"><p class="gt-warn">Couldn’t analyze: ${esc(a.error)}</p></div>`}
+      ${trayCollapsed ? '' : `<div class="gt-body"><div class="state-error-banner">${ICON.warn}<span>Couldn’t analyze: ${esc(a.error)}</span></div></div>`}
     </div>`;
     return;
   }
@@ -1268,8 +1283,8 @@ function renderGrammarTray() {
         ${posLine ? `<span class="gt-pos">${posLine}</span>` : ''}
         ${analysisBadgeHtml(a)}
         <div class="gt-bar-right">
-          <button type="button" class="btn ghost sm" data-act="analyze" title="Re-analyze this word">Re-run</button>
-          <span class="muted" style="font-size:13px">${chev}</span>
+          <button type="button" class="btn ghost sm" data-act="analyze" title="Re-analyze this word">${ICON.refresh}<span>Re-run</span></button>
+          <span class="gt-chev">${chev}</span>
         </div>
       </div>
       ${trayCollapsed ? '' : `<div class="gt-body">
@@ -1294,7 +1309,7 @@ function renderGrammarTray() {
             </div>
           </div>
         </div>
-        ${a.camelAlternative ? `<p class="gt-warn">⚠ ${esc(a.camelAlternative)}</p>` : ''}
+        ${a.camelAlternative ? `<p class="gt-warn">${ICON.warn}<span>${esc(a.camelAlternative)}</span></p>` : ''}
         ${a.ambiguityNote ? `<p class="gt-note">${esc(a.ambiguityNote)}</p>` : ''}
       </div>`}
     </div>`;
@@ -1307,7 +1322,7 @@ function renderGrammarTray() {
       <span class="gt-word" lang="ar">${esc(word)}</span>
       <div class="gt-bar-right">
         ${native() ? `<button type="button" class="btn sm primary" data-act="analyze">Explain</button>` : ''}
-        <span class="muted" style="font-size:12px">${chev}</span>
+        <span class="gt-chev">${chev}</span>
       </div>
     </div>
   </div>`;
@@ -1449,7 +1464,7 @@ function entryHtml(m, { full }) {
         <span class="rm-stat">${rf.knownCount ? `${rf.knownCount} saved · ` : ''}${rf.totalDerivatives} derivatives${rf.totalForms ? ` · ${rf.totalForms} forms` : ''}</span>
       </div>
       ${rf.formInfo ? `<div class="rm-form">Pattern: <strong>Form ${esc(rf.formInfo.roman)}</strong> <span class="ar" lang="ar">${esc(rf.formInfo.wazn)}</span> · ${esc(rf.formInfo.sense)}</div>` : ''}
-      <div class="rm-chips">${rf.familyChips.map(ch => `<button type="button" class="rm-chip${ch.isKnown ? ' known' : ''}${ch.isCurrent ? ' current' : ''}" data-q="${esc(ch.word)}" title="${ch.isKnown ? 'In your vocabulary' : 'Open derivative'}"><span class="ar" lang="ar">${esc(ch.word)}</span>${ch.isKnown ? '<span>✓</span>' : ''}</button>`).join('')}</div>
+      <div class="rm-chips">${rf.familyChips.map(ch => `<button type="button" class="rm-chip${ch.isKnown ? ' known' : ''}${ch.isCurrent ? ' current' : ''}" data-q="${esc(ch.word)}" title="${ch.isKnown ? 'In your vocabulary' : 'Open derivative'}"><span class="ar" lang="ar">${esc(ch.word)}</span>${ch.isKnown ? ICON.check : ''}</button>`).join('')}</div>
     </div></div>`);
   }
 
@@ -1509,7 +1524,7 @@ function aiBlock(ctx) {
       ${(a.arguments || []).map(g => row(esc(g.relation), `<span class="ar">${esc(g.arabic)}</span>${g.note ? ` — ${esc(g.note)}` : ''}`)).join('')}
       ${(a.actingOnIt || []).map(g => row(esc(g.role), `<span class="ar">${esc(g.particle)}</span> ${esc(g.effect)}`)).join('')}
       ${row('Vocalized', a.diacritizedLine && `<span class="ar" style="font-size:16px">${esc(a.diacritizedLine)}</span>`)}
-    </dl>${a.clauseTranslation ? `<p class="clause">“${esc(a.clauseTranslation)}”</p>` : ''}${a.camelAlternative ? `<p style="font-size:12px;margin:6px 0 0;color:var(--accent)">⚠ ${esc(a.camelAlternative)}</p>` : ''}${a.ambiguityNote ? `<p class="muted" style="font-size:12px;margin:6px 0 0">${esc(a.ambiguityNote)}</p>` : ''}</div></div>`;
+    </dl>${a.clauseTranslation ? `<p class="clause">“${esc(a.clauseTranslation)}”</p>` : ''}${a.camelAlternative ? `<p class="gt-warn" style="margin-top:8px">${ICON.warn}<span>${esc(a.camelAlternative)}</span></p>` : ''}${a.ambiguityNote ? `<p class="muted" style="font-size:12px;margin:6px 0 0">${esc(a.ambiguityNote)}</p>` : ''}</div></div>`;
   }
   if (!ctx.sentence) return '';
   return native()
@@ -1647,6 +1662,7 @@ function render() {
   if (r.name === 'browse') return renderBrowse();
   if (r.name === 'texts') return renderTexts();
   if (r.name === 'history') return renderHistory();
+  if (r.name === 'styleguide') return renderStyleguide();
   return renderDesk();
 }
 
@@ -1683,6 +1699,107 @@ function renderTextList() {
     || `<li class="muted" style="padding:6px 9px;font-size:12.5px">No texts yet</li>`;
   const tc = $('#texts-count');
   if (tc) { tc.hidden = !all.length; tc.textContent = all.length; }
+}
+
+// ---------- Hidden Styleguide (#/styleguide) ----------
+function renderStyleguide() {
+  setBar('Design System', 'Crisp Paper & Ink · Tokens & Components', `<a class="btn ghost sm" href="#/desk">${ICON.back}<span class="lbl">Back to Desk</span></a>`);
+  const curTheme = db.settings.theme || 'system';
+  const curFont = db.settings.arFont || 'amiri';
+  const swatches = [
+    ['Canvas', '--bg-canvas', 'Primary window stage'],
+    ['Surface', '--bg-surface', 'Opaque reading & cards'],
+    ['Subtle', '--bg-subtle', 'Tonal wells & inputs'],
+    ['Sidebar', '--bg-sidebar', 'Native vibrancy fallback'],
+    ['Ink 1', '--ink-1', 'Primary reading ink'],
+    ['Ink 2', '--ink-2', 'Body & definitions'],
+    ['Ink 3', '--ink-3', 'Muted metadata (AA+)'],
+    ['Accent', '--accent', 'Cobalt-Lapis interactive'],
+    ['Known', '--status-known', 'Saved & mastery state'],
+    ['Warn', '--status-warn', 'Selected / sticky word'],
+    ['Danger', '--status-danger', 'Destructive & errors'],
+  ];
+  const iconEntries = Object.entries(ICON);
+  view.innerHTML = `<div class="wrap sg-page">
+    <div class="sg-head">
+      <div>
+        <p class="kicker">Crisp Paper &amp; Ink · Design System</p>
+        <h2 class="sg-title">Typography, Color Roles &amp; Component States</h2>
+      </div>
+      <div class="sg-switchers">
+        <div class="seg" id="sg-theme-seg">
+          ${[['system','Auto'],['light','Light'],['dark','Dark'],['sepia','Sepia']].map(([k,l]) => `<button type="button" class="${curTheme===k?'on':''}" data-quick-theme="${k}">${l}</button>`).join('')}
+        </div>
+        <div class="seg" id="sg-font-seg">
+          ${[['amiri','Classical Amiri'],['naskh','Clean Noto Naskh']].map(([k,l]) => `<button type="button" class="${curFont===k?'on':''}" data-sg-font="${k}">${l}</button>`).join('')}
+        </div>
+      </div>
+    </div>
+
+    <section class="sg-sec">
+      <p class="kicker">Color Roles</p>
+      <div class="sg-swatches">${swatches.map(([name, varName, note]) => `<div class="sg-swatch">
+        <span class="sg-chip" style="background:var(${varName})"></span>
+        <div><strong>${name}</strong><span class="sg-meta">${varName} · ${note}</span></div>
+      </div>`).join('')}</div>
+    </section>
+
+    <section class="sg-sec">
+      <p class="kicker">Arabic Naskh &amp; Latin Type Scale</p>
+      <div class="sg-type-box">
+        <div class="sg-ar-stress">
+          <span class="sg-meta">Harakat Fidelity Stress Test (--ar-lh: 2.05 · Amiri / Noto Naskh)</span>
+          <p class="ar" lang="ar" style="font-size:var(--ar-read);line-height:var(--ar-lh)">﴿يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ وَاللَّهُ هُوَ الْغَنِيُّ الْحَمِيدُ ۝ إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦﴾</p>
+        </div>
+        <div class="sg-scale-rows">
+          <div><span class="sg-meta">Hero 26px</span><p style="font-size:var(--text-2xl);font-weight:600;letter-spacing:-0.02em">Continue Classical Study</p></div>
+          <div><span class="sg-meta">Title 18px</span><p style="font-size:var(--text-lg);font-weight:600">Tafsīr al-Jalālayn · Sūrat Fāṭir</p></div>
+          <div><span class="sg-meta">Base 13.5px</span><p style="font-size:var(--text-base);color:var(--ink-2)">Crisp tabular metadata: 635 pages · 40.3 ms click latency · 97% unassisted</p></div>
+          <div><span class="sg-meta">Arabic Head 32px</span><p class="ar" lang="ar" style="font-size:var(--ar-head);line-height:var(--ar-lh-head)">يُذْهِبْكُمْ · يُنَبِّئُكَ</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sg-sec">
+      <p class="kicker">4/8 px Spacing &amp; Radius Tokens</p>
+      <div class="sg-tokens-grid">
+        <div class="sg-card-panel">
+          ${[4,8,12,16,24,32].map(px => `<div class="sg-space-row"><span class="sg-meta">--sp-${px/4} (${px}px)</span><span class="sg-bar" style="width:${px * 3}px"></span></div>`).join('')}
+        </div>
+        <div class="sg-card-panel sg-radii-row">
+          ${[['xs','4px'],['sm','6px'],['md','8px'],['lg','10px'],['xl','14px']].map(([n,v]) => `<div class="sg-rad-box" style="border-radius:var(--r-${n})"><span>--r-${n}</span><small>${v}</small></div>`).join('')}
+        </div>
+      </div>
+    </section>
+
+    <section class="sg-sec">
+      <p class="kicker">Unified 1.5px Stroke SVG Icons (${iconEntries.length} glyphs · Zero Emojis)</p>
+      <div class="sg-icons">${iconEntries.map(([name, svg]) => `<div class="sg-icon-cell">${svg}<span>${name}</span></div>`).join('')}</div>
+    </section>
+
+    <section class="sg-sec">
+      <p class="kicker">Component Matrix &amp; States</p>
+      <div class="sg-matrix">
+        <div class="sg-row">
+          <button type="button" class="btn primary">${ICON.plus}<span>Primary</span></button>
+          <button type="button" class="btn">${ICON.edit}<span>Secondary</span></button>
+          <button type="button" class="btn ghost">${ICON.copy}<span>Ghost</span></button>
+          <button type="button" class="btn verified-pill">${ICON.check}<span>Verified</span></button>
+          <button type="button" class="btn danger">${ICON.trash}<span>Danger</span></button>
+          <button type="button" class="btn primary" disabled>Disabled</button>
+          <input type="text" class="sg-input" value="ذ ه ب · Search sample" aria-label="Sample input">
+        </div>
+        <div class="sg-state-cards">
+          <div class="state-empty"><div class="state-icon">${ICON.vocab}</div><h3>No saved words yet</h3><p>Click any Arabic word while reading and press S to build your deck.</p><a class="btn sm primary" href="#/texts">Browse texts</a></div>
+          <div class="state-loading"><div class="skel skel-lg"></div><div class="skel skel-md"></div><div class="skel skel-sm"></div><span class="muted">Analyzing morphology &amp; iʿrāb…</span></div>
+          <div class="state-error-banner">${ICON.warn}<span>Ollama is offline at http://127.0.0.1:11434. Start Ollama or switch engines.</span></div>
+        </div>
+      </div>
+    </section>
+  </div>`;
+  $$('[data-sg-font]', view).forEach(b => {
+    b.onclick = () => { db.settings.arFont = b.dataset.sgFont; persist(); applySettings(); renderStyleguide(); };
+  });
 }
 
 // ---------- Desk (Scholar's Studio) ----------
@@ -2323,15 +2440,15 @@ async function renderBookReader(arg) {
       <span class="muted">/ ${book.pageCount}</span>
       <button type="button" class="btn ghost sm" data-act="pdf-next" ${reqPage >= book.pageCount ? 'disabled' : ''} title="Next page (])">›</button>
     </span>`,
-    `<button type="button" class="btn ghost sm" id="pdf-toc-btn" data-act="toggle-pdf-toc" title="Table of Contents" ${outline && outline.length ? '' : 'hidden'}><span class="lbl">Contents</span></button>
-     <button type="button" class="btn ghost sm" data-act="cycle-pdf-filter" title="Eye-comfort page filter (Original / Sepia / Night)"><span class="lbl">${filterLabel}</span></button>
+    `<button type="button" class="btn ghost sm" id="pdf-toc-btn" data-act="toggle-pdf-toc" title="Table of Contents" ${outline && outline.length ? '' : 'hidden'}>${ICON.toc}<span class="lbl">Contents</span></button>
+     <button type="button" class="btn ghost sm" data-act="cycle-pdf-filter" title="Eye-comfort page filter (Original / Sepia / Night)">${ICON.filter}<span class="lbl">${filterLabel}</span></button>
      <span class="pdf-zoom-grp">
-       <button type="button" class="btn ghost sm" data-act="pdf-zoom-out" title="Zoom out">−</button>
-       <span id="pdf-zoom-lbl" class="muted" style="font-size:11.5px;min-width:34px;text-align:center">${zoomPct}%</span>
-       <button type="button" class="btn ghost sm" data-act="pdf-zoom-in" title="Zoom in">+</button>
+       <button type="button" class="icon-btn sm" data-act="pdf-zoom-out" title="Zoom out" aria-label="Zoom out">${ICON.zoomOut}</button>
+       <span id="pdf-zoom-lbl" class="pdf-zoom-lbl">${zoomPct}%</span>
+       <button type="button" class="icon-btn sm" data-act="pdf-zoom-in" title="Zoom in" aria-label="Zoom in">${ICON.zoomIn}</button>
      </span>
      <button type="button" class="btn sm ${isVerifiedAlready ? 'verified-pill' : 'primary'}" id="pdf-verify-btn" data-act="verify-book-page" title="Run Gemma 4 Hybrid Visual OCR on this page for 99.8% accuracy (cached forever) (V)">
-       <span class="lbl">${isVerifiedAlready ? '✓ Gemma 4' : '✨ Verify Page'}</span>
+       ${isVerifiedAlready ? ICON.check : ICON.sparkle}<span class="lbl">${isVerifiedAlready ? 'Gemma 4' : 'Verify Page'}</span>
      </button>`,
     isAr(book.title)
   );
@@ -2411,7 +2528,7 @@ function renderPdfToc() {
   if (!el || !curBook) return;
   const list = curBook.outline || [];
   if (!list.length) { el.innerHTML = '<p class="muted" style="padding:14px;font-size:12.5px">No PDF table of contents.</p>'; return; }
-  el.innerHTML = `<div class="pdf-toc-head"><span>Contents</span><button type="button" class="icon-btn sm" data-act="toggle-pdf-toc">✕</button></div>
+  el.innerHTML = `<div class="pdf-toc-head"><span>Contents</span><button type="button" class="icon-btn sm" data-act="toggle-pdf-toc" aria-label="Close contents">${ICON.close}</button></div>
     <ul class="pdf-toc-list">${list.map(it => {
       const active = it.page === curBook.page ? ' aria-current="page"' : '';
       return `<li style="--d:${Math.min(3, it.depth || 0)}"><a href="#/book/${encodeURIComponent(curBook.book.id)}/${it.page}"${active}${isAr(it.title) ? ' lang="ar" dir="rtl"' : ''}>
@@ -2429,7 +2546,7 @@ function applyBookOverlay(overlay, { fromVerify = false } = {}) {
   if (vBtn) {
     vBtn.disabled = false;
     vBtn.className = `btn sm ${overlay.verified ? 'verified-pill' : 'primary'}`;
-    vBtn.querySelector('.lbl').textContent = overlay.verified ? '✓ Gemma 4' : '✨ Verify Page';
+    vBtn.innerHTML = `${overlay.verified ? ICON.check : ICON.sparkle}<span class="lbl">${overlay.verified ? 'Gemma 4' : 'Verify Page'}</span>`;
   }
 
   const ovEl = $('#pdf-overlay');
@@ -2722,7 +2839,7 @@ function renderReview() {
       : folder && T.paused(scope) ? 'Reviews for this folder are paused.'
       : pool.length ? 'Nothing due right now.' : folder ? 'This folder has no cards yet.' : 'Save words from a text to start reviewing.';
     view.innerHTML = `<div class="review"><div class="done-card">
-      <div class="num">${session.reviewed ? '✓' : '—'}</div>
+      <div class="done-icon">${session.reviewed ? ICON.check : ICON.review}</div>
       <p>${msg}</p>
       ${next ? `<p class="muted">Next card ${dueLabel(next)}.</p>` : ''}
       <div class="done-actions">${folder ? `<a class="btn" href="#/vocab/${encodeURIComponent(scope)}">Back to <bdi>${esc(folder.name)}</bdi></a>${pool.length ? `<a class="btn ghost" href="#/browse/${encodeURIComponent(scope)}">Browse the folder</a>` : ''}` : `<a class="btn" href="#/desk">Back to desk</a>`}</div>
@@ -2851,7 +2968,7 @@ function renderLearn() {
             return `<button type="button" class="drill-choice${cls}" data-act="drill-pick" data-choice="${esc(c)}" ${revealed ? 'disabled' : ''}>${esc(c)}</button>`;
           }).join('')}</div>
           ${revealed ? `<div class="drill-feedback">
-            <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? '✓ That’s the meaning here.' : `Meaning here: ${esc(q.correct)}`}</p>
+            <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? `${ICON.check}<span>That’s the meaning here.</span>` : `Meaning here: ${esc(q.correct)}`}</p>
             ${q.dictSense ? `<p class="muted" style="margin:4px 0 0">Dictionary entry for this form: ${esc(q.dictSense)}</p>` : ''}
             ${gradeBarHtml(it.skillId, 'root', it.skillKey, isRight ? 3 : 1)}
           </div>` : ''}
@@ -2890,7 +3007,7 @@ function renderLearn() {
             return `<button type="button" class="drill-choice${cls}" data-act="drill-pick" data-choice="${esc(c)}" ${revealed ? 'disabled' : ''}>${esc(c)}</button>`;
           }).join('')}</div>
           ${revealed ? `<div class="drill-feedback">
-            <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? '✓ Spot on.' : `Correct form: ${esc(q.correct)}`}</p>
+            <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? `${ICON.check}<span>Spot on.</span>` : `Correct form: ${esc(q.correct)}`}</p>
             ${isLastSub ? gradeBarHtml(it.skillId, 'sarf', it.skillKey, isRight ? 3 : 1) : `<button type="button" class="btn primary" data-act="drill-next-q">Next example →</button>`}
           </div>` : ''}
         </div>` : `<div class="drill-feedback">${gradeBarHtml(it.skillId, 'sarf', it.skillKey, 3)}</div>`}
@@ -2918,7 +3035,7 @@ function renderLearn() {
           return `<button type="button" class="drill-choice ar-choice${cls}" lang="ar" data-act="drill-pick" data-choice="${esc(c)}" ${revealed ? 'disabled' : ''}>${esc(c)}</button>`;
         }).join('')}</div>
         ${revealed ? `<div class="drill-feedback">
-          <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? '✓ Exact harakat.' : `Correct reading: <span class="ar" lang="ar">${esc(it.vocalized)}</span>`}</p>
+          <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? `${ICON.check}<span>Exact harakat.</span>` : `Correct reading: <span class="ar" lang="ar">${esc(it.vocalized)}</span>`}</p>
           ${it.meaningHere ? `<p class="muted" style="margin:4px 0 0"><strong>Meaning here:</strong> ${esc(it.meaningHere)}</p>` : ''}
           ${it.contextNote ? `<p class="muted" style="margin:4px 0 0">${esc(it.contextNote)}</p>` : ''}
           ${gradeBarHtml(it.skillId, 'tashkil', it.skillKey, isRight ? 3 : 1)}
@@ -2937,7 +3054,7 @@ function renderLearn() {
     const doneN = learnSession.graded || 0;
     setBar('Learn', 'Session complete', `<button type="button" class="btn ghost sm" data-act="learn-exit">Back to Learn</button>`);
     view.innerHTML = `<div class="review"><div class="done-card">
-      <div class="num">${doneN ? '✓' : '—'}</div>
+      <div class="done-icon">${doneN ? ICON.check : ICON.learn}</div>
       <p>${doneN ? `Trained ${plural(doneN, 'weak spot')}. Schedules updated.` : 'No drills left right now.'}</p>
       <div class="done-actions">
         <button type="button" class="btn primary" data-act="learn-exit">Back to weak spots</button>
@@ -3838,7 +3955,7 @@ window.qamus = {
     if (curBook && curBook.book.id === bookId && curBook.page === page) {
       curBook.verifying = false;
       const vBtn = $('#pdf-verify-btn');
-      if (vBtn) { vBtn.disabled = false; vBtn.querySelector('.lbl').textContent = '✨ Verify Page'; }
+      if (vBtn) { vBtn.disabled = false; vBtn.innerHTML = `${ICON.sparkle}<span class="lbl">Verify Page</span>`; }
     }
     toast('Verification failed: ' + (msg || 'Unknown error'));
   },
