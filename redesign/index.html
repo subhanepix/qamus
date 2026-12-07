@@ -3,25 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Qamus Studio</title>
-  <meta name="theme-color" content="#f2efe8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0d0f14" media="(prefers-color-scheme: dark)">
+  <title>Qamus</title>
+  <meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111215" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="../icon-512.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="desk" id="desk">
-    <!-- Floating Liquid Glass Sidebar -->
+    <!-- Native macOS Vibrancy Sidebar -->
     <aside class="side" id="side" aria-label="Library">
       <div class="side-top-row">
         <a href="#/desk" class="side-head" id="home-link" title="Home (Desk)" aria-label="Qamus, go to the Desk">
           <span class="mark" lang="ar" aria-hidden="true">ق</span>
           <span class="side-brand">
             <span class="side-title">Qamus</span>
-            <span class="side-tag">Studio</span>
           </span>
         </a>
         <button type="button" class="icon-btn focus-btn" data-act="toggle-focus" title="Toggle Focus Mode (⌘\)" aria-label="Toggle Focus Mode">
@@ -36,7 +33,7 @@
       </button>
 
       <nav class="side-nav" aria-label="Sections">
-        <span class="nav-group-lbl">Studio</span>
+        <span class="nav-group-lbl">Workspace</span>
         <a href="#/desk" class="nav-item" data-route="desk">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z"/></svg>
           <span>Desk</span>
@@ -52,7 +49,7 @@
           <span class="count muted-count" id="books-count" hidden></span>
         </a>
 
-        <span class="nav-group-lbl">Mastery</span>
+        <span class="nav-group-lbl">Study</span>
         <a href="#/review" class="nav-item" data-route="review">
           <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="5" width="13" height="10" rx="1.5"/><path d="M6.5 3h7"/></svg>
           <span>Review</span>
@@ -95,7 +92,7 @@
           <div class="quick-themes" role="group" aria-label="Quick Theme">
             <button type="button" class="qt-dot qt-light" data-quick-theme="light" title="Light (Warm Alabaster)" aria-label="Light theme"></button>
             <button type="button" class="qt-dot qt-dark" data-quick-theme="dark" title="Dark (Obsidian Studio)" aria-label="Dark theme"></button>
-            <button type="button" class="qt-dot qt-sepia" data-quick-theme="sepia" title="Manuscript (Candlelit Vellum)" aria-label="Manuscript theme"></button>
+            <button type="button" class="qt-dot qt-sepia" data-quick-theme="sepia" title="Sepia (Warm Paper)" aria-label="Manuscript theme"></button>
           </div>
           <button type="button" class="icon-btn" id="open-settings" title="Appearance & Sync" aria-label="Appearance and sync settings">
             <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.5"/><path d="M10 2.5v2m0 11v2m7.5-7.5h-2m-11 0h-2m12.8-5.3-1.4 1.4m-7.8 7.8-1.4 1.4m10.6 0-1.4-1.4M6.1 6.1 4.7 4.7"/></svg>
@@ -114,6 +111,10 @@
           <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/></svg>
         </button>
         <div class="crumbs" id="crumbs"></div>
+        <button type="button" class="study-toggle" id="study-toggle" data-act="toggle-study" aria-pressed="false" title="Study mode (⌘⇧S): reveal the root, then the form, then the meaning">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5 10 3l7 3.5-7 3.5z"/><path d="M6 8.2v4.1c0 1.2 1.8 2.2 4 2.2s4-1 4-2.2V8.2"/></svg>
+          <span>Study</span>
+        </button>
         <div class="stage-actions" id="stage-actions"></div>
       </header>
       <div class="stage-body" id="view"></div>
@@ -167,6 +168,11 @@
         <kbd>esc</kbd>
       </div>
       <ul class="palette-list" id="palette-list" role="listbox"></ul>
+      <div class="palette-foot">
+        <span><kbd>↵</kbd> open</span>
+        <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+        <span><kbd>esc</kbd> close</span>
+      </div>
     </div>
   </div>
 
@@ -178,16 +184,15 @@
         <button type="button" data-v="system">Auto</button>
         <button type="button" data-v="light">Light</button>
         <button type="button" data-v="dark">Dark</button>
-        <button type="button" data-v="sepia">Manuscript</button>
+        <button type="button" data-v="sepia">Sepia</button>
       </div>
     </div>
     <div class="pop-row">
-      <span class="pop-label">Arabic type</span>
+      <span class="pop-label">Arabic Naskh font</span>
       <div class="seg" data-setting="arFont">
-        <button type="button" data-v="amiri" class="ar-sample amiri">Amiri</button>
-        <button type="button" data-v="decotype" class="ar-sample decotype">DecoType</button>
-        <button type="button" data-v="naskh" class="ar-sample naskh">Naskh</button>
-        <button type="button" data-v="system" class="ar-sample sys">System</button>
+        <button type="button" data-v="amiri" class="ar-sample amiri" title="Classical traditional Naskh (Amiri)">Classical</button>
+        <button type="button" data-v="naskh" class="ar-sample naskh" title="Clean modern Naskh (Noto Naskh Arabic)">Clean</button>
+        <button type="button" data-v="system" class="ar-sample sys" title="macOS Geeza Pro">System</button>
       </div>
     </div>
     <div class="pop-row">
@@ -205,6 +210,22 @@
         <button type="button" data-v="smart" title="Hint on saved words, repeat lookups, and roots you already know">Smart</button>
         <button type="button" data-v="always" title="Show root/pattern clue before revealing any word">Always</button>
         <button type="button" data-v="off" title="Show definitions immediately with no recall gate">Off</button>
+      </div>
+    </div>
+    <div class="pop-row">
+      <span class="pop-label">Study mode <span class="muted" style="font-weight:400">(⌘⇧S)</span></span>
+      <div class="seg" data-learn-setting="study">
+        <button type="button" data-v="on" title="Reveal a clicked word's root first, then its form, then its meaning">On</button>
+        <button type="button" data-v="off" title="Show everything at once">Off</button>
+      </div>
+    </div>
+    <div class="pop-row">
+      <span class="pop-label">Weekly Learn goal</span>
+      <div class="seg" data-learn-setting="goal">
+        <button type="button" data-v="off">Off</button>
+        <button type="button" data-v="3">3</button>
+        <button type="button" data-v="5">5</button>
+        <button type="button" data-v="7">7</button>
       </div>
     </div>
     <div class="pop-sep"></div>
