@@ -568,6 +568,54 @@ export function bucketsFor(feats, rType = 'sound') {
   return BUCKETS.filter(b => b.match(feats, rType)).map(b => b.id);
 }
 
+// How much a word actually exercises a bucket's rule, from 0 (the plainest form, e.g. قَالَ for "hollow") to 1.
+// A click on a 0 form is never evidence of a ṣarf weakness: if it tripped you, it was the word, not the form.
+const is3msg = f => f.person === 3 && f.gender === 'm' && f.number === 'sg';
+const isPlainBase = f => f.voice !== 'passive' && is3msg(f) && (f.tense === 'past' || (f.tense === 'present' && (!f.mood || f.mood === 'indicative')));
+const consonantSuffixPast = f => f.tense === 'past' && (f.person === 1 || f.person === 2 || (f.gender === 'f' && f.number === 'pl'));
+
+export function bucketMarkedness(bucketId, f, rt = 'sound') {
+  if (!f || f.proper) return 0;
+  switch (bucketId) {
+    case 'fem-dual':
+    case 'fem-2sg':
+    case 'passive':
+      return 1;
+    case 'hollow':
+    case 'defective':
+    case 'doubled':
+      if (f.voice === 'passive' || f.mood === 'jussive' || f.tense === 'imperative' || consonantSuffixPast(f)) return 1;
+      if (isPlainBase(f) && !f.attachedPronoun) return 0;
+      return 0.5;
+    case 'assimilated':
+      // وَجَدَ is as plain as كَتَبَ; the dropped و of يَجِدُ is the rule.
+      return f.tense === 'past' && !f.attachedPronoun ? 0 : 0.7;
+    case 'form-ii-iv':
+      if (f.form === 'IV' && f.tense !== 'past') return 0.8;
+      return isPlainBase(f) && f.tense === 'past' ? 0.25 : 0.6;
+    case 'form-v-x':
+      return isPlainBase(f) && f.tense === 'past' ? 0.4 : 0.7;
+    case 'imperative':
+      return 0.7;
+    case 'jussive-subj':
+      return 0.8;
+    case 'attached-pron': {
+      const p = String(f.attachedPronoun || '');
+      if (!p) return 0;
+      // ـه / ـها on a noun is read at a glance; plural and dual objects on verbs are where readers slip.
+      if (f.tense === 'noun' && /^(?:ه|ها|ي)$/.test(p)) return 0.25;
+      return /^(?:هما|هم|هن|كما|كم|كن|نا)$/.test(p) ? 0.8 : 0.5;
+    }
+    case 'proclitics': {
+      const pro = f.proclitics || [];
+      if (pro.some(x => ['لِ', 'لْ', 'لَ', 'سَ', 'كَ'].includes(x))) return 0.6;
+      return 0.2;
+    }
+    default:
+      return 0.5;
+  }
+}
+
 // 1st person (أنا / نحن) and the 2nd dual (أنتما) have one form for both genders.
 const commonGender = f => f.person === 1 || (f.person === 2 && f.number === 'dual');
 

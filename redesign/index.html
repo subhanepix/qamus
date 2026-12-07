@@ -114,6 +114,10 @@
           <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/></svg>
         </button>
         <div class="crumbs" id="crumbs"></div>
+        <button type="button" class="study-toggle" id="study-toggle" data-act="toggle-study" aria-pressed="false" title="Study mode (⌘⇧S): reveal the root, then the form, then the meaning">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5 10 3l7 3.5-7 3.5z"/><path d="M6 8.2v4.1c0 1.2 1.8 2.2 4 2.2s4-1 4-2.2V8.2"/></svg>
+          <span>Study</span>
+        </button>
         <div class="stage-actions" id="stage-actions"></div>
       </header>
       <div class="stage-body" id="view"></div>
@@ -205,6 +209,22 @@
         <button type="button" data-v="smart" title="Hint on saved words, repeat lookups, and roots you already know">Smart</button>
         <button type="button" data-v="always" title="Show root/pattern clue before revealing any word">Always</button>
         <button type="button" data-v="off" title="Show definitions immediately with no recall gate">Off</button>
+      </div>
+    </div>
+    <div class="pop-row">
+      <span class="pop-label">Study mode <span class="muted" style="font-weight:400">(⌘⇧S)</span></span>
+      <div class="seg" data-learn-setting="study">
+        <button type="button" data-v="on" title="Reveal a clicked word's root first, then its form, then its meaning">On</button>
+        <button type="button" data-v="off" title="Show everything at once">Off</button>
+      </div>
+    </div>
+    <div class="pop-row">
+      <span class="pop-label">Weekly Learn goal</span>
+      <div class="seg" data-learn-setting="goal">
+        <button type="button" data-v="off">Off</button>
+        <button type="button" data-v="3">3</button>
+        <button type="button" data-v="5">5</button>
+        <button type="button" data-v="7">7</button>
       </div>
     </div>
     <div class="pop-sep"></div>

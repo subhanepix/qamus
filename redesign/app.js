@@ -5,7 +5,7 @@ import {
   initEngine, onEngineUpdate, state, resolveQuery, suggestions, glossFor, loadHw,
   uniqParses, rootLabel, stripHead, defHtml, arHtml, esc, plain, norm, isAr,
   laneKey, loadLaneEntries, arKeysFor, arShard, arHead, AR_IDS, AR_DICTS, VERB_PATTERNS,
-  searchEnglish, shortGloss, hasTashkeel, nearestMatches,
+  searchEnglish, shortGloss, hasTashkeel, nearestMatches, hwHave,
 } from '../engine.js';
 import {
   getScaffoldMode, setScaffoldMode,
@@ -15,6 +15,10 @@ import {
   attachNativeStore, markGateSeen, markProperNoun, isProperWord,
   recordEncounter, enrichEncounter, setEncounterTrip, getEncounter, flagEncounter,
   scheduleSkill, previewSkillInterval, rankWeakSpots, buildLearnSession, learnDueCount, compactRoot,
+  getStudyMode, setStudyMode, getWeeklyGoal, setWeeklyGoal, setCardsProvider, isRootKnown,
+  recordProbeResult, gradeDecode, learnRootIds, recordPageRead, estimateCoverage, previewNewRoots,
+  logCoverage, coverageTrend, noteFluentPage, takeMilestoneNote, recordSessionDone, weeklyProgress, learnDb,
+  persistLearn, hwGloss,
 } from './learn.js';
 import { ROOT_TYPE_META } from './sarf.js';
 
@@ -40,6 +44,8 @@ const SYNC_URL = lsGet('qamus.syncUrl') ?? 'https://qamus-sync.subhansajid360.wo
 const INBOX = 'f_inbox';
 const VALID_SOURCES = new Set(['hw', 'wikt', 'lane', 'lexicon', 'mufradat', 'mukhtar', 'custom']);
 const clip = (s, max = 2048) => String(s || '').trim().slice(0, max);
+// Learn's coverage estimate for your next page (filled in by refreshCoverage).
+let coverageState = { key: '', loading: false, pct: null, label: '', preview: [], at: 0 };
 
 // Desk-only state (reading texts & Desk appearance) stays in localStorage;
 // vocabulary cards, folders, SRS reviews, and lookup history live in shared QamusStore + QamusSync.
@@ -117,6 +123,7 @@ function targetSaveFolder() {
   const saved = lsGet('qamus.lastFolder');
   return saved && liveFolders().some(f => f.id === saved) ? saved : INBOX;
 }
+setCardsProvider(() => liveCards());
 function liveCards() {
   if (!Store) return db.cards || [];
   const revs = Store.doc.reviews || {};
@@ -384,6 +391,32 @@ function applySettings() {
   $$('#settings .seg[data-learn-setting="scaffold"] button').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.v === scMode));
   });
+  const study = getStudyMode();
+  $$('#settings .seg[data-learn-setting="study"] button').forEach(b => {
+    b.setAttribute('aria-pressed', String((b.dataset.v === 'on') === study));
+  });
+  const goal = getWeeklyGoal();
+  $$('#settings .seg[data-learn-setting="goal"] button').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.v === 'off' ? !goal.on : goal.on && +b.dataset.v === goal.size));
+  });
+  const st = $('#study-toggle');
+  if (st) {
+    st.setAttribute('aria-pressed', String(study));
+    st.classList.toggle('on', study);
+  }
+}
+
+function toggleStudyMode() {
+  const on = !getStudyMode();
+  setStudyMode(on);
+  applySettings();
+  // The word on screen switches too: back to its root in study mode, fully open without.
+  if (cur?.model && cur.encounterId && !cur.scaffold?.gated) {
+    cur.studyStep = on ? 1 : 0;
+    renderInspector();
+    renderGrammarTray();
+  }
+  toast(on ? 'Study mode on: root → form → meaning' : 'Study mode off');
 }
 
 function toggleFocus() {
@@ -408,6 +441,13 @@ onEngineUpdate(stage => {
   el.lastElementChild.textContent = STAGE_LABEL[stage] || stage;
   // A lookup made before Wiktionary arrived may be missing entries: refresh it quietly.
   if (stage === 'full' && cur?.stage && cur.stage !== 'full') lookup(cur.q, cur.ctx, { quiet: true, keepStack: true });
+  // Learn needs Hans Wehr (decode words) and morphology (coverage): redraw it once each arrives.
+  // Stages can be skipped (cached data jumps straight ahead), so redraw on any stage past the index.
+  if (atLeast('hw') && !learnSession) {
+    const rn = route().name;
+    if (rn === 'learn') renderLearn();
+    else if (rn === 'desk' && atLeast('morph')) refreshCoverage(true);
+  }
 });
 
 // ---------- Lookup model ----------
@@ -698,6 +738,62 @@ function pageUniqueWords() {
   return new Set(tokens.map(t => norm(t.w)).filter(Boolean)).size;
 }
 
+// Reading a page past without clicking a word is what makes it "known" for the coverage estimate.
+let pageRead = null;
+function flushPageRead() {
+  if (!pageRead) return;
+  const { key, words, openedAt, pct, title } = pageRead;
+  pageRead = null;
+  const counted = recordPageRead({ pageKey: key, words, tapped: pageTapped(key), dwellMs: Date.now() - openedAt });
+  if (counted && pct >= 98) noteFluentPage({ pageKey: key, title, pct });
+}
+
+function startPageRead() {
+  const key = curPageKey();
+  if (!key || !tokens.length || pageRead?.key === key) return;
+  flushPageRead();
+  const words = [...new Set(tokens.map(t => norm(t.w)).filter(Boolean))];
+  const pct = state.M ? estimateCoverage(words).pct : null;
+  const title = curText ? curText.title : (curBook ? `${curBook.book.title} · p.${curBook.page}` : '');
+  pageRead = { key, words, openedAt: Date.now(), pct, title };
+  learnDb.lastRead = { pageKey: key, at: Date.now() };
+  persistLearn();
+  const el = $('#page-cov-stat');
+  if (el && pct != null) {
+    el.hidden = false;
+    el.textContent = `≈${pct}% known`;
+    el.title = 'Estimated share of this page’s words you can read on your own (goal 98%)';
+  }
+  if (curBook) renderNextPagePreview();
+}
+window.addEventListener('pagehide', flushPageRead);
+
+// Under a book page: the few new roots waiting on the next one.
+let nextPreviewKey = '';
+function renderNextPagePreview() {
+  const book = curBook;
+  if (!book || book.page >= book.book.pageCount) return;
+  const key = `${book.book.id}:${book.page + 1}`;
+  if (nextPreviewKey === key) return;
+  nextPreviewKey = key;
+  fetch(`/api/books/${encodeURIComponent(book.book.id)}/page/${book.page + 1}/overlay`)
+    .then(r => (r.ok ? r.json() : null))
+    .then(ov => {
+      if (!ov || curBook !== book) return;
+      const words = (ov.tokens || []).map(t => t.w);
+      if (words.length < 8) return;
+      const { pct } = estimateCoverage(words);
+      const roots = previewNewRoots(words, { texts: db.texts || [], n: 3 });
+      const mount = $('#next-preview-mount');
+      if (!mount || !roots.length) return;
+      mount.innerHTML = `<div class="next-preview">
+        <span class="np-lbl">Next page ≈${pct}% · new roots</span>
+        ${roots.map(r => `<button type="button" class="np-root" data-q="${esc(r.letters)}" title="${esc(r.hint || '')}"><span class="ar" lang="ar">${esc(r.letters)}</span></button>`).join('')}
+      </div>`;
+    })
+    .catch(() => {});
+}
+
 function updatePageIndependenceUI(tappedNorm = '') {
   if (!tokens.length) return;
   const pageKey = curPageKey();
@@ -853,10 +949,11 @@ async function lookup(q, ctx = {}, opts = {}) {
     updateLearnBadge();
   }
 
+  const studyStep = opts.quiet ? (cur?.studyStep || 0) : (encounterId && getStudyMode() && !scaffold?.gated ? 1 : 0);
   cur = {
     q, ctx, model, stage: state.readyStage, loading: false,
     analysis: opts.quiet ? cur?.analysis : null,
-    profile, rootFamily, scaffold, encounterId,
+    profile, rootFamily, scaffold, encounterId, studyStep,
   };
   renderInspector();
   if (route().name === 'entry' && route().arg === q) renderEntry(q);
@@ -1170,7 +1267,7 @@ function renderGrammarTray() {
   const chev = trayCollapsed ? '▴' : '▾';
 
   // Respect the anti-crutch Recall Gate: don't spoil the English answer in the bottom Grammar tray while gated!
-  if (cur?.scaffold?.gated) {
+  if (cur?.scaffold?.gated || studyLayered()) {
     const readyLbl = a && typeof a === 'object' && !a.error && !a.partial
       ? 'Grammar ready · waiting for recall'
       : a === 'pending' || a?.partial
@@ -1346,6 +1443,9 @@ function entryHtml(m, { full }) {
   const rf = cur?.model === m ? cur?.rootFamily : null;
   const scaf = !full && cur?.model === m ? cur?.scaffold : null;
   const isGated = !!scaf?.gated;
+  // Study mode: root first, then the form, then the meaning. How far you open it says what tripped you.
+  const studyStep = !full && !isGated && cur?.model === m ? (cur?.studyStep || 0) : 0;
+  const layered = studyStep > 0 && studyStep < 3;
 
   if (asWritten) pills.push(`<span class="pill">as written <span class="ar">${esc(asWritten)}</span></span>`);
   for (const r of m.roots) pills.push(`<button type="button" class="pill accent" data-q="${esc(r.letters)}" title="Open root">root <span class="ar">${esc(r.letters)}</span></button>`);
@@ -1368,19 +1468,21 @@ function entryHtml(m, { full }) {
   </div>${pills.length ? `<div class="hw-meta">${pills.join('')}</div>` : ''}`;
 
   let parseDockHtml = '';
-  if (m.parses.length && (!isGated || scaf.hintLevel >= 1)) {
+  if (m.parses.length && (!isGated || scaf.hintLevel >= 1) && (!layered || studyStep >= 2)) {
     const [p0, ...rest] = m.parses;
     parseDockHtml = `<div class="hw-parse-dock">
       <div class="parse">
-        <div class="parse-row">${p0.segments.map(s => `<span class="mseg${s.role === 'stem' ? ' stem' : ''}"><span class="ar">${esc(s.ar)}</span><span class="gl">${isGated ? esc(s.role) : esc(s.gloss)}</span></span>`).join('')}</div>
-        ${!isGated && rest.length ? `<div class="parse-alt">Also: ${rest.map(p => `<span class="ar" style="font-size:15px">${esc(p.segments.map(s => s.ar).join('+'))}</span> <span>${esc(p.gloss.slice(0, 60))}</span>`).join(' · ')}</div>` : ''}
+        <div class="parse-row">${p0.segments.map(s => `<span class="mseg${s.role === 'stem' ? ' stem' : ''}"><span class="ar">${esc(s.ar)}</span><span class="gl">${isGated || layered ? esc(s.role) : esc(s.gloss)}</span></span>`).join('')}</div>
+        ${!isGated && !layered && rest.length ? `<div class="parse-alt">Also: ${rest.map(p => `<span class="ar" style="font-size:15px">${esc(p.segments.map(s => s.ar).join('+'))}</span> <span>${esc(p.gloss.slice(0, 60))}</span>`).join(' · ')}</div>` : ''}
       </div>
     </div>`;
   }
 
   parts.push(`${back}<div class="hw-hero-card">${heroHeadHtml}${parseDockHtml}</div>`);
 
-  if (!isGated && (prof?.guidance || prof?.saveNudge)) {
+  if (layered) parts.push(studyStepHtml(m, studyStep, rf));
+
+  if (!isGated && !layered && (prof?.guidance || prof?.saveNudge)) {
     parts.push(`<div class="learn-guidance">
       ${prof.guidance ? `<span>${esc(prof.guidance)}</span>` : ''}
       ${prof.saveNudge && !primarySaved ? `<div class="learn-nudge-row"><span>${esc(prof.saveNudge)}</span><button type="button" class="btn sm" data-act="save-primary">${ICON.save}<span>Save</span></button></div>` : ''}
@@ -1418,7 +1520,7 @@ function entryHtml(m, { full }) {
   if (m.retry) parts.push(`<p class="muted" style="font-size:12.5px;margin:8px 0 0">No direct match for <span class="ar">${esc(m.retry.from)}</span>; showing <span class="ar">${esc(m.retry.word)}</span> ${m.retry.why === 'al' ? 'without the leading ال' : 'without the emphatic نّ'}.</p>`);
 
   // Card 2: Lead Meaning IMMEDIATELY above the fold
-  if (m.answers.length) {
+  if (m.answers.length && !layered) {
     const ansHtml = m.answers.map((a, i) => `<div class="answer${i === 0 ? ' lead' : ''}${full ? '' : ' clamp'}">
       <div class="answer-head"><span class="ar">${esc(a.head)}</span>${a.tr ? `<span class="tr">${esc(a.tr)}</span>` : ''}<span class="pill" style="height:20px;font-size:11px">${esc(a.label)}</span><span style="margin-left:auto">${saveBtn(a)}</span></div>
       <div class="def">${a.html}</div></div>`).join('');
@@ -1428,7 +1530,7 @@ function entryHtml(m, { full }) {
   }
 
   // Quick Lexicon Jump Bar
-  if (!isGated && m.sources) {
+  if (!isGated && !layered && m.sources) {
     const srcChips = [];
     if (m.sources.roots?.length) srcChips.push(['hw', 'Hans Wehr']);
     if (m.sources.laneKeys?.length) srcChips.push(['lane', 'Lane']);
@@ -1442,7 +1544,7 @@ function entryHtml(m, { full }) {
   }
 
   // Pillar 3: Root-Family Mastery Map
-  if (!isGated && rf && rf.familyChips.length > 1) {
+  if (!isGated && !layered && rf && rf.familyChips.length > 1) {
     parts.push(`<div class="block"><div class="root-map">
       <div class="rm-head">
         <span class="rm-title">Root family <span class="ar" lang="ar">${esc(rf.letters)}</span></span>
@@ -1456,7 +1558,7 @@ function entryHtml(m, { full }) {
   // Quiet Study Context Footer (sentence quote + trip reflection tucked cleanly below lead meaning)
   if (ctx.sentence) {
     let tripChipsHtml = '';
-    if (!isGated && cur?.model === m && cur?.encounterId) {
+    if (!isGated && !layered && cur?.model === m && cur?.encounterId) {
       const enc = getEncounter(cur.encounterId);
       const activeTrip = enc?.tripExplicit ? enc.trip : null;
       const chips = [
@@ -1476,13 +1578,67 @@ function entryHtml(m, { full }) {
     </div>`);
   }
 
-  if (!isGated && (full || (route().name !== 'text' && route().name !== 'book'))) {
+  if (!isGated && !layered && (full || (route().name !== 'text' && route().name !== 'book'))) {
     parts.push(aiBlock(ctx));
   }
 
-  parts.push(`<div class="block">${isGated ? '' : sourcesHtml(m, full)}</div>`);
+  parts.push(`<div class="block">${isGated || layered ? '' : sourcesHtml(m, full)}</div>`);
   return full ? `<div class="entry-view">${parts.join('')}</div>` : parts.join('');
 }
+
+// Study mode card: step 1 shows the root and its core sense, step 2 adds the form; the meaning comes last.
+function studyStepHtml(m, step, rf) {
+  const r0 = m.roots?.[0];
+  const rootE = r0 ? state.byId.get(r0.id) : null;
+  // A 5+ letter "root" is a loanword or a one-word family: its gloss is just the answer, so leave it out.
+  const lone = r0 && String(r0.letters || '').replace(/\s/g, '').length > 4;
+  const core = rootE && !lone ? hwGloss(stripHead(rootE), rootE[6] || '', 14) : '';
+  const formInfo = rf?.formInfo || null;
+  const p0 = m.parses?.[0] || null;
+  const formLine = step >= 2
+    ? [formInfo ? `Form ${esc(formInfo.roman)} <span class="ar" lang="ar">${esc(formInfo.wazn)}</span> · ${esc(formInfo.sense)}` : '',
+      p0?.segments?.length > 1 ? p0.segments.map(sg => `<span class="ar" lang="ar">${esc(sg.ar)}</span> <span class="muted">${esc(sg.role)}</span>`).join(' + ') : '']
+      .filter(Boolean).map(x => `<p class="study-form">${x}</p>`).join('')
+    : '';
+  return `<div class="study-card" data-step="${step}">
+    <div class="study-head">
+      <span class="study-kicker">Study mode · ${step === 1 ? 'the root' : 'the form'}</span>
+      <span class="study-steps" aria-label="Step ${step} of 3"><i class="on"></i><i class="${step >= 2 ? 'on' : ''}"></i><i></i></span>
+    </div>
+    ${r0 ? `<p class="study-root"><span class="ar" lang="ar">${esc(r0.letters)}</span>${core ? ` <span class="study-core">${esc(core)}</span>` : lone ? ` <span class="study-core muted">a borrowed or one-word root: no family to build from</span>` : ''}</p>` : ''}
+    ${formLine}
+    <p class="study-ask">${step === 1 ? 'Can you work it out from the root and the sentence?' : 'Does the form make it click?'}</p>
+    <div class="study-actions">
+      <button type="button" class="btn sm primary" data-act="study-got">Got it</button>
+      ${step === 1 ? `<button type="button" class="btn sm" data-act="study-form">Show form</button>` : ''}
+      <button type="button" class="btn sm" data-act="study-meaning">Show meaning</button>
+      <span class="key-hint"><kbd>Space</kbd> next</span>
+    </div>
+  </div>`;
+}
+
+function studyAdvance(how) {
+  if (!cur?.studyStep || cur.studyStep >= 3) return;
+  const enc = cur.encounterId ? getEncounter(cur.encounterId) : null;
+  const rootKnown = !!enc?.rootKnown;
+  const step = cur.studyStep;
+  if (how === 'form' && step === 1) {
+    cur.studyStep = 2;
+    renderInspector();
+    return;
+  }
+  // Stopping at the root means the word was the gap; needing the form (with a root you know) means the form was.
+  let trip = 'word';
+  if (step >= 2 && rootKnown) trip = 'form';
+  else if (step === 1 && how === 'meaning' && rootKnown) trip = 'meaning';
+  if (enc) setEncounterTrip(enc.id, trip, 'reveal');
+  cur.studyStep = 3;
+  renderInspector();
+  renderGrammarTray();
+  updateLearnBadge();
+}
+
+const studyLayered = () => !!(cur?.studyStep && cur.studyStep < 3);
 
 function aiBlock(ctx) {
   const a = cur?.analysis;
@@ -1629,6 +1785,7 @@ function render() {
   $$('.nav-item, .tab-item[data-route]').forEach(a => { if (a.dataset.route === navName) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   // Three panes only while reading a text or PDF book; elsewhere the full entry lives in the centre.
   const isReading = r.name === 'text' || r.name === 'book';
+  if (!isReading) flushPageRead();
   desk.classList.toggle('reading', isReading);
   if (!isReading) closeInspector();
   renderTextList();
@@ -1699,6 +1856,8 @@ function renderDesk() {
   const newCards = Math.max(0, cards.length - known - due);
   const recent = liveHistory().slice(0, 14);
   const indep = independenceSummary(cards);
+  const weekly = weeklyProgress();
+  refreshCoverage();
   const trendHtml = indep.delta != null && indep.delta !== 0
     ? `<span class="${indep.delta > 0 ? 'trend-up' : 'trend-down'}">${indep.delta > 0 ? '↑' : '↓'} ${Math.abs(indep.delta)}%</span>` : '';
 
@@ -1802,12 +1961,12 @@ function renderDesk() {
 
       <a class="bento-card bento-learn" href="#/learn">
         <div class="bc-top">
-          <span class="bc-kicker">Active Learn</span>
-          ${trendHtml || `<span class="bc-badge accent">Drills</span>`}
+          <span class="bc-kicker">Reading on your own</span>
+          ${weekly.on ? `<span class="bc-badge${weekly.met ? ' good' : ' accent'}">${weekly.met ? 'Goal met' : `${weekly.done}/${weekly.size} this week`}</span>` : `<span class="bc-badge accent">Learn</span>`}
         </div>
-        <div class="bc-num">${indep.avgPct != null ? `${indep.avgPct}%` : '—'}</div>
-        <p class="bc-desc">${indep.stickyWords.length ? `${plural(indep.stickyWords.length, 'sticky word')} queued for targeted drills` : 'Train weak roots, ṣarf patterns & tashkīl'}</p>
-        <span class="bc-link">Open Learn Studio →</span>
+        <div class="bc-num">${coverageState.pct != null ? `≈${coverageState.pct}%` : '—'}</div>
+        <p class="bc-desc">${coverageState.pct != null ? `of ${esc(coverageState.label)} · goal 98%` : 'Estimated share of your next page you can read without help'}</p>
+        <span class="bc-link">Practise in Learn →</span>
       </a>
     </section>
 
@@ -2113,6 +2272,7 @@ function renderReader(id) {
   persist();
   const { html, toks } = tokenize(t.body);
   tokens = toks;
+  setTimeout(startPageRead, 0);
   selIndex = -1;
   const uniq = new Set(toks.map(x => norm(x.w)));
   const known = [...uniq].filter(n => isKnown(n)).length;
@@ -2129,7 +2289,7 @@ function renderReader(id) {
     : '';
   view.innerHTML = `<div class="reader-wrap">
     <article class="page">
-      <div class="page-meta"><span class="stats"><span>${plural(toks.length, 'word')}</span><span>${uniq.size} unique</span><span id="looked-stat">${t.looked.length} looked up</span><span>${known} saved</span><span class="indep-pill" id="page-indep-stat">${initPct}% unassisted</span></span><span>${ago(t.created)}</span></div>
+      <div class="page-meta"><span class="stats"><span>${plural(toks.length, 'word')}</span><span>${uniq.size} unique</span><span id="looked-stat">${t.looked.length} looked up</span><span>${known} saved</span><span class="indep-pill" id="page-indep-stat">${initPct}% unassisted</span><span class="indep-pill cov-pill" id="page-cov-stat" hidden></span></span><span>${ago(t.created)}</span></div>
       <div class="reading-ctx-bar" id="reading-ctx-bar" data-page-key="${esc(t.id)}"></div>
       ${scanFigure}
       <div class="passage" lang="ar" dir="rtl">${html}</div>
@@ -2360,8 +2520,10 @@ async function renderBookReader(arg) {
         <div class="pdf-overlay" id="pdf-overlay"><div class="pdf-overlay-loading">Detecting words…</div></div>
       </div>
       <div id="page-recall-mount"></div>
+      <div id="next-preview-mount"></div>
       <div class="reader-legend" style="margin-top:14px">
         <span class="indep-pill" id="page-indep-stat">100% unassisted</span>
+        <span class="indep-pill cov-pill" id="page-cov-stat" hidden></span>
         <span><span class="sw on"></span>selected</span>
         <span><span class="sw known"></span>in your vocabulary</span>
         <span><span class="sw sticky"></span>sticky</span>
@@ -2437,6 +2599,7 @@ function applyBookOverlay(overlay) {
 
   const prevIdx = selIndex;
   tokens = (overlay.tokens || []).map(t => ({ ...t }));
+  setTimeout(startPageRead, 0);
   ovEl.innerHTML = tokens.map(t => {
     const cls = ['pdf-word', isKnown(t.w) ? 'known' : '', isStickyWord(t.w) ? 'sticky' : ''].filter(Boolean).join(' ');
     const st = `left:${(t.x * 100).toFixed(3)}%;top:${(t.y * 100).toFixed(3)}%;width:${(t.width * 100).toFixed(3)}%;height:${(t.height * 100).toFixed(3)}%`;
@@ -2761,9 +2924,244 @@ function gradeBarHtml(skillId, kind, key, suggestedGrade = 3) {
   </div>`;
 }
 
+let learnHwLoading = false;
+function ensureLearnHw(cards) {
+  if (!state.HW || learnHwLoading) return;
+  const ids = learnRootIds(cards);
+  if (!ids.length || hwHave(ids)) return;
+  learnHwLoading = true;
+  loadHw(ids).catch(() => {}).then(() => {
+    learnHwLoading = false;
+    if (route().name === 'learn' && !learnSession) renderLearn();
+  });
+}
+
+// Mark a word in a sentence by its normalized form (ignoring ال and one-letter prefixes).
+const bareKey = w => norm(w).replace(/^(?:وال|فال|بال|كال|لل|ال)/, '');
+function markNorm(sentence, key) {
+  if (!sentence) return '';
+  let out = '';
+  let last = 0;
+  let done = false;
+  String(sentence).replace(WORD_RE, (w, at) => {
+    if (!done && (bareKey(w) === key || norm(w) === key)) {
+      out += esc(sentence.slice(last, at)) + `<mark>${esc(w)}</mark>`;
+      last = at + w.length;
+      done = true;
+    }
+    return w;
+  });
+  return out + esc(sentence.slice(last));
+}
+
+function finishLearnItem() {
+  learnSession.graded = (learnSession.graded || 0) + 1;
+  learnSession.idx += 1;
+  learnSession.subIdx = 0;
+  learnSession.step = 0;
+  learnSession.answers = {};
+  learnSession.probeRight = 0;
+  learnSession.picked = null;
+  learnSession.revealed = false;
+  if (learnSession.idx >= learnSession.items.length) learnSession.done = true;
+  if (learnSession.done && !learnSession.logged && learnSession.graded >= 3) {
+    learnSession.logged = true;
+    recordSessionDone();
+  }
+  updateLearnBadge();
+  renderLearn();
+}
+
+const pickBtn = (act, step, key, label, cls = '', ar = false) =>
+  `<button type="button" class="drill-choice${ar ? ' ar-choice' : ''}${cls}" ${ar ? 'lang="ar"' : ''} data-act="${act}" data-step="${esc(step)}" data-choice="${esc(key)}">${esc(label)}</button>`;
+
+function decodeBody(it) {
+  const ans = learnSession.answers || {};
+  const steps = it.stage === 'solo' ? ['root', 'pattern', 'meaning'] : it.stage === 'guided' ? ['pattern', 'meaning'] : [];
+  const curStep = steps.find(k => ans[k] === undefined) || null;
+  const finished = it.stage === 'worked' || !curStep;
+  const right = { root: ans.root === it.root, pattern: ans.pattern === it.skillKey, meaning: ans.meaning === it.gloss };
+  const mark = k => (ans[k] === undefined ? '' : right[k] ? '<span class="dc-ok">✓</span>' : '<span class="dc-bad">✗</span>');
+  const stageLbl = it.stage === 'worked' ? 'New pattern · worked example' : it.stage === 'guided' ? 'Decode · root given' : 'Decode it yourself';
+
+  const rootRow = (it.stage !== 'solo' || ans.root !== undefined)
+    ? `<div class="dc-val"><span class="ar" lang="ar">${esc(it.letters)}</span> ${mark('root')}${it.rootCore ? `<span class="dc-core">${esc(it.rootCore.slice(0, 120))}</span>` : ''}</div>`
+    : `<div class="drill-choices ar-choices">${it.rootChoices.map(c => pickBtn('decode-pick', 'root', c.key, c.label, '', true)).join('')}</div>`;
+  const patternShown = it.stage === 'worked' || ans.pattern !== undefined;
+  const patternRow = patternShown
+    ? `<div class="dc-val"><span class="ar" lang="ar">${esc(it.pattern.wazn)}</span> ${mark('pattern')}<span class="dc-core">${esc(it.pattern.tendency)}</span></div>`
+    : curStep === 'pattern'
+      ? `<div class="drill-choices ar-choices">${it.patternChoices.map(c => pickBtn('decode-pick', 'pattern', c.key, c.label, '', true)).join('')}</div>`
+      : '<div class="dc-val muted">…</div>';
+  const meaningRow = finished
+    ? `<div class="dc-val"><strong>${esc(it.gloss)}</strong> ${mark('meaning')}${ans.meaning !== undefined && !right.meaning ? `<span class="dc-core">you picked: ${esc(ans.meaning)}</span>` : ''}</div>`
+    : curStep === 'meaning'
+      ? `<div class="drill-choices">${it.meaningChoices.map(c => pickBtn('decode-pick', 'meaning', c, c)).join('')}</div>`
+      : '<div class="dc-val muted">…</div>';
+  const wrongPattern = ans.pattern !== undefined && !right.pattern
+    ? `<p class="muted dc-note">You picked <span class="ar" lang="ar">${esc(it.patternChoices.find(c => c.key === ans.pattern)?.label || '')}</span>; the word is built on <span class="ar" lang="ar">${esc(it.pattern.wazn)}</span>.</p>` : '';
+
+  return `<div class="learn-card decode-card">
+    <div class="lc-head">
+      <div>
+        <span class="kicker">${esc(stageLbl)}</span>
+        <h2 class="dc-word" lang="ar">${esc(it.word)}</h2>
+        ${it.translit ? `<span class="muted dc-tr">${esc(it.translit)}</span>` : ''}
+      </div>
+      <div class="lc-pills">
+        ${it.inTexts ? '<span class="pill gold">in your texts</span>' : ''}
+        <span class="pill">${it.kind === 'verb' ? 'verb' : 'noun / adjective'}</span>
+      </div>
+    </div>
+    <p class="muted dc-lead">${it.stage === 'worked'
+      ? 'You haven’t met this word yet. Here is how to read it from parts you already know.'
+      : 'A word you haven’t met, from a root you know. Work it out before you see it.'}</p>
+    <div class="dc-steps">
+      <div class="dc-step${curStep === 'root' ? ' active' : ''}"><span class="dc-n">1</span><span class="dc-lbl">Root</span>${rootRow}</div>
+      <div class="dc-step${curStep === 'pattern' ? ' active' : ''}"><span class="dc-n">2</span><span class="dc-lbl">Pattern</span>${patternRow}</div>
+      <div class="dc-step${curStep === 'meaning' ? ' active' : ''}"><span class="dc-n">3</span><span class="dc-lbl">Meaning</span>${meaningRow}</div>
+    </div>
+    ${finished ? `<div class="drill-feedback">
+      ${wrongPattern}
+      <p class="dc-why"><span class="ar" lang="ar">${esc(it.pattern.wazn)}</span> usually means <em>${esc(it.pattern.tendency)}</em>. The dictionary gives <strong>${esc(it.gloss)}</strong>. Patterns give a direction, not a rule: check how close it lands.</p>
+      ${(() => { const ex = (it.pattern.examples || []).filter(x => norm(x.split(' ')[0]) !== norm(it.word)); return ex.length ? `<p class="muted dc-ex">Also: ${ex.map(x => esc(x)).join(' · ')}</p>` : ''; })()}
+      ${it.sentence ? `<p class="drill-sentence" lang="ar">${markNorm(it.sentence, bareKey(it.bare || it.word))}</p>` : ''}
+      <button type="button" class="btn primary" data-act="decode-done">${it.stage === 'worked' ? 'Got it' : 'Continue'} →</button>
+    </div>` : ''}
+  </div>`;
+}
+
+function contrastBody(it) {
+  const picked = learnSession.picked;
+  const revealed = learnSession.revealed;
+  const hidden = it.rows.find(r => r.hidden);
+  const isRight = picked === it.correct;
+  return `<div class="learn-card contrast-card">
+    <div class="lc-head">
+      <div>
+        <span class="kicker">One root, many patterns</span>
+        <h2 class="lc-root" lang="ar">${esc(it.letters)}</h2>
+      </div>
+    </div>
+    <table class="contrast-grid"><tbody>${it.rows.map(r => `<tr class="${r.hidden ? 'hidden-row' : ''}">
+      <td class="ar" lang="ar">${esc(r.wazn)}</td>
+      <td class="ar cg-word" lang="ar">${r.hidden && !revealed ? '؟' : esc(r.word)}</td>
+      <td>${esc(r.gloss)}</td>
+    </tr>`).join('')}</tbody></table>
+    <p class="drill-prompt">Which word means <strong>${esc(hidden?.gloss || '')}</strong>?</p>
+    <div class="drill-choices ar-choices">${it.choices.map(c => {
+      const cls = revealed ? (c === it.correct ? ' correct' : c === picked ? ' wrong' : '') : '';
+      return `<button type="button" class="drill-choice ar-choice${cls}" lang="ar" data-act="drill-pick" data-choice="${esc(c)}" ${revealed ? 'disabled' : ''}>${esc(c)}</button>`;
+    }).join('')}</div>
+    ${revealed ? `<div class="drill-feedback">
+      <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? '✓ Right pattern.' : `It’s <span class="ar" lang="ar">${esc(it.correct)}</span>.`}</p>
+      <p class="muted"><span class="ar" lang="ar">${esc(hidden?.wazn || '')}</span>: ${esc(hidden?.tendency || '')}.</p>
+      <button type="button" class="btn primary" data-act="contrast-done" data-g="${isRight ? 3 : 1}">Continue →</button>
+    </div>` : ''}
+  </div>`;
+}
+
+function readBody(it) {
+  const revealed = learnSession.revealed;
+  return `<div class="learn-card read-card">
+    <div class="lc-head"><div>
+      <span class="kicker">Now read it for real</span>
+      <h2 class="lc-title">A sentence from your texts</h2>
+    </div></div>
+    <p class="drill-sentence read-sentence" lang="ar">${markNorm(it.sentence, it.bare)}</p>
+    <p class="drill-prompt">You just practised <span class="ar" lang="ar">${esc(it.pattern.wazn)}</span>. Read the sentence and work out the marked word before checking.</p>
+    ${revealed ? `<div class="drill-feedback">
+      <p><span class="ar" lang="ar" style="font-size:20px">${esc(it.word)}</span> · root <span class="ar" lang="ar">${esc(it.letters)}</span> · <span class="ar" lang="ar">${esc(it.pattern.wazn)}</span> (${esc(it.pattern.tendency)})</p>
+      ${it.gloss ? `<p class="muted">Dictionary: ${esc(it.gloss)}. The sentence may narrow it.</p>` : ''}
+      <button type="button" class="btn primary" data-act="read-done">Finish →</button>
+    </div>` : `<button type="button" class="btn" data-act="read-reveal">Check</button>`}
+  </div>`;
+}
+
+// ---- Coverage: "you know about N% of your next page" ----
+
+async function nextPageWords() {
+  const key = learnDb.lastRead?.pageKey || (curText ? `text:${curText.id}` : curBook ? `book:${curBook.book.id}:${curBook.page}` : '');
+  if (!key) return null;
+  if (key.startsWith('text:')) {
+    const t = (db.texts || []).find(x => x.id === key.slice(5));
+    if (!t) return null;
+    return { key, label: `your text “${clip(t.title || 'Untitled', 40)}”`, words: String(t.body || '').match(WORD_RE) || [] };
+  }
+  if (key.startsWith('book:')) {
+    const cut = key.lastIndexOf(':');
+    const id = key.slice(5, cut);
+    const page = (parseInt(key.slice(cut + 1), 10) || 0) + 1;
+    if (!pdfBooks.length) { try { await refreshBooks(); } catch {} }
+    const book = pdfBooks.find(b => b.id === id);
+    if (!book || page > book.pageCount) return null;
+    try {
+      const r = await fetch(`/api/books/${encodeURIComponent(id)}/page/${page}/overlay`);
+      if (!r.ok) return null;
+      const ov = await r.json();
+      return { key: `book:${id}:${page}`, label: `p. ${page} of ${clip(book.title || 'your book', 40)}`, words: (ov.tokens || []).map(t => t.w) };
+    } catch { return null; }
+  }
+  return null;
+}
+
+function refreshCoverage(force = false) {
+  if (coverageState.loading || !state.M) return;
+  if (!force && Date.now() - coverageState.at < 60000) return;
+  coverageState.loading = true;
+  nextPageWords().then(pg => {
+    const cards = liveCards();
+    if (pg && pg.words.length >= 8) {
+      const { pct } = estimateCoverage(pg.words, { cards });
+      coverageState = { key: pg.key, loading: false, pct, label: pg.label, preview: previewNewRoots(pg.words, { cards, texts: db.texts || [], n: 3 }), at: Date.now() };
+      logCoverage(pct);
+    } else {
+      coverageState = { ...coverageState, loading: false, at: Date.now() };
+    }
+    if (route().name === 'learn' && !learnSession) renderLearn();
+    if (route().name === 'desk') renderDesk();
+  }).catch(() => { coverageState.loading = false; });
+}
+
+function sparkline(points, w = 120, h = 28) {
+  if (points.length < 2) return '';
+  const xs = points.map((_, i) => (i / (points.length - 1)) * w);
+  const lo = Math.min(...points, 90) - 2;
+  const hi = 100;
+  const ys = points.map(v => h - ((v - lo) / (hi - lo)) * h);
+  const d = xs.map((x, i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${ys[i].toFixed(1)}`).join(' ');
+  const goalY = h - ((98 - lo) / (hi - lo)) * h;
+  return `<svg class="cov-spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">
+    <line x1="0" x2="${w}" y1="${goalY.toFixed(1)}" y2="${goalY.toFixed(1)}" class="cov-goal"/>
+    <path d="${d}" class="cov-line"/>
+  </svg>`;
+}
+
+function coverageHeroHtml() {
+  const trend = coverageTrend(30).map(x => x.pct);
+  const goal = weeklyProgress();
+  const pct = coverageState.pct;
+  const cov = pct == null
+    ? `<p class="cov-num muted">${coverageState.loading ? 'Estimating your next page…' : 'Open a text or book page to see how much of the next one you can read.'}</p>`
+    : `<p class="cov-num">≈ <b>${pct}%</b> <span>of ${esc(coverageState.label)}</span></p>`;
+  const goalHtml = goal.on
+    ? `<div class="goal-box${goal.met ? ' met' : ''}" title="Learn sessions this week (resets Monday; missing a day costs nothing)">
+        <div class="goal-dots">${Array.from({ length: goal.size }, (_, i) => `<i class="${i < goal.done ? 'on' : ''}"></i>`).join('')}</div>
+        <span>${goal.met ? 'Weekly goal met' : `${Math.min(goal.done, goal.size)} of ${goal.size} sessions this week`}</span>
+      </div>` : '';
+  return `<div class="cov-hero">
+    <div class="cov-main">
+      <p class="kicker">Reading on your own</p>
+      ${cov}
+      <p class="muted cov-sub">An estimate. 98% is where a page reads without help. It rises as you read past words, review cards, and learn roots and patterns here.</p>
+    </div>
+    <div class="cov-side">${sparkline(trend)}${goalHtml}</div>
+  </div>`;
+}
 function renderLearn() {
   const cards = liveCards();
   const texts = db.texts || [];
+  ensureLearnHw(cards);
 
   if (learnSession && !learnSession.done && learnSession.items.length) {
     const it = learnSession.items[learnSession.idx];
@@ -2773,7 +3171,7 @@ function renderLearn() {
     }
     const total = learnSession.items.length;
     const pct = Math.round((learnSession.idx / total) * 100);
-    const labelMap = { root: 'Root Essence', sarf: 'Ṣarf Patterns', tashkil: 'Tashkīl in Context' };
+    const labelMap = { root: 'Root Essence', sarf: 'Ṣarf Patterns', tashkil: 'Tashkīl in Context', decode: 'Roots & Patterns', contrast: 'Roots & Patterns', probe: 'Quick check', read: 'Read it' };
     setBar(`Learn · ${labelMap[it.type] || 'Drill'}`, `${learnSession.idx + 1} of ${total}`, `<button type="button" class="btn ghost sm" data-act="learn-exit">Exit session</button>`);
 
     let bodyHtml = '';
@@ -2830,7 +3228,14 @@ function renderLearn() {
           </div>` : ''}
         </div>` : `<div class="drill-feedback">${gradeBarHtml(it.skillId, 'root', it.skillKey, 3)}</div>`}
       </div>`;
-    } else if (it.type === 'sarf') {
+    } else if (it.type === 'decode') {
+      bodyHtml = decodeBody(it);
+    } else if (it.type === 'contrast') {
+      bodyHtml = contrastBody(it);
+    } else if (it.type === 'read') {
+      bodyHtml = readBody(it);
+    } else if (it.type === 'sarf' || it.type === 'probe') {
+      const isProbe = it.type === 'probe';
       const q = it.questions[learnSession.subIdx] || it.questions[0];
       const qCount = it.questions.length;
       const picked = learnSession.picked;
@@ -2841,19 +3246,19 @@ function renderLearn() {
       bodyHtml = `<div class="learn-card">
         <div class="lc-head">
           <div>
-            <span class="kicker">Ṣarf pattern clinic</span>
+            <span class="kicker">${isProbe ? 'Quick check · is this a real weak spot?' : 'Ṣarf pattern clinic'}</span>
             <h2 class="lc-title">${esc(it.bucket.title)} <span class="ar muted" lang="ar" style="font-size:20px">${esc(it.bucket.arTitle)}</span></h2>
           </div>
           <div class="lc-pills">
-            <span class="pill">${esc(it.evidence)}</span>
+            <span class="pill">${esc(isProbe ? 'Words whose root you already know' : it.evidence)}</span>
             ${q?.encounterId ? `<button type="button" class="btn ghost sm drill-flag-btn" data-act="drill-flag" data-enc="${esc(q.encounterId)}" title="Exclude this example if its form or root looks wrong">Flag mistake</button>` : ''}
           </div>
         </div>
-        <p class="lc-explain">${esc(it.bucket.explanation)}</p>
+        ${isProbe && !(revealed && isLastSub) ? `<p class="muted lc-explain">A few words from your reading whose root you know. Get them right and this stops showing up as a weak spot.</p>` : `<p class="lc-explain">${esc(it.bucket.explanation)}</p>
         <div class="paradigm-grid">${it.bucket.paradigm.map(p => `<div class="para-cell">
           <span class="ar" lang="ar">${esc(p.ar)}</span>
           <span class="para-en">${esc(p.en)}</span>
-        </div>`).join('')}</div>
+        </div>`).join('')}</div>`}
         ${q ? `<div class="lc-quiz">
           <div class="lc-qmeta"><span class="gt-sec-lbl">Who / when / pattern? (Question ${learnSession.subIdx + 1} of ${qCount})</span></div>
           <p class="drill-sentence" lang="ar">${markWord(q.sentence, q.word)}</p>
@@ -2864,7 +3269,8 @@ function renderLearn() {
           }).join('')}</div>
           ${revealed ? `<div class="drill-feedback">
             <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? '✓ Spot on.' : `Correct form: ${esc(q.correct)}`}</p>
-            ${isLastSub ? gradeBarHtml(it.skillId, 'sarf', it.skillKey, isRight ? 3 : 1) : `<button type="button" class="btn primary" data-act="drill-next-q">Next example →</button>`}
+            ${!isLastSub ? `<button type="button" class="btn primary" data-act="drill-next-q">Next example →</button>`
+              : isProbe ? probeResultHtml(it) : gradeBarHtml(it.skillId, 'sarf', it.skillKey, isRight ? 3 : 1)}
           </div>` : ''}
         </div>` : `<div class="drill-feedback">${gradeBarHtml(it.skillId, 'sarf', it.skillKey, 3)}</div>`}
       </div>`;
@@ -2908,75 +3314,107 @@ function renderLearn() {
 
   if (learnSession && learnSession.done) {
     const doneN = learnSession.graded || 0;
+    const goal = weeklyProgress();
     setBar('Learn', 'Session complete', `<button type="button" class="btn ghost sm" data-act="learn-exit">Back to Learn</button>`);
     view.innerHTML = `<div class="review"><div class="done-card">
       <div class="num">${doneN ? '✓' : '—'}</div>
-      <p>${doneN ? `Trained ${plural(doneN, 'weak spot')}. Schedules updated.` : 'No drills left right now.'}</p>
+      <p>${doneN ? `${plural(doneN, 'item')} done. Schedules updated.` : 'Nothing left to practise right now.'}</p>
+      ${goal.on && doneN ? `<p class="muted">${goal.met ? 'Weekly goal met.' : `${goal.done} of ${goal.size} sessions this week.`}</p>` : ''}
       <div class="done-actions">
-        <button type="button" class="btn primary" data-act="learn-exit">Back to weak spots</button>
+        <button type="button" class="btn primary" data-act="learn-exit">Back to Learn</button>
         <a class="btn" href="#/desk">Back to Desk</a>
       </div>
     </div></div>`;
+    refreshCoverage(true);
     return;
   }
 
-  // Overview: top 4 Ṣarf weak spots + top 4 Root weak spots + mode selector
-  const { sarfSpots, rootSpots } = rankWeakSpots({ texts, cards, limit: 4 });
-  const previewSess = buildLearnSession({ texts, cards, mode: learnUi.mode, maxItems: 10 });
+  refreshCoverage();
+  const { allSarfSpots, rootSpots } = rankWeakSpots({ texts, cards, limit: 4 });
+  const confirmed = allSarfSpots.filter(s => s.status === 'confirmed').slice(0, 4);
+  const checking = allSarfSpots.filter(s => s.status === 'suspected').slice(0, 4);
+  const unknownRootSpots = rootSpots.filter(r => !isRootKnown(r.root, cards));
+  const previewSess = buildLearnSession({ texts, cards, mode: learnUi.mode, maxItems: 12 });
   prefetchRootEssences(previewSess.items);
   const dueN = learnDueCount({ texts, cards });
+  const milestone = takeMilestoneNote();
 
   setBar('Learn', dueN ? `${dueN} due` : '', previewSess.items.length
     ? `<button type="button" class="btn primary" data-act="learn-start">Start session (${previewSess.items.length})</button>` : '');
 
   const modeBtns = [
     ['mixed', 'Mixed'],
-    ['root', 'Root Essence'],
-    ['sarf', 'Ṣarf Patterns'],
+    ['decode', 'Roots & patterns'],
+    ['root', 'New roots'],
+    ['sarf', 'Ṣarf'],
     ['tashkil', 'Tashkīl'],
   ].map(([m, lbl]) => `<button type="button" class="chip${learnUi.mode === m ? ' on' : ''}" data-act="learn-mode" data-mode="${m}">${esc(lbl)}</button>`).join('');
 
-  if (!sarfSpots.length && !rootSpots.length) {
-    view.innerHTML = `<div class="wrap learn-page">
-      <div class="learn-empty">
-        <h2>Learn from what actually trips you up</h2>
-        <p class="muted">As you read texts and click words, Qamus quietly tracks endings, weak roots, prefixes like <span class="ar" lang="ar">لِـ / بِـ</span>, and high-value roots across your books—then builds targeted 2-minute drills here.</p>
-        <a class="btn primary" href="#/texts">Open a text to start reading</a>
-      </div>
-    </div>`;
-    return;
-  }
+  const previewHtml = coverageState.preview?.length ? `<div class="learn-sec preview-sec">
+      <p class="kicker">Before ${esc(coverageState.label)}: ${coverageState.preview.length} new root${coverageState.preview.length === 1 ? '' : 's'}</p>
+      <div class="preview-roots">${coverageState.preview.map(r => `<button type="button" class="preview-root" data-q="${esc(r.letters)}" title="Open this root">
+        <span class="ar" lang="ar">${esc(r.letters)}</span>
+        <span class="pr-meta">${r.onPage > 1 ? `${r.onPage}× on the page` : 'on the page'}${r.inTexts ? ` · in ${r.inTexts} of your texts` : ''}</span>
+        ${r.hint ? `<span class="pr-hint">${esc(r.hint.slice(0, 90))}</span>` : ''}
+      </button>`).join('')}</div>
+    </div>` : '';
 
+  const hasAnything = previewSess.items.length || confirmed.length || checking.length || unknownRootSpots.length;
   view.innerHTML = `<div class="wrap learn-page">
+    ${coverageHeroHtml()}
+    ${milestone ? `<p class="milestone-note">First page you could read at 98%+: ${esc(milestone.title || 'a page')}. That’s what all of this is for.</p>` : ''}
     <div class="learn-hero">
       <div>
-        <h2>Targeted Practice</h2>
-        <p class="muted">Drills built directly from your clicked passages—no generic flashcard filler.</p>
+        <h2>Practise reading words you haven’t met</h2>
+        <p class="muted">Review keeps the words you’ve saved. Learn trains the skill underneath: reading new words from roots and patterns you know.</p>
       </div>
       <div class="learn-hero-actions">
         <div class="learn-mode-pills">${modeBtns}</div>
         ${previewSess.items.length ? `<button type="button" class="btn primary" data-act="learn-start">Start session (${previewSess.items.length})</button>` : ''}
       </div>
     </div>
+    ${previewHtml}
+    ${!hasAnything ? `<div class="learn-empty">
+      <p class="muted">Keep reading and clicking words. Once a root is familiar (saved, or met on three pages), Learn starts showing you its other words to decode.</p>
+      <a class="btn primary" href="#/texts">Open a text</a>
+    </div>` : ''}
 
-    ${sarfSpots.length ? `<div class="learn-sec">
-      <p class="kicker">Ṣarf &amp; Structure Weak Spots</p>
-      <div class="weak-grid">${sarfSpots.map(s => `<button type="button" class="weak-card" data-act="learn-focus" data-kind="sarf" data-key="${esc(s.id)}">
+    ${confirmed.length ? `<div class="learn-sec">
+      <p class="kicker">Ṣarf weak spots</p>
+      <div class="weak-grid">${confirmed.map(s => `<button type="button" class="weak-card" data-act="learn-focus" data-kind="sarf" data-key="${esc(s.id)}">
         <div class="wc-top"><strong>${esc(s.bucket.title)}</strong><span class="ar" lang="ar">${esc(s.bucket.arTitle)}</span></div>
         <p class="wc-ev">${esc(s.evidence)}</p>
         <span class="wc-cta">Drill this pattern →</span>
       </button>`).join('')}</div>
     </div>` : ''}
 
-    ${rootSpots.length ? `<div class="learn-sec">
-      <p class="kicker">Frequent Roots in Your Reading</p>
-      <div class="weak-grid">${rootSpots.map(r => `<button type="button" class="weak-card" data-act="learn-focus" data-kind="root" data-key="${esc(r.root)}">
+    ${checking.length ? `<div class="learn-sec">
+      <p class="kicker">Checking</p>
+      <p class="muted learn-sec-note">Possible slips on words whose root you knew. A quick check in your next session decides whether they’re real.</p>
+      <div class="checking-list">${checking.map(s => `<button type="button" class="checking-row" data-act="learn-focus" data-kind="sarf" data-key="${esc(s.id)}">
+        <strong>${esc(s.bucket.title)}</strong><span class="ar" lang="ar">${esc(s.bucket.arTitle)}</span><span class="muted">${esc(s.evidence)}</span><span class="wc-cta">Check now →</span>
+      </button>`).join('')}</div>
+    </div>` : ''}
+
+    ${unknownRootSpots.length ? `<div class="learn-sec">
+      <p class="kicker">Roots you keep meeting</p>
+      <div class="weak-grid">${unknownRootSpots.map(r => `<button type="button" class="weak-card" data-act="learn-focus" data-kind="root" data-key="${esc(r.root)}">
         <div class="wc-top"><span class="ar wc-root" lang="ar">${esc(r.letters)}</span><span class="pill">${esc(ROOT_TYPE_META[r.rootType]?.label || 'Root')}</span></div>
         <p class="wc-ev">${esc(r.evidence)}</p>
         ${r.hwHint ? `<p class="wc-hint">${esc(r.hwHint.slice(0, 95))}</p>` : ''}
-        <span class="wc-cta">Explore root essence →</span>
+        <span class="wc-cta">Learn its core meaning →</span>
       </button>`).join('')}</div>
     </div>` : ''}
+  </div>`;
+}
+
+function probeResultHtml(it) {
+  const total = it.questions.length;
+  const right = learnSession.probeRight || 0;
+  const pass = right >= Math.ceil((total * 2) / 3);
+  return `<div class="probe-result ${pass ? 'pass' : 'fail'}">
+    <p>${pass ? `${right} of ${total}: not a weak spot. Your earlier clicks were about the words, not the form.` : `${right} of ${total}: worth practising. ${esc(it.bucket.title)} joins your weak spots.`}</p>
+    <button type="button" class="btn primary" data-act="probe-done">Continue →</button>
   </div>`;
 }
 
@@ -3441,6 +3879,14 @@ document.addEventListener('click', e => {
     Sync.syncNow().then(() => toast('Synced with cloud'));
   } else if (act === 'sync-signout' && Sync) {
     Sync.signOut({ keepData: true }).then(() => { renderSyncUI(); toast('Signed out (local words kept)'); });
+  } else if (act === 'study-got') {
+    studyAdvance('got');
+  } else if (act === 'study-form') {
+    studyAdvance('form');
+  } else if (act === 'study-meaning') {
+    studyAdvance('meaning');
+  } else if (act === 'toggle-study') {
+    toggleStudyMode();
   } else if (act === 'hint-gate' && cur?.scaffold?.gated) {
     cur.scaffold.hintLevel = 1;
     renderInspector();
@@ -3494,12 +3940,16 @@ document.addEventListener('click', e => {
     learnUi.mode = a.dataset.mode;
     renderLearn();
   } else if (act === 'learn-start') {
-    learnSession = buildLearnSession({ texts: db.texts || [], cards: liveCards(), mode: learnUi.mode, maxItems: 10 });
+    learnSession = buildLearnSession({ texts: db.texts || [], cards: liveCards(), mode: learnUi.mode, maxItems: 12 });
     prefetchRootEssences(learnSession.items);
     renderLearn();
   } else if (act === 'learn-focus' && a.dataset.kind && a.dataset.key) {
     learnSession = buildLearnSession({ texts: db.texts || [], cards: liveCards(), focus: { kind: a.dataset.kind, key: a.dataset.key } });
-    prefetchRootEssences(learnSession.items);
+    if (!learnSession.items.length) {
+      learnSession = null;
+      toast('Not enough examples yet: it needs a few clicks on words whose root you know');
+    }
+    prefetchRootEssences(learnSession?.items || []);
     renderLearn();
   } else if (act === 'learn-exit') {
     learnSession = null;
@@ -3507,7 +3957,39 @@ document.addEventListener('click', e => {
   } else if (act === 'drill-pick' && learnSession && !learnSession.revealed) {
     learnSession.picked = a.dataset.choice ?? null;
     learnSession.revealed = true;
+    const pit = learnSession.items[learnSession.idx];
+    if (pit?.type === 'probe') {
+      const q = pit.questions[learnSession.subIdx];
+      if (q && learnSession.picked === q.correct) learnSession.probeRight = (learnSession.probeRight || 0) + 1;
+    }
     renderLearn();
+  } else if (act === 'decode-pick' && learnSession && a.dataset.step) {
+    learnSession.answers = { ...(learnSession.answers || {}), [a.dataset.step]: a.dataset.choice ?? '' };
+    renderLearn();
+  } else if (act === 'decode-done' && learnSession) {
+    const it = learnSession.items[learnSession.idx];
+    if (it?.type === 'decode') {
+      const ans = learnSession.answers || {};
+      gradeDecode(it, {
+        rootRight: ans.root === undefined || ans.root === it.root,
+        patternRight: ans.pattern === undefined || ans.pattern === it.skillKey,
+        meaningRight: ans.meaning === undefined || ans.meaning === it.gloss,
+      });
+    }
+    finishLearnItem();
+  } else if (act === 'contrast-done' && learnSession) {
+    const it = learnSession.items[learnSession.idx];
+    if (it) scheduleSkill(it.skillId, 'root', it.root, parseInt(a.dataset.g || '3', 10) || 3);
+    finishLearnItem();
+  } else if (act === 'probe-done' && learnSession) {
+    const it = learnSession.items[learnSession.idx];
+    if (it) recordProbeResult(it.skillKey, learnSession.probeRight || 0, it.questions.length);
+    finishLearnItem();
+  } else if (act === 'read-reveal' && learnSession) {
+    learnSession.revealed = true;
+    renderLearn();
+  } else if (act === 'read-done' && learnSession) {
+    finishLearnItem();
   } else if (act === 'drill-next-q' && learnSession) {
     learnSession.subIdx += 1;
     learnSession.picked = null;
@@ -3516,14 +3998,7 @@ document.addEventListener('click', e => {
   } else if (act === 'drill-grade' && learnSession && a.dataset.skill) {
     const g = Math.max(1, Math.min(4, parseInt(a.dataset.g || '3', 10) || 3));
     scheduleSkill(a.dataset.skill, a.dataset.kind || 'root', a.dataset.key || '', g);
-    learnSession.graded = (learnSession.graded || 0) + 1;
-    learnSession.idx += 1;
-    learnSession.subIdx = 0;
-    learnSession.picked = null;
-    learnSession.revealed = false;
-    if (learnSession.idx >= learnSession.items.length) learnSession.done = true;
-    updateLearnBadge();
-    renderLearn();
+    finishLearnItem();
   } else if (act === 'drill-flag' && learnSession && a.dataset.enc) {
     flagEncounter(a.dataset.enc, 'user-flagged');
     const curItem = learnSession.items[learnSession.idx];
@@ -3622,6 +4097,16 @@ $$('#settings .seg[data-setting] button').forEach(b => b.onclick = () => {
   db.settings[b.closest('.seg').dataset.setting] = b.dataset.v;
   applySettings(); persist();
 });
+$$('#settings .seg[data-learn-setting="study"] button').forEach(b => b.onclick = () => {
+  if ((b.dataset.v === 'on') !== getStudyMode()) toggleStudyMode();
+});
+$$('#settings .seg[data-learn-setting="goal"] button').forEach(b => b.onclick = () => {
+  if (b.dataset.v === 'off') setWeeklyGoal({ on: false });
+  else setWeeklyGoal({ on: true, size: +b.dataset.v });
+  applySettings();
+  if (route().name === 'learn') renderLearn();
+  toast(b.dataset.v === 'off' ? 'Weekly goal off' : `Weekly goal: ${b.dataset.v} sessions`);
+});
 $$('#settings .seg[data-learn-setting="scaffold"] button').forEach(b => b.onclick = () => {
   setScaffoldMode(b.dataset.v);
   applySettings();
@@ -3644,6 +4129,7 @@ document.addEventListener('keydown', e => {
   const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key === '\\') { e.preventDefault(); toggleFocus(); return; }
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); toggleStudyMode(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n' && !e.shiftKey) { e.preventDefault(); go('#/new'); return; }
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && route().name === 'new') { e.preventDefault(); $('[data-act="create-text"], [data-act="save-edit"]')?.click(); return; }
   if (typing || !$('#palette').hidden) return;
@@ -3661,6 +4147,9 @@ document.addEventListener('keydown', e => {
     if (e.key === ' ' && cur?.scaffold?.gated) {
       e.preventDefault();
       resolveGate(false);
+    } else if (e.key === ' ' && studyLayered()) {
+      e.preventDefault();
+      studyAdvance(cur.studyStep === 1 ? 'form' : 'meaning');
     } else if (e.key === 'ArrowLeft') { e.preventDefault(); selectToken(Math.min(tokens.length - 1, selIndex + 1), { scroll: true, stepped: true }); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); selectToken(Math.max(0, selIndex < 0 ? 0 : selIndex - 1), { scroll: true, stepped: true }); }
     else if (e.key === 'Enter' && cur && !cur.loading) { e.preventDefault(); go('#/entry/' + encodeURIComponent(cur.q)); }
