@@ -573,6 +573,11 @@ html.mac-native .desk.focus-mode .stage-bar { padding-left: 84px; }
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
 }
+.desk.book-mode .stage-body {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
 
 .only-narrow { display: none; }
 
@@ -1705,13 +1710,24 @@ details.src > summary .n { margin-left: auto; color: var(--ink-3); font-weight: 
 }
 .pdf-page-inp::-webkit-inner-spin-button { -webkit-appearance: none; }
 .pdf-zoom-grp { display: inline-flex; align-items: center; gap: 2px; }
+.pdf-zoom-lbl {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  padding: 2px 5px;
+  border-radius: var(--r-xs);
+}
+.pdf-zoom-lbl:hover { background: var(--bg-hover); color: var(--ink-1); }
 .verified-pill {
   background: var(--status-known-soft) !important;
   color: var(--status-known) !important;
   border-color: transparent !important;
 }
 
-.pdf-reader-shell { display: flex; flex: 1; min-height: 100%; position: relative; }
+.pdf-reader-shell { display: flex; flex: 1; min-height: 0; height: 100%; overflow: hidden; position: relative; }
 .pdf-toc {
   width: 248px;
   flex: none;
@@ -1750,10 +1766,11 @@ details.src > summary .n { margin-left: auto; color: var(--ink-3); font-weight: 
 .pdf-stage {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   padding: var(--sp-6) var(--sp-5) var(--sp-10);
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   overflow: auto;
 }
 .pdf-sheet-row {
@@ -1762,8 +1779,13 @@ details.src > summary .n { margin-left: auto; color: var(--ink-3); font-weight: 
   justify-content: center;
   gap: var(--sp-3);
   width: 100%;
-  max-width: 980px;
+  max-width: none;
   margin: 0 auto;
+  flex: none;
+}
+.pdf-stage.pdf-zoomed .pdf-sheet-row {
+  width: max-content;
+  min-width: 100%;
 }
 .pdf-edge-btn {
   width: 36px;
@@ -1842,6 +1864,7 @@ details.src > summary .n { margin-left: auto; color: var(--ink-3); font-weight: 
   width: 100%;
   max-width: 740px;
   margin: var(--sp-5) auto 0;
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);

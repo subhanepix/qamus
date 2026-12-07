@@ -2335,7 +2335,7 @@ function cyclePdfFilter() {
 }
 function currentPdfZoom() {
   const z = Number(db.settings.pdfZoom);
-  return (z >= 60 && z <= 180) ? z : 100;
+  return (z >= 60 && z <= 240) ? z : 100;
 }
 function applyPdfSheetAppearance() {
   const sheet = $('.pdf-sheet', view);
@@ -2347,9 +2347,19 @@ function applyPdfSheetAppearance() {
   const z = currentPdfZoom();
   const baseW = desk.classList.contains('book-insp-open') ? 680 : 740;
   const px = Math.round(baseW * z / 100);
-  sheet.style.maxWidth = z <= 100 ? `min(100%, ${px}px)` : `${px}px`;
+  const stage = $('.pdf-stage', view);
+  if (stage) stage.classList.toggle('pdf-zoomed', z > 100);
+  if (z > 100) {
+    sheet.style.width = `${px}px`;
+    sheet.style.maxWidth = 'none';
+    sheet.style.flex = 'none';
+  } else {
+    sheet.style.width = '100%';
+    sheet.style.maxWidth = `min(100%, ${px}px)`;
+    sheet.style.flex = `0 1 ${px}px`;
+  }
   const foot = $('.pdf-foot-bar', view);
-  if (foot) foot.style.maxWidth = z <= 100 ? `min(100%, ${px}px)` : `${px}px`;
+  if (foot) foot.style.maxWidth = `min(100%, ${Math.min(740, px)}px)`;
   const btn = $('[data-act="cycle-pdf-filter"]');
   if (btn) btn.querySelector('.lbl').textContent = PDF_FILTERS.find(x => x.id === f)?.label || 'Original';
   const zl = $('#pdf-zoom-lbl');
@@ -2438,7 +2448,7 @@ async function renderBookReader(arg) {
      <button type="button" class="btn ghost sm" data-act="cycle-pdf-filter" title="Eye-comfort page filter (Original / Sepia / Night)">${ICON.filter}<span class="lbl">${filterLabel}</span></button>
      <span class="pdf-zoom-grp">
        <button type="button" class="icon-btn sm" data-act="pdf-zoom-out" title="Zoom out" aria-label="Zoom out">${ICON.zoomOut}</button>
-       <span id="pdf-zoom-lbl" class="pdf-zoom-lbl">${zoomPct}%</span>
+       <span id="pdf-zoom-lbl" class="pdf-zoom-lbl" data-act="pdf-zoom-reset" title="Reset zoom to 100%">${zoomPct}%</span>
        <button type="button" class="icon-btn sm" data-act="pdf-zoom-in" title="Zoom in" aria-label="Zoom in">${ICON.zoomIn}</button>
      </span>
      <button type="button" class="btn ghost sm${isVerifiedAlready ? ' verified-pill' : ''}" id="pdf-verify-btn" data-act="verify-book-page" title="Run Gemma 4 Hybrid Visual OCR on this page for 99.8% accuracy (cached forever) (V)">
@@ -3557,10 +3567,13 @@ document.addEventListener('click', e => {
   } else if (act === 'cycle-pdf-filter') {
     cyclePdfFilter();
   } else if (act === 'pdf-zoom-in') {
-    db.settings.pdfZoom = Math.min(180, currentPdfZoom() + 15);
+    db.settings.pdfZoom = Math.min(240, currentPdfZoom() + 15);
     persist(); applyPdfSheetAppearance();
   } else if (act === 'pdf-zoom-out') {
     db.settings.pdfZoom = Math.max(60, currentPdfZoom() - 15);
+    persist(); applyPdfSheetAppearance();
+  } else if (act === 'pdf-zoom-reset') {
+    db.settings.pdfZoom = 100;
     persist(); applyPdfSheetAppearance();
   } else if (act === 'verify-book-page' && curBook && !curBook.verifying) {
     curBook.verifying = true;

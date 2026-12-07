@@ -21,6 +21,8 @@ const phase = argVal('--phase', 'before');
 const onlySet = argVal('--only') ? new Set(argVal('--only').split(',').map(s => s.trim()).filter(Boolean)) : null;
 const includeStyleguide = args.includes('--styleguide');
 const runPerf = args.includes('--perf');
+const runZoomTest = args.includes('--zoom-test');
+const zoomSteps = [];
 const outBase = path.join(__dirname, 'screenshots', phase);
 
 const TYPES = {
@@ -454,6 +456,33 @@ async function run() {
           });
           await page.waitForSelector('.pdf-word');
           await page.waitForTimeout(240);
+          if (runZoomTest && theme === 'dark' && vp.label === '1600x1000') {
+            const readMetrics = () => page.evaluate(() => {
+              const sh = document.querySelector('.pdf-sheet');
+              const st = document.querySelector('.pdf-stage');
+              return {
+                lbl: document.getElementById('pdf-zoom-lbl')?.textContent?.trim(),
+                sheetW: Math.round(sh.getBoundingClientRect().width),
+                stageScrollW: st.scrollWidth,
+                stageClientW: st.clientWidth,
+              };
+            });
+            zoomSteps.push(await readMetrics());
+            for (let i = 0; i < 10; i++) {
+              const curLbl = zoomSteps[zoomSteps.length - 1]?.lbl;
+              if (curLbl === '240%') break;
+              await page.locator('[data-act="pdf-zoom-in"]').click();
+              await page.waitForTimeout(50);
+              const m = await readMetrics();
+              zoomSteps.push(m);
+              if (m.lbl === '190%') {
+                await page.screenshot({ path: '/Users/subhan/.gemini/antigravity/brain/7abcf527-8ca1-4e00-ac39-c433028f4530/scratch/pdf-zoom-190.png' });
+              }
+            }
+            await page.locator('[data-act="pdf-zoom-reset"]').click();
+            await page.waitForTimeout(60);
+            zoomSteps.push({ reset: await readMetrics() });
+          }
         });
 
         await snap('book-reader-lookup', async () => {
@@ -579,6 +608,7 @@ async function run() {
 
   console.log(`Screenshots written to ${outBase}`);
   if (perfMetrics.length) console.log('PERF:', JSON.stringify(perfMetrics));
+  if (zoomSteps.length) console.log('ZOOM_TEST:', JSON.stringify(zoomSteps));
   if (errors.length) {
     console.error('CONSOLE_ERRORS:', errors);
     process.exitCode = 1;
