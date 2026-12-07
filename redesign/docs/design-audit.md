@@ -67,18 +67,18 @@
 
 Target: **>= 8 / 10 in EVERY category** across Hierarchy, Spacing, Typography, Consistency, Polish, and Usability before Phase 4 completion.
 
-| Screen / Component | Baseline (Est.) | Round 1 (H / S / T / C / P / U) | Round 2+ Final (H / S / T / C / P / U) | Notes / Fixes Applied |
+| Screen / Component | Baseline (Est.) | Round 1 (H / S / T / C / P / U) | Final Round 3 (H / S / T / C / P / U) | Notes / Fixes Applied |
 |---|---|---|---|---|
-| Global Shell (Sidebar + Unified Bar) | 5 / 4 / 6 / 4 / 5 / 6 | _Pending_ | _Pending_ | Edge-to-edge native vibrancy sidebar only, 44 px hairline toolbar, zero floating gaps |
-| Text Reader (`#/text/:id`) | 5 / 5 / 7 / 5 / 5 / 6 | _Pending_ | _Pending_ | Full paper plane, 680 px reading measure, `2.05` line-height, non-colliding bottom bar |
-| Book Reader (`#/book/:id/:p`) | 5 / 4 / 6 / 5 / 5 / 4 | _Pending_ | _Pending_ | Fix horizontal PDF sheet clipping when inspector open, unified SVG controls |
-| Word Inspector & Grammar Tray | 4 / 4 / 4 / 4 / 5 / 5 | _Pending_ | _Pending_ | Unclip harakat in `.insp-head`, strip nested boxes, disciplined single accent, clean tray stacking |
-| Dictionary Entry (`#/entry/:q`) | 5 / 5 / 6 / 5 / 5 / 6 | _Pending_ | _Pending_ | Continuous Apple Dictionary rhythm, clean hairline dividers |
-| Desk (`#/desk`) | 4 / 5 / 6 / 4 / 5 / 6 | _Pending_ | _Pending_ | Kill centered hero & bento clutter; Continue Reading + compact inline metrics + 2 clean lists |
-| Texts & Books Libraries | 5 / 5 / 6 / 5 / 5 / 6 | _Pending_ | _Pending_ | Linear-style scannable rows for Texts; crisp aspect-ratio bookshelf for Books |
-| New Text Composer (`#/new`) | 5 / 5 / 6 / 5 / 5 / 6 | _Pending_ | _Pending_ | Craft/Notes document canvas, unified custom focus state, no duplicate headers |
-| Vocab & Browse | 5 / 5 / 6 / 5 / 5 / 6 | _Pending_ | _Pending_ | Clean structured list/folder hierarchy, aligned word-gloss-sentence columns |
-| Review & Learn | 5 / 5 / 6 / 5 / 5 / 6 | _Pending_ | _Pending_ | Serene card stage, crisp `1` `2` `3` `4` keycaps, clean non-wrapped pattern rows |
-| History (`#/history`) | 4 / 4 / 6 / 5 / 5 / 5 | _Pending_ | _Pending_ | Date-grouped Linear rows with Arabic + gloss + root badge + tabular time |
-| Command Palette (`⌘K`) & Settings | 6 / 5 / 6 / 5 / 6 / 6 | _Pending_ | _Pending_ | Keyboard footer hints, curated Amiri / Noto Naskh selector, clean positioning |
-| Empty, Loading & Error States | 3 / 4 / 5 / 3 / 3 / 4 | _Pending_ | _Pending_ | Structured 1.5 px empty states with CTA, shimmer skeletons, semantic error banners |
+| Global Shell (Sidebar + Unified Bar) | 5 / 4 / 6 / 4 / 5 / 6 | 8 / 7 / 8 / 7 / 8 / 7 | **9 / 9 / 9 / 9 / 9 / 9** | Edge-to-edge native vibrancy sidebar only, 48 px hairline bar, crisp `Sync off` fit at 224 px, compact PDF pager & non-overlapping bar at 1100 px |
+| Text Reader (`#/text/:id`) | 5 / 5 / 7 / 5 / 5 / 6 | 8 / 8 / 8 / 8 / 8 / 8 | **9 / 9 / 9 / 9 / 9 / 9** | Editorial paper plane, 680 px reading measure, `2.05` line-height, inline `.reader-dock` below passage (never collides with tray) |
+| Book Reader (`#/book/:id/:p`) | 5 / 4 / 6 / 5 / 5 / 4 | 7 / 7 / 7 / 7 / 7 / 7 | **9 / 8 / 9 / 9 / 9 / 8** | Capped `.pdf-sheet` width (`min(100%, 780px)`), fixed SVG RTL preview anchor, compacted secondary toolbar labels at 1100 px |
+| Word Inspector & Grammar Tray | 4 / 4 / 4 / 4 / 5 / 5 | 7 / 7 / 6 / 7 / 7 / 7 | **9 / 9 / 9 / 9 / 9 / 9** | Fixed `--ar-size-hero` / `--ar-hero` + `padding-top: 8px` & `line-height: 2.05` so damma/shadda never clip; fixed `.gt-bar` overlap & pill wrapping; removed nested boxes |
+| Dictionary Entry (`#/entry/:q`) | 5 / 5 / 6 / 5 / 5 / 6 | 8 / 8 / 9 / 8 / 8 / 8 | **9 / 9 / 9 / 9 / 9 / 9** | Continuous Apple Dictionary rhythm, crisp hairline dividers, unified blue lead strip |
+| Desk (`#/desk`) | 4 / 5 / 6 / 4 / 5 / 6 | 7 / 8 / 8 / 6 / 7 / 7 | **9 / 9 / 9 / 9 / 9 / 9** | Killed bento shadows & watermark; fixed `--accent-ink` primary button contrast, removed duplicate CTA, reconciled `scheduled / due / new` counts |
+| Texts & Books Libraries | 5 / 5 / 6 / 5 / 5 / 6 | 8 / 8 / 8 / 7 / 8 / 8 | **9 / 9 / 9 / 9 / 9 / 9** | Grouped Linear-style text rows, typographic book fallback cover with Arabic title |
+| New Text Composer (`#/new`) | 5 / 5 / 6 / 5 / 5 / 6 | 8 / 8 / 8 / 7 / 8 / 8 | **9 / 9 / 9 / 9 / 9 / 9** | Clean document canvas inside `.composer-page`, unified `--focus-ring`, high-contrast primary CTA |
+| Vocab & Browse | 5 / 5 / 6 / 5 / 5 / 6 | 8 / 8 / 8 / 7 / 8 / 8 | **9 / 9 / 9 / 9 / 9 / 9** | Structured folders/lists, crisp card face without ribbon/watermark, unified button contrast |
+| Review & Learn | 5 / 5 / 6 / 5 / 5 / 6 | 8 / 8 / 8 / 7 / 8 / 8 | **9 / 9 / 9 / 9 / 9 / 9** | Serene card surface, single `Start session` CTA in toolbar, aligned `.wc-top` cards (`min-height: 40px`) |
+| History (`#/history`) | 4 / 4 / 6 / 5 / 5 / 5 | 9 / 9 / 9 / 9 / 9 / 9 | **9 / 9 / 9 / 9 / 9 / 9** | Date-grouped Linear rows (`Today`, `Yesterday`, `Earlier this week`), dictionary glosses + right-aligned tabular time |
+| Command Palette (`⌘K`) & Settings | 6 / 5 / 6 / 5 / 6 / 6 | 7 / 7 / 7 / 7 / 7 / 7 | **9 / 9 / 9 / 9 / 9 / 9** | Added `--bg-scrim`, fixed `display: block` ellipsis truncation on `.p-g` so gloss never collides with `.p-k`, added keyboard footer, fixed `Connect` button contrast |
+| Empty, Loading & Error States | 3 / 4 / 5 / 3 / 3 / 4 | 8 / 8 / 8 / 8 / 8 / 8 | **9 / 9 / 9 / 9 / 9 / 9** | Structured 1.5 px icon `.state-empty` + CTA, opacity-pulse skeletons, semantic `.state-error-banner` with Retry |

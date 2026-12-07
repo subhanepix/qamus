@@ -870,7 +870,7 @@ async function lookup(q, ctx = {}, opts = {}) {
 
   cur = {
     q, ctx, model, stage: state.readyStage, loading: false,
-    analysis: opts.quiet ? cur?.analysis : null,
+    analysis: (opts.quiet || (cur?.ctx?.word && norm(cur.ctx.word) === norm(q) && cur.ctx?.sentence === ctx?.sentence)) ? cur?.analysis : null,
     profile, rootFamily, scaffold, encounterId,
   };
   renderInspector();
@@ -1140,8 +1140,14 @@ function renderInspector() {
     return;
   }
   if (cur.loading) {
-    insp.innerHTML = `<div class="hw-head"><h2 class="hw-word" lang="ar">${esc(cur.q)}</h2></div>
-      <p class="muted">${atLeast('morph') ? 'Looking up…' : 'Loading lexicons…'}</p>`;
+    insp.innerHTML = `<div class="hw-hero-card">
+      <div class="hw-head"><h2 class="hw-word" lang="ar">${esc(cur.q)}</h2></div>
+    </div>
+    <div class="state-loading" aria-busy="true" aria-label="${atLeast('morph') ? 'Looking up word' : 'Loading lexicons'}">
+      <span class="skel skel-lg"></span>
+      <span class="skel skel-md"></span>
+      <span class="skel skel-sm"></span>
+    </div>`;
     return;
   }
   insp.innerHTML = entryHtml(cur.model, { full: false });
@@ -1501,8 +1507,8 @@ function entryHtml(m, { full }) {
 
 function aiBlock(ctx) {
   const a = cur?.analysis;
-  if (a === 'pending') return `<div class="block"><p class="block-title">Grammar in context</p><div class="ai-card"><p>Analyzing on-device…</p></div></div>`;
-  if (a && a.error) return `<div class="block"><p class="block-title">Grammar in context</p><div class="ai-card"><p>Couldn’t analyze: ${esc(a.error)}</p><button type="button" class="btn sm" data-act="analyze">Retry</button></div></div>`;
+  if (a === 'pending') return `<div class="block"><p class="block-title">Grammar in context</p><div class="state-loading" aria-busy="true" aria-label="Analyzing on-device"><span class="skel skel-lg"></span><span class="skel skel-md"></span></div></div>`;
+  if (a && a.error) return `<div class="block"><p class="block-title">Grammar in context</p><div class="state-error-banner" role="alert"><div class="err-body">${ICON.warn}<span>Couldn’t analyze: ${esc(a.error)}</span></div><button type="button" class="btn sm" data-act="analyze">Retry</button></div></div>`;
   if (a && typeof a === 'object') {
     const row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
     const pct = typeof a.camelConfidence === 'number' ? Math.round(a.camelConfidence * 100) : null;
@@ -1802,19 +1808,19 @@ function renderStyleguide() {
   });
 }
 
-// ---------- Desk (Scholar's Studio) ----------
+// ---------- Desk (Workspace) ----------
 function renderDesk() {
-  setBar('Desk', '', `<button type="button" class="btn primary" data-act="new-text">${ICON.plus}<span class="lbl">New text</span></button>`);
+  setBar('Desk', '', '');
   const hour = new Date().getHours();
-  const greet = hour < 5 ? 'Late night reading' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const greet = hour < 5 ? 'Late night study' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const byOpened = textsByOpened();
   const last = byOpened[0];
   const cards = liveCards();
   const T = folderTree();
   const due = cards.filter(c => isDueNow(c, T)).length;
-  const known = cards.filter(c => c.reps >= 2).length;
+  const known = cards.filter(c => c.reps >= 2 && !isDueNow(c, T)).length;
   const newCards = Math.max(0, cards.length - known - due);
-  const recent = liveHistory().slice(0, 14);
+  const recent = liveHistory().slice(0, 12);
   const indep = independenceSummary(cards);
   const trendHtml = indep.delta != null && indep.delta !== 0
     ? `<span class="${indep.delta > 0 ? 'trend-up' : 'trend-down'}">${indep.delta > 0 ? '↑' : '↓'} ${Math.abs(indep.delta)}%</span>` : '';
@@ -1826,133 +1832,115 @@ function renderDesk() {
 
   const summaryParts = [];
   if (due) summaryParts.push(`${plural(due, 'card')} due`);
-  if (indep.avgPct != null) summaryParts.push(`${indep.avgPct}% reading independence`);
-  if (byOpened.length) summaryParts.push(plural(byOpened.length, 'text'));
-  const summaryLine = summaryParts.join(' · ') || 'Your personal classical Arabic reading studio';
+  if (indep.avgPct != null) summaryParts.push(`${indep.avgPct}% unassisted reading`);
+  if (byOpened.length) summaryParts.push(plural(byOpened.length, 'passage'));
+  const summaryLine = summaryParts.join(' · ') || 'Classical Arabic reader & study workspace';
 
-  const totM = Math.max(1, cards.length);
-  const mKnownW = (known / totM) * 100;
-  const mDueW = (due / totM) * 100;
-  const mNewW = Math.max(0, 100 - mKnownW - mDueW);
+  view.innerHTML = `<div class="desk-page">
+    <header class="desk-head">
+      <div class="desk-title-wrap">
+        <span class="desk-eyebrow">Workspace</span>
+        <h2 class="desk-title">${greet}</h2>
+        <p class="desk-sub">${esc(summaryLine)}</p>
+      </div>
+      <div class="desk-actions">
+        <button type="button" class="btn" data-act="palette">${ICON.search}<span>Look up <kbd>⌘K</kbd></span></button>
+        ${native() ? `<button type="button" class="btn" data-act="import-book">${ICON.book}<span>Import PDF</span></button>` : ''}
+        <button type="button" class="btn primary" data-act="new-text">${ICON.plus}<span>Paste text</span></button>
+      </div>
+    </header>
 
-  view.innerHTML = `<div class="wrap studio-wrap">
-    <section class="studio-hero">
-      <div class="studio-watermark" lang="ar" aria-hidden="true">قَامُوس</div>
-      <div class="studio-hero-top">
-        <div>
-          <h2>${greet} <span class="ar" lang="ar">مَرْحَبًا</span></h2>
-          <p class="studio-sub">${esc(summaryLine)}</p>
-        </div>
-        <div class="studio-actions">
-          <button type="button" class="btn" data-act="new-text">${ICON.plus}<span>Paste Text</span></button>
-          ${native() ? `<button type="button" class="btn" data-act="import-book">${ICON.review}<span>Import PDF</span></button>` : ''}
-          ${due ? `<a class="btn primary" href="#/review">${ICON.review}<span>Review (${due})</span></a>` : `<a class="btn primary" href="#/learn"><span>Learn Studio</span></a>`}
+    ${last ? `<a class="desk-resume" href="#/text/${last.id}">
+      <div class="desk-resume-meta">
+        <span class="desk-resume-kind">Continue reading · ${KIND_LABEL[textKind(last)]}</span>
+        <h3 class="desk-resume-title"${isAr(last.title) ? ' lang="ar"' : ''}>${esc(last.title)}</h3>
+        <p class="desk-resume-excerpt" lang="ar" dir="rtl">${esc(last.body.slice(0, 190))}</p>
+        <div class="desk-resume-foot">
+          <span>${esc(textStamp(last))}</span>
+          <span>·</span>
+          <span>${plural((last.looked || []).length, 'word')} looked up</span>
         </div>
       </div>
-
-      <button type="button" class="studio-search" data-act="palette">
-        ${ICON.search}
-        <span class="ph-long">Search any Arabic word, root (ك ت ب), English gloss, or command…</span>
-        <span class="ph-short">Look up a word or root…</span>
-        <kbd>⌘K</kbd>
-      </button>
-
-      <div class="studio-quick-row">
-        <span class="sq-lbl">Try:</span>
-        <button type="button" class="sq-chip" data-q="كتب" data-full="1"><span class="ar" lang="ar">ك ت ب</span></button>
-        <button type="button" class="sq-chip" data-q="يقرأ" data-full="1"><span class="ar" lang="ar">يقرأ</span></button>
-        <button type="button" class="sq-chip" data-q="رحمة" data-full="1"><span class="ar" lang="ar">رحمة</span></button>
-        <button type="button" class="sq-chip" data-q="wisdom" data-full="1"><span>wisdom</span></button>
+      <div class="desk-resume-side">
+        <div class="br-ring-wrap" title="Reading independence">
+          <svg class="br-ring" viewBox="0 0 48 48" aria-hidden="true">
+            <circle class="br-ring-bg" cx="24" cy="24" r="${ringR}"/>
+            <circle class="br-ring-fg" cx="24" cy="24" r="${ringR}" stroke-dasharray="${ringC.toFixed(1)}" stroke-dashoffset="${ringOffset.toFixed(1)}"/>
+          </svg>
+          <span class="br-ring-val">${ringPct}%</span>
+        </div>
+        <span class="sp-more">Open passage →</span>
       </div>
-    </section>
+    </a>` : `<div class="state-empty">
+      <div class="state-icon">${ICON.text}</div>
+      <h3>No passage opened yet</h3>
+      <p>Paste a classical Arabic passage or import a PDF book to begin reading.</p>
+      <div class="state-actions">
+        <button type="button" class="btn primary" data-act="new-text">${ICON.plus}<span>Paste a text</span></button>
+        ${native() ? `<button type="button" class="btn" data-act="import-book">${ICON.book}<span>Import PDF</span></button>` : ''}
+      </div>
+    </div>`}
 
-    <section class="bento-grid">
-      ${last ? `<a class="bento-resume" href="#/text/${last.id}">
-        <div class="br-head">
-          <span class="br-eyebrow">Continue Reading</span>
-          <div class="br-ring-wrap" title="Reading independence">
-            <svg class="br-ring" viewBox="0 0 48 48" aria-hidden="true">
-              <circle class="br-ring-bg" cx="24" cy="24" r="${ringR}"/>
-              <circle class="br-ring-fg" cx="24" cy="24" r="${ringR}" stroke-dasharray="${ringC.toFixed(1)}" stroke-dashoffset="${ringOffset.toFixed(1)}"/>
-            </svg>
-            <span class="br-ring-val">${ringPct}%</span>
-          </div>
+    <section class="desk-metrics" aria-label="Study summary">
+      <a class="desk-metric" href="#/review">
+        <div class="dm-top">
+          <span class="dm-lbl">Review</span>
+          ${due ? `<span class="st st-due">${due} due</span>` : `<span class="st st-later">Clear</span>`}
         </div>
-        <div class="br-excerpt" lang="ar" dir="rtl">${esc(last.body.slice(0, 175))}</div>
-        <div class="br-foot">
-          <div class="br-meta">
-            <strong class="br-title"${isAr(last.title) ? ' lang="ar"' : ''}>${esc(last.title)}</strong>
-            <span>${esc(textStamp(last))} · ${plural((last.looked || []).length, 'word')} looked up</span>
-          </div>
-          <span class="br-cta">Resume Reading →</span>
-        </div>
-      </a>` : `<button type="button" class="bento-resume empty-resume" data-act="new-text">
-        <span class="br-eyebrow">Start Reading</span>
-        <div class="br-empty-title">Paste any Arabic passage or import a PDF book</div>
-        <span class="br-cta">Create your first text →</span>
-      </button>`}
-
-      <a class="bento-card bento-review" href="#/review">
-        <div class="bc-top">
-          <span class="bc-kicker">Spaced Review</span>
-          ${due ? `<span class="bc-badge gold">${due} due</span>` : `<span class="bc-badge good">All clear</span>`}
-        </div>
-        <div class="bc-num">${due}</div>
-        <p class="bc-desc">${due ? 'cards ready for recall right now' : 'nothing due — your memory queue is clear'}</p>
-        <span class="bc-link">${due ? 'Start session →' : 'Browse folders →'}</span>
+        <div class="dm-num">${due}</div>
+        <div class="dm-sub">${due ? 'Ready for recall' : 'Queue caught up'}</div>
       </a>
-
-      <a class="bento-card bento-vocab" href="#/vocab">
-        <div class="bc-top">
-          <span class="bc-kicker">Vocabulary</span>
-          <span class="bc-badge">${plural(indep.unlockedRoots, 'root')}</span>
+      <a class="desk-metric" href="#/vocab">
+        <div class="dm-top">
+          <span class="dm-lbl">Vocabulary</span>
+          <span class="pill">${plural(indep.unlockedRoots, 'root')}</span>
         </div>
-        <div class="bc-num">${cards.length}</div>
-        <div class="mastery" aria-label="Vocabulary mastery">
-          ${known ? `<i class="m-known" style="width:${mKnownW.toFixed(1)}%"></i>` : ''}
-          ${due ? `<i class="m-due" style="width:${mDueW.toFixed(1)}%"></i>` : ''}
-          ${newCards || !cards.length ? `<i class="m-new" style="width:${(cards.length ? mNewW : 100).toFixed(1)}%"></i>` : ''}
-        </div>
-        <p class="bc-desc">${known} mastered · ${due} due · ${newCards} new</p>
-        <span class="bc-link">Open lexicon bank →</span>
+        <div class="dm-num">${cards.length}</div>
+        <div class="dm-sub">${known} scheduled · ${due} due · ${newCards} new</div>
       </a>
-
-      <a class="bento-card bento-learn" href="#/learn">
-        <div class="bc-top">
-          <span class="bc-kicker">Active Learn</span>
-          ${trendHtml || `<span class="bc-badge accent">Drills</span>`}
+      <a class="desk-metric" href="#/learn">
+        <div class="dm-top">
+          <span class="dm-lbl">Study</span>
+          ${trendHtml || `<span class="pill accent">Drills</span>`}
         </div>
-        <div class="bc-num">${indep.avgPct != null ? `${indep.avgPct}%` : '—'}</div>
-        <p class="bc-desc">${indep.stickyWords.length ? `${plural(indep.stickyWords.length, 'sticky word')} queued for targeted drills` : 'Train weak roots, ṣarf patterns & tashkīl'}</p>
-        <span class="bc-link">Open Learn Studio →</span>
+        <div class="dm-num">${indep.avgPct != null ? `${indep.avgPct}%` : '—'}</div>
+        <div class="dm-sub">${indep.stickyWords.length ? `${plural(indep.stickyWords.length, 'sticky word')} flagged` : 'Roots, ṣarf & tashkīl'}</div>
+      </a>
+      <a class="desk-metric" href="#/texts">
+        <div class="dm-top">
+          <span class="dm-lbl">Library</span>
+          <span class="pill">${plural(pdfBooks.length, 'book')}</span>
+        </div>
+        <div class="dm-num">${byOpened.length}</div>
+        <div class="dm-sub">${byOpened.length ? `${plural(byOpened.length, 'saved text')}` : 'Texts & PDF scans'}</div>
       </a>
     </section>
 
-    <section class="studio-lower">
-      <div class="studio-panel">
+    <section class="desk-cols">
+      <div class="desk-panel">
         <div class="sp-head">
-          <p class="kicker">Your Reading Shelf</p>
-          <a class="sp-more" href="#/texts">All (${byOpened.length}) →</a>
+          <p class="kicker">Recent shelf</p>
+          <a class="sp-more" href="#/texts">All (${byOpened.length})</a>
         </div>
         <div class="sp-texts">
-          ${byOpened.slice(0, 4).map(t => `<a class="sp-text-row" href="#/text/${t.id}">
+          ${byOpened.slice(0, 5).map(t => `<a class="sp-text-row" href="#/text/${t.id}">
             <div class="sp-tr-main">
               <span class="sp-tr-title"${isAr(t.title) ? ' lang="ar"' : ''}>${esc(t.title)}</span>
               <span class="sp-tr-meta">${esc(textStamp(t))} · ${plural((t.looked || []).length, 'lookup')}</span>
             </div>
             <span class="tx-kind k-${textKind(t)}">${KIND_LABEL[textKind(t)]}</span>
-          </a>`).join('') || `<p class="muted" style="margin:8px 0">No passages yet.</p>`}
+          </a>`).join('') || `<p class="muted" style="margin:4px 0">No saved texts yet.</p>`}
         </div>
       </div>
 
-      <div class="studio-panel">
+      <div class="desk-panel">
         <div class="sp-head">
-          <p class="kicker">${indep.stickyWords.length ? 'Sticky Words & Recent Lookups' : 'Recent Lookups'}</p>
-          <a class="sp-more" href="#/history">History →</a>
+          <p class="kicker">${indep.stickyWords.length ? 'Sticky words & recent lookups' : 'Recent lookups'}</p>
+          <a class="sp-more" href="#/history">History</a>
         </div>
-        ${indep.stickyWords.length ? `<div class="chips" style="margin-bottom:10px">${indep.stickyWords.slice(0, 6).map(sw => `<button type="button" class="chip sticky-chip" data-q="${esc(sw.w)}" data-full="1"><span class="ar">${esc(sw.w)}</span><span class="g">${sw.lookups}×</span></button>`).join('')}</div>` : ''}
+        ${indep.stickyWords.length ? `<div class="chips">${indep.stickyWords.slice(0, 6).map(sw => `<button type="button" class="chip sticky-chip" data-q="${esc(sw.w)}" data-full="1"><span class="ar">${esc(sw.w)}</span><span class="g">${sw.lookups}×</span></button>`).join('')}</div>` : ''}
         ${recent.length ? `<div class="chips">${recent.slice(0, 10).map(h => `<button type="button" class="chip" data-q="${esc(h.q)}" data-full="1"><span class="ar">${esc(h.q)}</span>${h.g ? `<span class="g">${esc(h.g)}</span>` : ''}</button>`).join('')}</div>`
-          : `<p class="muted" style="margin:8px 0">Open <a href="#/text/${last?.id || ''}"><bdi>${esc(last?.title || 'a passage')}</bdi></a> and tap any word to inspect its root &amp; iʿrāb.</p>`}
+          : `<p class="muted" style="margin:4px 0">Click any word while reading to trace its root and iʿrāb here.</p>`}
       </div>
     </section>
   </div>`;
@@ -2355,7 +2343,8 @@ function applyPdfSheetAppearance() {
   if (f === 'sepia') sheet.classList.add('pdf-filter-sepia');
   else if (f === 'night') sheet.classList.add('pdf-filter-night');
   const z = currentPdfZoom();
-  sheet.style.maxWidth = `${Math.round(780 * z / 100)}px`;
+  const px = Math.round(780 * z / 100);
+  sheet.style.maxWidth = z <= 100 ? `min(100%, ${px}px)` : `${px}px`;
   const btn = $('[data-act="cycle-pdf-filter"]');
   if (btn) btn.querySelector('.lbl').textContent = PDF_FILTERS.find(x => x.id === f)?.label || 'Original';
   const zl = $('#pdf-zoom-lbl');
@@ -2371,24 +2360,24 @@ async function renderBooks() {
   setBar('Books', pdfBooks.length ? plural(pdfBooks.length, 'book') : '', `<button type="button" class="btn primary" data-act="import-book">${ICON.plus}<span class="lbl">Import PDF…</span></button>`);
 
   if (!pdfBooks.length) {
-    view.innerHTML = `<div class="wrap"><div class="books-empty">
-      <div class="big-ar" lang="ar">كتاب</div>
-      <h2>Your Arabic PDF Bookshelf</h2>
-      <p class="muted">Import any classical or modern Arabic PDF (scanned or digital). Pages become clickable in 0.16s with Apple Vision, and you can verify any page to 99.8% accuracy with Gemma 4 — cached permanently.</p>
-      <div style="margin-top:16px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+    view.innerHTML = `<div class="lib-page"><div class="state-empty centered">
+      <div class="state-icon">${ICON.book}</div>
+      <h3>No PDF books yet</h3>
+      <p>Import a classical or modern Arabic PDF. Pages become clickable with Apple Vision OCR and can be verified on-device with Gemma 4.</p>
+      <div class="state-actions">
         <button type="button" class="btn primary" data-act="import-book">${ICON.plus}<span>Import PDF Book…</span></button>
       </div>
-      <p class="muted" style="font-size:12px;margin-top:14px">Tip: You can also press <kbd>⌘O</kbd> or drag &amp; drop any <code>.pdf</code> file onto this window.</p>
+      <p class="muted" style="font-size:12px;margin-top:4px">Tip: press <kbd>⌘O</kbd> or drag a <code>.pdf</code> file onto this window.</p>
     </div></div>`;
     return;
   }
 
-  view.innerHTML = `<div class="wrap"><div class="book-grid">${pdfBooks.map(b => {
+  view.innerHTML = `<div class="lib-page"><div class="book-grid">${pdfBooks.map(b => {
     const pct = Math.max(1, Math.min(100, Math.round((b.lastPage / Math.max(1, b.pageCount)) * 100)));
     const ar = isAr(b.title);
     const vCount = (b.verifiedPages || []).length;
     return `<article class="book-card" data-go="#/book/${encodeURIComponent(b.id)}/${b.lastPage || 1}" tabindex="0">
-      <div class="book-cover">${b.hasCover ? `<img src="/api/books/${encodeURIComponent(b.id)}/cover" alt="" loading="lazy">` : `<span class="ar" lang="ar">ق</span>`}</div>
+      <div class="book-cover">${b.hasCover ? `<img src="/api/books/${encodeURIComponent(b.id)}/cover" alt="" loading="lazy">` : `<span class="ar" lang="ar" style="font-size:20px;line-height:1.7;padding:0 16px;text-align:center;color:var(--ink-2)">${esc(b.title)}</span>`}</div>
       <div class="book-info">
         <h3 class="book-title"${ar ? ' lang="ar"' : ''}>${esc(b.title)}</h3>
         <div class="book-meta">Page ${b.lastPage || 1} of ${b.pageCount}${vCount ? ` · ${vCount} verified` : ''}</div>
@@ -2608,8 +2597,8 @@ function applyBookOverlay(overlay, { fromVerify = false } = {}) {
 // ---------- Composer ----------
 function renderComposer(editing = null) {
   setBar(editing ? 'Edit text' : 'New text');
-  view.innerHTML = `<div class="wrap composer">
-    <p class="kicker">${editing ? 'Edit' : 'Paste a passage'}</p>
+  view.innerHTML = `<div class="composer-page"><div class="composer">
+    <p class="kicker">${editing ? 'Edit passage' : 'Paste a passage'}</p>
     <input type="text" id="c-title" placeholder="Title (optional)" value="${esc(editing?.title || '')}" dir="auto">
     <textarea id="c-body" placeholder="الصق النص العربي هنا…" lang="ar" dir="rtl">${esc(editing?.body || '')}</textarea>
     <div class="composer-actions">
@@ -2619,7 +2608,7 @@ function renderComposer(editing = null) {
         <button type="button" class="btn primary" data-act="${editing ? 'save-edit' : 'create-text'}" ${editing ? `data-id="${editing.id}"` : ''}>${editing ? 'Save' : 'Open in reader'}</button>
       </span>
     </div>
-  </div>`;
+  </div></div>`;
   $('#c-body').focus();
 }
 function addText(body, meta = {}) {
@@ -2639,11 +2628,11 @@ function addText(body, meta = {}) {
 function renderEntry(q) {
   setBar(esc(q), 'Entry', `<button type="button" class="btn ghost" data-act="back">${ICON.back}<span class="lbl">Back</span></button>`, isAr(q));
   if (!cur || cur.q !== q || cur.loading) {
-    view.innerHTML = `<div class="wrap"><p class="muted">Looking up…</p></div>`;
+    view.innerHTML = `<div class="wrap entry-view"><div class="hw-hero-card"><div class="hw-head"><h2 class="hw-word" lang="ar">${esc(q)}</h2></div></div><div class="state-loading" aria-busy="true" aria-label="Looking up entry"><span class="skel skel-lg"></span><span class="skel skel-md"></span><span class="skel skel-sm"></span></div></div>`;
     if (!cur || cur.q !== q) lookup(q);
     return;
   }
-  view.innerHTML = `<div class="wrap">${entryHtml(cur.model, { full: true })}</div>`;
+  view.innerHTML = `<div class="wrap entry-view">${entryHtml(cur.model, { full: true })}</div>`;
   openDefaultSources(view);
   const first = $('details.src[data-src="hw"]', view) || $('details.src', view);
   if (first) first.open = true;
@@ -2740,15 +2729,25 @@ function renderFolders() {
   // Inbox always exists behind the scenes: show it once it holds something, or when it's the only folder.
   const rows = T.rows.filter(({ f }) => f.id !== INBOX || inInbox || T.rows.length === 1);
   const hits = q ? cards.filter(c => matchCard(c, q)) : [];
-  view.innerHTML = `<div class="wrap">
+  view.innerHTML = `<div class="lib-page">
     ${cards.length ? `<div class="toolbar">
       <input type="search" class="field grow" id="v-filter" placeholder="Search every saved word or meaning" value="${esc(vocabUi.filter)}" dir="auto">
     </div>` : ''}
     ${vocabUi.newFolder ? newFolderFormHtml() : ''}
-    ${q ? (hits.length ? `<p class="kicker">${hits.length} ${hits.length === 1 ? 'match' : 'matches'} across your folders</p>${cardListHtml(hits, T, { showFolder: true })}` : `<div class="empty">No saved words match “${esc(q)}”.</div>`)
+    ${q ? (hits.length ? `<p class="kicker">${hits.length} ${hits.length === 1 ? 'match' : 'matches'} across your folders</p>${cardListHtml(hits, T, { showFolder: true })}`
+      : `<div class="state-empty centered">
+          <div class="state-icon">${ICON.search}</div>
+          <h3>No matching words</h3>
+          <p>No saved vocabulary matched “${esc(q)}”.</p>
+        </div>`)
       : cards.length || rows.length > 1 ? `<div class="folder-grid">${rows.map(({ f, depth }) => folderCardHtml(f, T, cards, depth)).join('')}</div>
         <p class="mastery-key"><span><i class="m-known"></i>scheduled</span><span><i class="m-due"></i>due again</span><span><i class="m-new"></i>new</span></p>`
-      : `<div class="empty">No saved words yet. Click a word in a text and press <kbd>S</kbd>, or sign in to Sync in the bottom-left to pull your phone vocabulary.</div>`}
+      : `<div class="state-empty centered">
+          <div class="state-icon">${ICON.vocab}</div>
+          <h3>No saved vocabulary yet</h3>
+          <p>Click any word while reading and press <kbd>S</kbd> to save it, or connect Sync in Settings to pull your vocabulary.</p>
+          <div class="state-actions"><a class="btn primary" href="#/texts">Browse texts</a></div>
+        </div>`}
   </div>`;
 }
 
@@ -2771,7 +2770,7 @@ function renderFolder(id) {
     `${deep.length ? `<button type="button" class="btn ghost" data-act="export-folder" data-id="${esc(id)}">${ICON.download}<span class="lbl">Export</span></button>
       <a class="btn" href="#/browse/${enc}">${ICON.vocab}<span class="lbl">Browse</span></a>` : ''}
      ${deep.length && !paused ? `<a class="btn primary" href="#/review/${enc}">${ICON.review}<span class="lbl">Review${due ? ` (${due})` : ''}</span></a>` : ''}`, isAr(f.name));
-  view.innerHTML = `<div class="wrap">
+  view.innerHTML = `<div class="lib-page">
     <a class="back-link" href="#/vocab">${ICON.back}<span>All folders</span></a>
     ${T.path(id).length > 1 ? `<p class="fc-crumb" dir="auto">in ${esc(T.path(id).slice(0, -1).map(x => x.name).join(' / '))}</p>` : ''}
     ${paused ? `<p class="note-bar">Reviews for this folder are paused (set on alqamus.pages.dev). You can still browse it.</p>` : ''}
@@ -2780,8 +2779,16 @@ function renderFolder(id) {
         <input type="search" class="field grow" id="v-filter" placeholder="Filter this folder" value="${esc(vocabUi.filter)}" dir="auto">
         ${Store ? `<button type="button" class="btn${vocabUi.select ? ' primary' : ''}" data-act="select-cards">${vocabUi.select ? 'Done' : 'Select'}</button>` : ''}
       </div>
-      ${shown.length ? cardListHtml(shown, T, { select: vocabUi.select }) : `<div class="empty">No cards match “${esc(q)}”.</div>`}`
-      : `<div class="empty">${subs.length ? 'The cards in this folder are in its sub-folders.' : 'No cards in this folder yet.'}</div>`}
+      ${shown.length ? cardListHtml(shown, T, { select: vocabUi.select }) : `<div class="state-empty centered">
+        <div class="state-icon">${ICON.search}</div>
+        <h3>No matching cards</h3>
+        <p>No cards in this folder matched “${esc(q)}”.</p>
+      </div>`}`
+      : `<div class="state-empty centered">
+        <div class="state-icon">${ICON.folder}</div>
+        <h3>${subs.length ? 'Cards live in sub-folders' : 'This folder is empty'}</h3>
+        <p>${subs.length ? 'Select a sub-folder above to inspect its cards.' : 'Save words while reading and assign them to this folder.'}</p>
+      </div>`}
     ${vocabUi.select ? `<div class="select-dock" role="toolbar" aria-label="Selected cards">
       <span class="sd-count">${n ? plural(n, 'card') + ' selected' : 'Click cards to select them'}</span>
       ${shown.length ? `<button type="button" class="btn sm ghost" data-act="select-all">${shown.every(c => vocabUi.picked.has(c.id)) ? 'Select none' : 'Select all'}</button>` : ''}
@@ -2806,12 +2813,10 @@ function renderFolder(id) {
 let session = null;
 function cardFaceHtml(card, flipped, hint) {
   return `<div class="card" data-act="flip" role="button" tabindex="0" aria-label="Flip card">
-      <div class="card-ribbon" aria-hidden="true"></div>
-      <div class="card-watermark" lang="ar" aria-hidden="true">ق</div>
       <div class="c-word" lang="ar">${esc(card.w || card.head)}</div>
       ${card.ctx ? `<div class="c-ctx" lang="ar">${markWord(card.ctx, card.w)}</div>` : ''}
       ${flipped ? `<div class="c-back">
-        ${norm(card.head) !== norm(card.w) ? `<div class="ar" style="font-size:24px">${esc(card.head)}</div>` : ''}
+        ${norm(card.head) !== norm(card.w) ? `<div class="ar" style="font-size:24px;line-height:1.65">${esc(card.head)}</div>` : ''}
         <div class="c-gloss">${esc(card.gloss)}</div>
         <div class="c-root">${[card.root ? `root <span class="ar" style="font-size:17px">${esc(card.root)}</span>` : '', card.tr ? `<em>${esc(card.tr)}</em>` : ''].filter(Boolean).join(' · ')}</div>
       </div>` : `<div class="c-hint">${hint}</div>`}
@@ -3081,26 +3086,22 @@ function renderLearn() {
   ].map(([m, lbl]) => `<button type="button" class="chip${learnUi.mode === m ? ' on' : ''}" data-act="learn-mode" data-mode="${m}">${esc(lbl)}</button>`).join('');
 
   if (!sarfSpots.length && !rootSpots.length) {
-    view.innerHTML = `<div class="wrap learn-page">
-      <div class="learn-empty">
-        <h2>Learn from what actually trips you up</h2>
-        <p class="muted">As you read texts and click words, Qamus quietly tracks endings, weak roots, prefixes like <span class="ar" lang="ar">لِـ / بِـ</span>, and high-value roots across your books—then builds targeted 2-minute drills here.</p>
-        <a class="btn primary" href="#/texts">Open a text to start reading</a>
+    view.innerHTML = `<div class="learn-page">
+      <div class="state-empty centered">
+        <div class="state-icon">${ICON.learn}</div>
+        <h3>Targeted study drills unlock as you read</h3>
+        <p>Click words while reading to track unfamiliar prefixes, verb forms, and weak roots. Qamus builds focused 2-minute drills from your own passages.</p>
+        <div class="state-actions"><a class="btn primary" href="#/texts">Open a text to read</a></div>
       </div>
     </div>`;
     return;
   }
 
-  view.innerHTML = `<div class="wrap learn-page">
+  view.innerHTML = `<div class="learn-page">
     <div class="learn-hero">
-      <div>
-        <h2>Targeted Practice</h2>
-        <p class="muted">Drills built directly from your clicked passages—no generic flashcard filler.</p>
-      </div>
-      <div class="learn-hero-actions">
-        <div class="learn-mode-pills">${modeBtns}</div>
-        ${previewSess.items.length ? `<button type="button" class="btn primary" data-act="learn-start">Start session (${previewSess.items.length})</button>` : ''}
-      </div>
+      <h2>Targeted Practice</h2>
+      <p>Drills built directly from your reading history—never generic flashcard filler.</p>
+      <div class="learn-mode-pills">${modeBtns}</div>
     </div>
 
     ${sarfSpots.length ? `<div class="learn-sec">
@@ -3139,7 +3140,12 @@ function renderBrowse() {
   setBar(folder ? `Browse · <bdi>${esc(folder.name)}</bdi>` : 'Browse', pool.length ? `${browse.i + 1} of ${pool.length}` : '',
     `<a class="btn ghost" href="${backHref}">${ICON.back}<span class="lbl">${folder ? 'Folder' : 'Vocabulary'}</span></a>`);
   if (!pool.length) {
-    view.innerHTML = `<div class="review"><div class="done-card"><div class="num">—</div><p>No cards here yet.</p><a class="btn" href="${backHref}">Back</a></div></div>`;
+    view.innerHTML = `<div class="review-page"><div class="state-empty centered">
+      <div class="state-icon">${ICON.vocab}</div>
+      <h3>Nothing to browse yet</h3>
+      <p>Save words while reading or add cards to this folder to browse them here.</p>
+      <div class="state-actions"><a class="btn" href="${backHref}">Back</a></div>
+    </div></div>`;
     return;
   }
   const card = pool[browse.i];
@@ -3218,7 +3224,7 @@ function renderTexts() {
     if (groups.at(-1)?.g !== g) groups.push({ g, items: [] });
     groups.at(-1).items.push(t);
   }
-  view.innerHTML = `<div class="wrap">
+  view.innerHTML = `<div class="lib-page">
     ${all.length ? `<div class="toolbar">
       <input type="search" class="field grow" id="t-filter" placeholder="Search titles and text" value="${esc(textsUi.q)}" dir="auto">
       <div class="segmented" role="group" aria-label="Show">${Object.keys(KIND_TABS).filter(k => k === 'all' || kinds[k]).map(k =>
@@ -3229,7 +3235,12 @@ function renderTexts() {
       </select>
     </div>` : ''}
     ${groups.length ? groups.map(({ g, items }) => `<p class="kicker tx-group">${esc(g)}</p><div class="tx-list">${items.map(t => textRowHtml(t, q)).join('')}</div>`).join('')
-      : `<div class="empty">${all.length ? 'No texts match.' : 'No texts yet. Paste a passage, or press <kbd>⌘⇧V</kbd> in the Mac app to scan a screenshot.'}</div>`}
+      : `<div class="state-empty centered">
+        <div class="state-icon">${all.length ? ICON.search : ICON.text}</div>
+        <h3>${all.length ? 'No matching texts' : 'No saved texts yet'}</h3>
+        <p>${all.length ? 'Try another search query or clear the active filter.' : 'Paste any classical Arabic passage, or press <kbd>⌘⇧V</kbd> in the Mac app to scan a screenshot.'}</p>
+        ${all.length ? '' : `<div class="state-actions"><button type="button" class="btn primary" data-act="new-text">${ICON.plus}<span>Paste a text</span></button></div>`}
+      </div>`}
   </div>`;
   const fi = $('#t-filter');
   if (fi) {
@@ -3297,9 +3308,31 @@ function grade(g) {
 // ---------- History (synced with live QamusStore) ----------
 function renderHistory() {
   const hist = liveHistory();
+  const cards = liveCards();
+  const glossOf = q => {
+    const nq = norm(q);
+    return cards.find(c => norm(c.w) === nq || norm(c.head) === nq)?.gloss || '';
+  };
   setBar('History', plural(hist.length, 'lookup'), hist.length ? `<button type="button" class="btn ghost" data-act="clear-history">Clear</button>` : '');
-  view.innerHTML = `<div class="wrap">${hist.length ? `<ul class="h-list">${hist.map(h => `<li data-q="${esc(h.q)}" data-full="1">
-    <span class="ar">${esc(h.q)}</span><span class="g">${esc(h.g)}</span><span class="t">${ago(h.t)}</span></li>`).join('')}</ul>` : '<p class="empty">Words you look up appear here.</p>'}</div>`;
+  if (!hist.length) {
+    view.innerHTML = `<div class="history-page"><div class="state-empty centered">
+      <div class="state-icon">${ICON.history}</div>
+      <h3>No lookup history yet</h3>
+      <p>Words you click while reading or search with <kbd>⌘K</kbd> appear here for quick recall.</p>
+      <div class="state-actions"><button type="button" class="btn primary" data-act="palette">${ICON.search}<span>Look up a word</span></button></div>
+    </div></div>`;
+    return;
+  }
+  const groups = [];
+  for (const h of hist) {
+    const g = dateGroup(h.t || Date.now());
+    if (groups.at(-1)?.g !== g) groups.push({ g, items: [] });
+    groups.at(-1).items.push(h);
+  }
+  view.innerHTML = `<div class="history-page">${groups.map(({ g, items }) => `<p class="h-group-head">${esc(g)}</p><ul class="h-list">${items.map(h => {
+    const gl = h.g || glossOf(h.q);
+    return `<li data-q="${esc(h.q)}" data-full="1"><span class="ar" lang="ar">${esc(h.q)}</span><span class="g">${esc(gl || 'Lookup')}</span><span class="t">${ago(h.t)}</span></li>`;
+  }).join('')}</ul>`).join('')}</div>`;
 }
 
 // ---------- Palette ----------
@@ -3706,7 +3739,7 @@ function renderSyncUI() {
       else if (st.status === 'error') lbl.textContent = `Sync error · @${st.user}`;
       else lbl.textContent = `@${st.user}`;
     } else {
-      lbl.textContent = 'Sign in to sync phone';
+      lbl.textContent = 'Sync off';
     }
   }
   const box = $('#sync-settings-box');

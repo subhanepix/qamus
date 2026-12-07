@@ -43,13 +43,13 @@ const MOCK_BOOK_PAGE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="900" 
   <rect x="64" y="64" width="772" height="1152" fill="none" stroke="#c9bfa9" stroke-width="2"/>
   <text x="450" y="116" text-anchor="middle" font-family="Geeza Pro, Amiri, serif" font-size="24" fill="#3a3329">تفسير الجلالين الميسر — سورة فاطر</text>
   <line x1="90" y1="138" x2="810" y2="138" stroke="#d9d1bf" stroke-width="1.5"/>
-  <text x="800" y="210" text-anchor="end" direction="rtl" font-family="Geeza Pro, Amiri, serif" font-size="30" fill="#181510">﴿إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦﴾</text>
-  <text x="800" y="275" text-anchor="end" direction="rtl" font-family="Geeza Pro, Amiri, serif" font-size="26" fill="#221e18">يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ بِكُلِّ حَالٍ،</text>
-  <text x="800" y="335" text-anchor="end" direction="rtl" font-family="Geeza Pro, Amiri, serif" font-size="26" fill="#221e18">وَاللَّهُ هُوَ الْغَنِيُّ عَنْ خَلْقِهِ، الْحَمِيدُ الْمَحْمُودُ فِي صُنْعِهِ بِهِمْ.</text>
-  <text x="800" y="395" text-anchor="end" direction="rtl" font-family="Geeza Pro, Amiri, serif" font-size="26" fill="#221e18">وَلَا يُنَبِّئُكَ بِأَحْوَالِ الدَّارَيْنِ مِثْلُ خَبِيرٍ عَالِمٍ.</text>
+  <text x="800" y="210" text-anchor="start" direction="rtl" font-family="Geeza Pro, Amiri, serif" font-size="30" fill="#181510">﴿إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦﴾</text>
+  <text x="800" y="275" text-anchor="start" direction="rtl" font-family="Geeza Pro, Amiri, serif" font-size="26" fill="#221e18">يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ بِكُلِّ حَالٍ،</text>
+  <text x="800" y="335" text-anchor="start" direction="rtl" font-family="Geeza Pro, Amiri, serif" font-size="26" fill="#221e18">وَاللَّهُ هُوَ الْغَنِيُّ عَنْ خَلْقِهِ، الْحَمِيدُ الْمَحْمُودُ فِي صُنْعِهِ بِهِمْ.</text>
+  <text x="800" y="395" text-anchor="start" direction="rtl" font-family="Geeza Pro, Amiri, serif" font-size="26" fill="#221e18">وَلَا يُنَبِّئُكَ بِأَحْوَالِ الدَّارَيْنِ مِثْلُ خَبِيرٍ عَالِمٍ.</text>
   <line x1="220" y1="930" x2="810" y2="930" stroke="#d9d1bf" stroke-width="1.2"/>
-  <text x="800" y="980" text-anchor="end" direction="rtl" font-family="Geeza Pro, Amiri, serif" font-size="21" fill="#4a4236">(١) الغني: المستغني بذاته وصفاته وأفعاله عن جميع المخلوقات.</text>
-  <text x="800" y="1025" text-anchor="end" direction="rtl" font-family="Geeza Pro, Amiri, serif" font-size="21" fill="#4a4236">(٢) الخلق الجديد: المحدث المغاير بالطاعة والاستسلام لأمر الله.</text>
+  <text x="800" y="980" text-anchor="start" direction="rtl" font-family="Geeza Pro, Amiri, serif" font-size="21" fill="#4a4236">(١) الغني: المستغني بذاته وصفاته وأفعاله عن جميع المخلوقات.</text>
+  <text x="800" y="1025" text-anchor="start" direction="rtl" font-family="Geeza Pro, Amiri, serif" font-size="21" fill="#4a4236">(٢) الخلق الجديد: المحدث المغاير بالطاعة والاستسلام لأمر الله.</text>
 </svg>`;
 
 const MOCK_COVER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="380" height="520" viewBox="0 0 380 520">
