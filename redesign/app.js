@@ -1384,7 +1384,7 @@ function entryHtml(m, { full }) {
     </div>
     <div class="hw-actions">
       ${primaryTarget ? `<button type="button" class="btn sm${primarySaved ? ' saved on' : ''}" data-act="save-primary" title="${esc(primaryTip)}">${ICON.save}<span class="lbl">${primarySaved ? 'Saved' : 'Save'}</span></button>` : ''}
-      ${!full ? `<button type="button" class="btn sm ghost" data-act="open-entry" title="Open full entry (↵)" aria-label="Open full entry">${ICON.expand}</button>` : `<button type="button" class="btn sm ghost" data-copy="${esc(m.word)}" title="Copy">${ICON.copy}</button>`}
+      ${!full ? `<button type="button" class="btn sm ghost" data-act="open-entry" title="Open full entry (↵)" aria-label="Open full entry">${ICON.expand}</button>${route().name === 'book' ? `<button type="button" class="btn sm ghost" data-act="close-inspector" title="Close inspector (Esc)" aria-label="Close inspector">${ICON.close}</button>` : ''}` : `<button type="button" class="btn sm ghost" data-copy="${esc(m.word)}" title="Copy">${ICON.copy}</button>`}
     </div>
   </div>${pills.length ? `<div class="hw-meta">${pills.join('')}</div>` : ''}`;
 
@@ -1648,9 +1648,11 @@ function render() {
   render.last = r.name;
   const navName = { browse: 'vocab', book: 'books' }[r.name] || r.name;
   $$('.nav-item, .tab-item[data-route]').forEach(a => { if (a.dataset.route === navName) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  // Three panes only while reading a text or PDF book; elsewhere the full entry lives in the centre.
+  // Three panes only while reading a text or (on demand) inside a PDF book; elsewhere the full entry lives in the centre.
   const isReading = r.name === 'text' || r.name === 'book';
   desk.classList.toggle('reading', isReading);
+  desk.classList.toggle('book-mode', r.name === 'book');
+  if (!isReading || r.name !== 'book') desk.classList.remove('book-insp-open');
   if (!isReading) closeInspector();
   renderTextList();
   desk.classList.remove('side-open');
@@ -2343,8 +2345,11 @@ function applyPdfSheetAppearance() {
   if (f === 'sepia') sheet.classList.add('pdf-filter-sepia');
   else if (f === 'night') sheet.classList.add('pdf-filter-night');
   const z = currentPdfZoom();
-  const px = Math.round(780 * z / 100);
+  const baseW = desk.classList.contains('book-insp-open') ? 680 : 740;
+  const px = Math.round(baseW * z / 100);
   sheet.style.maxWidth = z <= 100 ? `min(100%, ${px}px)` : `${px}px`;
+  const foot = $('.pdf-foot-bar', view);
+  if (foot) foot.style.maxWidth = z <= 100 ? `min(100%, ${px}px)` : `${px}px`;
   const btn = $('[data-act="cycle-pdf-filter"]');
   if (btn) btn.querySelector('.lbl').textContent = PDF_FILTERS.find(x => x.id === f)?.label || 'Original';
   const zl = $('#pdf-zoom-lbl');
@@ -2414,21 +2419,21 @@ async function renderBookReader(arg) {
   book.lastOpenedAt = Date.now();
   post({ type: 'bookProgress', bookId: book.id, page: reqPage });
 
+  // Open each book page as a calm reading canvas until the user taps a word
+  desk.classList.remove('book-insp-open');
+  cur = null;
+  if (grammarTray) { grammarTray.hidden = true; grammarTray.innerHTML = ''; }
   tokens = [];
   selIndex = -1;
 
   const isVerifiedAlready = (book.verifiedPages || []).includes(reqPage);
   const filterLabel = PDF_FILTERS.find(x => x.id === currentPdfFilter())?.label || 'Original';
   const zoomPct = currentPdfZoom();
+  const readPct = Math.max(1, Math.min(100, Math.round((reqPage / Math.max(1, book.pageCount)) * 100)));
 
   setBar(
     esc(book.title),
-    `<span class="pdf-pager">
-      <button type="button" class="btn ghost sm" data-act="pdf-prev" ${reqPage <= 1 ? 'disabled' : ''} title="Previous page ([)">‹</button>
-      <input type="number" id="pdf-page-input" class="pdf-page-inp" min="1" max="${book.pageCount}" value="${reqPage}" aria-label="Page number">
-      <span class="muted">/ ${book.pageCount}</span>
-      <button type="button" class="btn ghost sm" data-act="pdf-next" ${reqPage >= book.pageCount ? 'disabled' : ''} title="Next page (])">›</button>
-    </span>`,
+    '',
     `<button type="button" class="btn ghost sm" id="pdf-toc-btn" data-act="toggle-pdf-toc" title="Table of Contents" ${outline && outline.length ? '' : 'hidden'}>${ICON.toc}<span class="lbl">Contents</span></button>
      <button type="button" class="btn ghost sm" data-act="cycle-pdf-filter" title="Eye-comfort page filter (Original / Sepia / Night)">${ICON.filter}<span class="lbl">${filterLabel}</span></button>
      <span class="pdf-zoom-grp">
@@ -2436,13 +2441,49 @@ async function renderBookReader(arg) {
        <span id="pdf-zoom-lbl" class="pdf-zoom-lbl">${zoomPct}%</span>
        <button type="button" class="icon-btn sm" data-act="pdf-zoom-in" title="Zoom in" aria-label="Zoom in">${ICON.zoomIn}</button>
      </span>
-     <button type="button" class="btn sm ${isVerifiedAlready ? 'verified-pill' : 'primary'}" id="pdf-verify-btn" data-act="verify-book-page" title="Run Gemma 4 Hybrid Visual OCR on this page for 99.8% accuracy (cached forever) (V)">
+     <button type="button" class="btn ghost sm${isVerifiedAlready ? ' verified-pill' : ''}" id="pdf-verify-btn" data-act="verify-book-page" title="Run Gemma 4 Hybrid Visual OCR on this page for 99.8% accuracy (cached forever) (V)">
        ${isVerifiedAlready ? ICON.check : ICON.sparkle}<span class="lbl">${isVerifiedAlready ? 'Gemma 4' : 'Verify Page'}</span>
-     </button>`,
+     </button>
+     <button type="button" class="btn ghost sm" data-act="toggle-focus" title="Focus Mode (⌘\\)">${ICON.expand}<span class="lbl">Focus</span></button>`,
     isAr(book.title)
   );
 
-  // Wire page-jump input cleanly
+  const bookCtxKey = `book:${book.id}:${reqPage}`;
+  readingCtxEditing = false;
+  const imgSrc = `/api/books/${encodeURIComponent(book.id)}/page/${reqPage}/image`;
+  view.innerHTML = `<div class="pdf-reader-shell${tocOpen ? ' toc-open' : ''}">
+    <aside class="pdf-toc" id="pdf-toc" ${tocOpen ? '' : 'hidden'}></aside>
+    <div class="pdf-stage">
+      <div class="pdf-sheet-row">
+        <button type="button" class="pdf-edge-btn" data-act="pdf-prev" ${reqPage <= 1 ? 'disabled' : ''} title="Previous page ([)" aria-label="Previous page">${ICON.back}</button>
+        <div class="pdf-sheet" style="max-width:min(100%, ${Math.round(740 * zoomPct / 100)}px)">
+          <img class="pdf-img" src="${imgSrc}" alt="Page ${reqPage}">
+          <div class="pdf-overlay" id="pdf-overlay"><div class="pdf-overlay-loading">Detecting words…</div></div>
+        </div>
+        <button type="button" class="pdf-edge-btn" data-act="pdf-next" ${reqPage >= book.pageCount ? 'disabled' : ''} title="Next page (])" aria-label="Next page">${ICON.next}</button>
+      </div>
+      <div class="pdf-foot-bar">
+        <div class="pdf-progress-track" aria-hidden="true"><i style="width:${readPct}%"></i></div>
+        <div class="pdf-foot-meta">
+          <div class="pdf-foot-pager">
+            <button type="button" class="icon-btn sm" data-act="pdf-prev" ${reqPage <= 1 ? 'disabled' : ''} title="Previous page ([)" aria-label="Previous page">${ICON.back}</button>
+            <span>Page</span>
+            <input type="number" id="pdf-page-input" class="pdf-page-inp" min="1" max="${book.pageCount}" value="${reqPage}" aria-label="Page number">
+            <span>of ${book.pageCount}</span>
+            <button type="button" class="icon-btn sm" data-act="pdf-next" ${reqPage >= book.pageCount ? 'disabled' : ''} title="Next page (])" aria-label="Next page">${ICON.next}</button>
+          </div>
+          <div class="pdf-foot-sub">
+            <span>${readPct}% read</span>
+            <span class="indep-pill" id="page-indep-stat">100% unassisted</span>
+          </div>
+        </div>
+        <div class="reading-ctx-bar pdf-ctx-bar" id="reading-ctx-bar" data-page-key="${esc(bookCtxKey)}"></div>
+      </div>
+      <div id="page-recall-mount"></div>
+    </div>
+  </div>`;
+
+  // Wire page-jump input inside the book footer
   const pageInp = $('#pdf-page-input');
   if (pageInp) {
     pageInp.onchange = () => {
@@ -2453,31 +2494,6 @@ async function renderBookReader(arg) {
       if (e.key === 'Enter') { e.preventDefault(); pageInp.blur(); pageInp.onchange(); }
     };
   }
-
-  const bookCtxKey = `book:${book.id}:${reqPage}`;
-  readingCtxEditing = false;
-  const imgSrc = `/api/books/${encodeURIComponent(book.id)}/page/${reqPage}/image`;
-  view.innerHTML = `<div class="pdf-reader-shell${tocOpen ? ' toc-open' : ''}">
-    <aside class="pdf-toc" id="pdf-toc" ${tocOpen ? '' : 'hidden'}></aside>
-    <div class="pdf-stage">
-      <div class="reading-ctx-bar pdf-ctx-bar" id="reading-ctx-bar" data-page-key="${esc(bookCtxKey)}"></div>
-      <div class="pdf-sheet" style="max-width:${Math.round(780 * zoomPct / 100)}px">
-        <img class="pdf-img" src="${imgSrc}" alt="Page ${reqPage}">
-        <div class="pdf-overlay" id="pdf-overlay"><div class="pdf-overlay-loading">Detecting words…</div></div>
-      </div>
-      <div id="page-recall-mount"></div>
-      <div class="reader-legend" style="margin-top:14px">
-        <span class="indep-pill" id="page-indep-stat">100% unassisted</span>
-        <span><span class="sw on"></span>selected</span>
-        <span><span class="sw known"></span>in your vocabulary</span>
-        <span><span class="sw sticky"></span>sticky</span>
-        <span class="key-hint"><kbd>←</kbd> <kbd>→</kbd> step words</span>
-        <span class="key-hint"><kbd>[</kbd> <kbd>]</kbd> turn page</span>
-        <span class="key-hint"><kbd>S</kbd> save</span>
-        <span class="key-hint"><kbd>V</kbd> verify with Gemma 4</span>
-      </div>
-    </div>
-  </div>`;
   applyPdfSheetAppearance();
   renderReadingContextBar(bookCtxKey);
   loadReadingContext(bookCtxKey);
@@ -2534,7 +2550,7 @@ function applyBookOverlay(overlay, { fromVerify = false } = {}) {
   const vBtn = $('#pdf-verify-btn');
   if (vBtn) {
     vBtn.disabled = false;
-    vBtn.className = `btn sm ${overlay.verified ? 'verified-pill' : 'primary'}`;
+    vBtn.className = `btn ghost sm${overlay.verified ? ' verified-pill' : ''}`;
     vBtn.innerHTML = `${overlay.verified ? ICON.check : ICON.sparkle}<span class="lbl">${overlay.verified ? 'Gemma 4' : 'Verify Page'}</span>`;
   }
 
@@ -3408,10 +3424,27 @@ function openWord(q, full = false) {
   else go('#/entry/' + encodeURIComponent(q));
 }
 
-// ---------- Panels (narrow layouts) ----------
-const narrowInsp = () => matchMedia('(max-width: 1100px)').matches;
-function openInspector() { if (narrowInsp()) { desk.classList.add('insp-open'); syncScrim(); } }
-function closeInspector() { desk.classList.remove('insp-open'); syncScrim(); }
+// ---------- Panels (narrow & on-demand book inspector) ----------
+const narrowInsp = () => matchMedia('(max-width: 980px)').matches;
+function openInspector() {
+  if (desk.classList.contains('book-mode')) {
+    desk.classList.add('book-insp-open');
+    applyPdfSheetAppearance();
+  }
+  if (narrowInsp()) { desk.classList.add('insp-open'); syncScrim(); }
+}
+function closeInspector() {
+  desk.classList.remove('insp-open');
+  if (desk.classList.contains('book-insp-open')) {
+    desk.classList.remove('book-insp-open');
+    if (tokens[selIndex]?.el) tokens[selIndex].el.classList.remove('on');
+    selIndex = -1;
+    cur = null;
+    if (grammarTray) { grammarTray.hidden = true; grammarTray.innerHTML = ''; }
+    applyPdfSheetAppearance();
+  }
+  syncScrim();
+}
 function syncScrim() { $('#scrim').hidden = !(desk.classList.contains('insp-open') || desk.classList.contains('side-open')); }
 
 // ---------- Events ----------
@@ -3468,10 +3501,17 @@ document.addEventListener('click', e => {
   // Folder cards and text rows open on a click anywhere that isn't one of their own controls.
   const dg = !a && t.closest('[data-go]');
   if (dg && !t.closest('a, button, input, select, textarea')) { go(dg.dataset.go); return; }
-  if (!a) return;
+  if (!a) {
+    if (desk.classList.contains('book-insp-open') && t.closest('.pdf-stage')
+      && !t.closest('.pdf-sheet, .pdf-edge-btn, .pdf-foot-bar, #page-recall-mount, button, a, input, select')) {
+      closeInspector();
+    }
+    return;
+  }
   const act = a.dataset.act;
   if (act === 'palette') openPalette();
   else if (act === 'toggle-focus') toggleFocus();
+  else if (act === 'close-inspector') closeInspector();
   else if (act === 'step-next' && tokens.length) selectToken(Math.min(tokens.length - 1, selIndex + 1), { scroll: true, stepped: true });
   else if (act === 'step-prev' && tokens.length) selectToken(Math.max(0, selIndex < 0 ? 0 : selIndex - 1), { scroll: true, stepped: true });
   else if (act === 'jump-src' && a.dataset.src) {
@@ -3828,7 +3868,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if ($('#scan-lightbox')) { $('#scan-lightbox').remove(); return; }
     if (!$('#settings').hidden) { $('#settings').hidden = true; return; }
-    if (desk.classList.contains('insp-open') || desk.classList.contains('side-open')) { desk.classList.remove('side-open'); closeInspector(); return; }
+    if (desk.classList.contains('insp-open') || desk.classList.contains('side-open') || desk.classList.contains('book-insp-open')) { desk.classList.remove('side-open'); closeInspector(); return; }
     if (route().name === 'entry') { history.back(); return; }
   }
   if (e.key === '/') { e.preventDefault(); openPalette(); return; }

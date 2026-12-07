@@ -122,11 +122,18 @@ html.mac-native .desk { background: transparent; }
 }
 .desk:not(.reading) .inspector { display: none; }
 
+/* In Book mode, keep the inspector hidden until the user taps a word */
+.desk.book-mode:not(.book-insp-open) {
+  grid-template-columns: var(--side-w) minmax(0, 1fr);
+}
+.desk.book-mode:not(.book-insp-open) .inspector { display: none; }
+
 .desk.focus-mode {
   grid-template-columns: 0 minmax(0, 1fr) var(--insp-w);
   background: var(--bg-canvas);
 }
-.desk.focus-mode:not(.reading) {
+.desk.focus-mode:not(.reading),
+.desk.focus-mode.book-mode:not(.book-insp-open) {
   grid-template-columns: 0 minmax(0, 1fr);
 }
 .desk.focus-mode .side {
@@ -517,7 +524,8 @@ html.mac-native .side {
 }
 
 /* Reserve space for native AppKit toolbar trailing buttons when inspector is hidden */
-html.mac-native .desk:not(.reading) .stage-bar { padding-right: 228px; }
+html.mac-native .desk:not(.reading) .stage-bar,
+html.mac-native .desk.book-mode:not(.book-insp-open) .stage-bar { padding-right: 228px; }
 html.mac-native .desk.focus-mode .stage-bar { padding-left: 84px; }
 
 .crumbs {
@@ -1075,25 +1083,25 @@ html.mac-native .desk.focus-mode .stage-bar { padding-left: 84px; }
 .w {
   display: inline;
   padding: 0 2px;
-  border-radius: 5px;
+  border-radius: 4px;
   cursor: pointer;
   transition: background var(--dur-fast) var(--ease-out);
 }
-.w:hover { background: color-mix(in srgb, var(--ink-1) 7%, transparent); }
+.w:hover { background: color-mix(in srgb, var(--ink-1) 4.5%, transparent); }
 .w.known {
-  text-decoration: underline dotted var(--status-known);
-  text-decoration-thickness: 1.75px;
+  text-decoration: underline dotted color-mix(in srgb, var(--status-known) 46%, transparent);
+  text-decoration-thickness: 1.25px;
   text-underline-offset: 0.38em;
 }
 .w.seen { color: var(--ink-2); }
 .w.sticky {
-  text-decoration: underline wavy color-mix(in srgb, var(--status-review) 75%, transparent);
-  text-decoration-thickness: 1.5px;
+  text-decoration: underline wavy color-mix(in srgb, var(--status-review) 55%, transparent);
+  text-decoration-thickness: 1.25px;
   text-underline-offset: 0.36em;
 }
 .w.on {
-  background: var(--hl);
-  box-shadow: 0 0 0 2px var(--hl);
+  background: color-mix(in srgb, var(--status-warn-soft) 82%, transparent);
+  box-shadow: none;
   color: var(--ink-1);
 }
 
@@ -1742,12 +1750,39 @@ details.src > summary .n { margin-left: auto; color: var(--ink-3); font-weight: 
 .pdf-stage {
   flex: 1;
   min-width: 0;
-  padding: var(--sp-5) var(--sp-6) var(--sp-12);
+  padding: var(--sp-6) var(--sp-5) var(--sp-10);
   display: flex;
   flex-direction: column;
   align-items: center;
   overflow: auto;
 }
+.pdf-sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+}
+.pdf-edge-btn {
+  width: 36px;
+  height: 56px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--ink-2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  opacity: 0.32;
+  transition: opacity var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+.pdf-edge-btn svg { width: 18px; height: 18px; }
+.pdf-edge-btn:hover:not(:disabled) { opacity: 0.95; background: var(--bg-hover); color: var(--ink-1); }
+.pdf-edge-btn:disabled { opacity: 0.12; cursor: default; }
+
 .pdf-sheet {
   position: relative;
   width: 100%;
@@ -1755,8 +1790,8 @@ details.src > summary .n { margin-left: auto; color: var(--ink-3); font-weight: 
   margin: 0 auto;
   border-radius: var(--r-md);
   overflow: hidden;
-  border: 1px solid var(--border-2);
-  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--border-1);
+  box-shadow: var(--shadow-md);
   background: #fff;
 }
 .pdf-img {
@@ -1781,20 +1816,74 @@ details.src > summary .n { margin-left: auto; color: var(--ink-3); font-weight: 
   color: #fff;
   font-size: var(--text-xs);
 }
+/* Invisible hit targets at rest so PDF pages read like a calm book */
 .pdf-word {
   position: absolute;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
   pointer-events: auto;
   cursor: pointer;
-  border-radius: 3px;
-  background: transparent;
+  border-radius: 4px;
   transition: background var(--dur-fast) var(--ease-out);
 }
-.pdf-word:hover { background: rgba(29, 92, 150, 0.14); }
-.pdf-word.known { border-bottom: 1.5px dotted rgba(31, 122, 69, 0.72); }
-.pdf-word.sticky { border-bottom: 1.5px wavy rgba(154, 103, 0, 0.8); }
+.pdf-word:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.pdf-word.known { border-bottom: 1.25px dotted color-mix(in srgb, var(--status-known) 36%, transparent); }
+.pdf-word.sticky { border-bottom: 1.25px wavy color-mix(in srgb, var(--status-review) 42%, transparent); }
 .pdf-word.on, .pdf-word.on:hover {
-  background: rgba(229, 173, 46, 0.34);
-  box-shadow: 0 0 0 1.5px rgba(180, 120, 16, 0.8);
+  background: rgba(229, 173, 46, 0.26);
+  box-shadow: none;
+}
+
+.pdf-foot-bar {
+  width: 100%;
+  max-width: 740px;
+  margin: var(--sp-5) auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.pdf-progress-track {
+  width: 100%;
+  height: 2px;
+  border-radius: var(--r-pill);
+  background: var(--bg-muted);
+  overflow: hidden;
+}
+.pdf-progress-track i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--dur-base) var(--ease-out);
+}
+.pdf-foot-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.pdf-foot-pager { display: inline-flex; align-items: center; gap: 6px; }
+.pdf-foot-sub { display: flex; align-items: center; gap: var(--sp-3); }
+.reading-ctx-bar.pdf-ctx-bar {
+  margin: 0;
+  display: flex;
+  justify-content: center;
+}
+.reading-ctx-bar.pdf-ctx-bar .rc-pill {
+  background: transparent;
+  border-color: transparent;
+  padding: 3px 8px;
+}
+.reading-ctx-bar.pdf-ctx-bar .rc-pill:hover {
+  background: var(--bg-subtle);
+  border-color: var(--border-1);
 }
 
 /* ---------- Libraries: Books & Texts ---------- */
@@ -2770,7 +2859,9 @@ p.tx-group:first-of-type { margin-top: 0; }
   .desk.side-open .side { transform: translate3d(0, 0, 0); }
   .only-narrow { display: inline-grid; }
   .focus-restore-btn, .focus-btn { display: none !important; }
-  html.mac-native .desk:not(.reading) .stage-bar { padding-right: var(--sp-4); }
+  html.mac-native .desk:not(.reading) .stage-bar,
+  html.mac-native .desk.book-mode:not(.book-insp-open) .stage-bar { padding-right: var(--sp-4); }
+  .pdf-edge-btn { display: none; }
   .stage-bar { padding: 0 var(--sp-4); }
   .wrap, .reader-wrap, .desk-page, .lib-page, .composer-page, .history-page, .learn-page { padding: var(--sp-5) var(--sp-4) var(--sp-8); }
   .page { padding: var(--sp-5) var(--sp-5) var(--sp-6); border-radius: var(--r-lg); }

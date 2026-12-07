@@ -453,6 +453,14 @@ async function run() {
             location.hash = '#/book/b_jalalayn/436';
           });
           await page.waitForSelector('.pdf-word');
+          await page.waitForTimeout(240);
+        });
+
+        await snap('book-reader-lookup', async () => {
+          await page.evaluate(() => {
+            location.hash = '#/book/b_jalalayn/436';
+          });
+          await page.waitForSelector('.pdf-word');
           await page.evaluate((analysis) => {
             const w = document.querySelectorAll('.pdf-word')[2];
             if (w) {
