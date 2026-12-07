@@ -1639,6 +1639,8 @@ export function hwGloss(raw, translit = '', maxWords = 6) {
     if (/\d/.test(bare) || /^-/.test(bare) || TRANSLIT_RE.test(bare) || /^(coll|n\.un|f|m|dual|esp|also)\.?$/i.test(bare)) continue;
     plural = false;
     if (!out.length && /^(and|or)$/i.test(bare)) continue;
+    // Hans Wehr's vowel class after a Form I verb ("kataba u to write"): not part of the meaning.
+    if (!out.length && /^[aiu]$/.test(bare)) continue;
     out.push(w);
     if (/[;]$/.test(w) || (/\.$/.test(w) && !/\b(?:s\.o|s\.th|o\.s|e\.g|i\.e)\.$/i.test(w))) break;
   }
