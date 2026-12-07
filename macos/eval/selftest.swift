@@ -1,4 +1,5 @@
 // Offline checks for the deterministic harness guards (no Ollama needed): `qeval --selftest`.
+import CoreGraphics
 import Foundation
 
 enum SelfTest {
@@ -168,6 +169,96 @@ enum SelfTest {
               "a word in no listed phrase gets no note")
         check(bare("Model's own note.").withPhraseNote(from: fiqhCtx, sourceWord: "سبقه").contextNote == "Model's own note.",
               "the model's own note wins")
+
+        // PDFBookStore multi-column alignment & safety guards (Jalālayn 2-column prose + OCR typos)
+        func mkTok(_ idx: Int, _ w: String, _ x: Double, _ y: Double, _ sent: String = "old") -> PDFWordToken {
+            PDFWordToken(i: idx, w: w, sentence: sent, surrounding: sent, x: x, y: y, width: 0.04, height: 0.015)
+        }
+        let jalalaynVerified = """
+        وَيَوْمَ الْقِيَامَةِ يَكْفُرُونَ بِشِرْكِكُمْ وَلَا يُنَبِّئُكَ
+        مِثْلُ خَبِيرٍ ١٤) يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ وَاللَّهُ هُوَ الْغَنِيُّ
+        الْحَمِيدُ ١٥ إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦
+        وَمَا ذَلِكَ عَلَى اللَّهِ بِعَزِيزٍ ١٧ وَلَا تَزِرُ وَازِرَةٌ وِزْرَ أُخْرَى وَإِن
+        تَدْعُ مُثْقَلَةٌ إِلَى حِمْلِهَا لَا يُحْمَلْ مِنْهُ شَيْءٌ وَلَوْ كَانَ ذَا قُرْبَى وَإِنَّمَا تُنذِرُ الَّذِينَ يَخْشَوْنَ رَبَّهُم بِالْغَيْبِ وَأَقَامُوا الصَّلَاةَ وَمَن تَزَكَّى فَإِنَّمَا يَتَزَكَّى لِنَفْسِهِ وَإِلَى اللَّهِ الْمَصِيرُ ١٨
+
+        ٢- {ويَومَ القِيامةِ يَكفُرُونَ بِشِركِكُم} بإشراككم
+        إياهم مع الله، أي: يتبرؤون منكم ومن عبادتكم إياهم. {ولا يُنبئك} بأحوال الدارين
+        مِثل خَبِير ١٤ : عالم. وهو الله تعالى.
+        ٣- يا أيُّها النّاسُ، أنتُمُ الفُقَراءُ إلَى اللَّهِ بكُلّ حال، {واللهُ هُوَ الغَنيُّ} عن خلقه،
+        {الحَمِيدُ} ١٥ المحمود في صُنعه بهم، {إِن يَشَأْ يُذْهِبْكُمْ، ويأتِ بِخَلقٍ جَدِيدٍ} ١٦
+        """
+        let jalalaynGroups: [[PDFWordToken]] = [
+            // Right-column Qur'an lines
+            [mkTok(0, "وَيَوْمَ", 0.88, 0.27), mkTok(1, "الْقِيَامَةِ", 0.84, 0.27), mkTok(2, "يَكْفُرُونَ", 0.80, 0.27),
+             mkTok(3, "بِشِرْكِكُمْ", 0.74, 0.27), mkTok(4, "وَلَا", 0.71, 0.27), mkTok(5, "يُنَبِّئُكَ", 0.67, 0.27)],
+            [mkTok(6, "تَدْعُ", 0.89, 0.36), mkTok(7, "مُثْقَلَةٌ", 0.85, 0.36), mkTok(8, "إِلَى", 0.83, 0.36),
+             mkTok(9, "حِمْلِهَا", 0.80, 0.36), mkTok(10, "لَا", 0.78, 0.36), mkTok(11, "يُحْمَلْ", 0.75, 0.36),
+             mkTok(12, "مِنْهُ", 0.73, 0.36), mkTok(13, "شَيْءٌ", 0.70, 0.36)],
+            [mkTok(14, "إِنَّمَا", 0.88, 0.38), mkTok(15, "تُنذِرُ", 0.85, 0.38), mkTok(16, "ٱلَّذِينَ", 0.82, 0.38),
+             mkTok(17, "يَخْشَوْنَ", 0.77, 0.38), mkTok(18, "رَبَّهُم", 0.74, 0.38), mkTok(19, "بِٱلْغَيْبِ", 0.69, 0.38),
+             mkTok(20, "وَأَقَامُوا", 0.65, 0.38), mkTok(21, "الصَّلَوةَ", 0.61, 0.38)],
+            // Left-column Tafsīr lines containing OCR typos & short words
+            [mkTok(22, "إياهم", 0.56, 0.33), mkTok(23, "مع", 0.54, 0.33), mkTok(24, "الله", 0.51, 0.33),
+             mkTok(25, "اي", 0.48, 0.33), mkTok(26, "يتبرؤون", 0.43, 0.33), mkTok(27, "منكم", 0.40, 0.33),
+             mkTok(28, "ومن", 0.37, 0.33), mkTok(29, "عِبادتكم", 0.32, 0.33), mkTok(30, "إياهم", 0.28, 0.33),
+             mkTok(31, "ولا", 0.25, 0.33), mkTok(32, "يُنبثك", 0.20, 0.33), mkTok(33, "بأحوال", 0.15, 0.33),
+             mkTok(34, "الدارين", 0.10, 0.33)],
+            [mkTok(35, "يا", 0.54, 0.37), mkTok(36, "أيُّها", 0.51, 0.37), mkTok(37, "النّاسُ", 0.46, 0.37),
+             mkTok(38, "أنتُمُ", 0.43, 0.37), mkTok(39, "الفُقَراءُ", 0.39, 0.37), mkTok(40, "إلى", 0.37, 0.37),
+             mkTok(41, "اللَّهِ", 0.35, 0.37), mkTok(42, "بكُلّ", 0.31, 0.37), mkTok(43, "حال", 0.28, 0.37),
+             mkTok(44, "وللهُ", 0.24, 0.37), mkTok(45, "هُوَ", 0.22, 0.37), mkTok(46, "الغَنيُّ", 0.17, 0.37)],
+            [mkTok(47, "الحَمِيدُ", 0.53, 0.39), mkTok(48, "المحمود", 0.45, 0.39), mkTok(49, "في", 0.43, 0.39),
+             mkTok(50, "صُنعه", 0.39, 0.39), mkTok(51, "بهم", 0.36, 0.39), mkTok(52, "إن", 0.33, 0.39),
+             mkTok(53, "يَشَأْ", 0.30, 0.39), mkTok(54, "يُذمِبْكُم", 0.25, 0.39), mkTok(55, "ويأتِ", 0.21, 0.39),
+             mkTok(56, "بِخَلقٍ", 0.17, 0.39), mkTok(57, "جَدِيدٍ", 0.13, 0.39)]
+        ]
+        let aligned = PDFBookStore.alignVerifiedText(jalalaynVerified, ontoLineGroups: jalalaynGroups)
+        check(aligned.count == 58, "aligned preserves all 58 tokens (got \(aligned.count))")
+        check(aligned[32].w == "يُنبئك" && aligned[32].sentence.contains("بأحوال الدارين"),
+              "يُنبثك fixed to يُنبئك with Tafsīr context (got \(aligned[32].w) | \(aligned[32].sentence))")
+        check(aligned[54].w == "يُذْهِبْكُمْ" && aligned[54].sentence.contains("يُذْهِبْكُمْ"),
+              "يُذمِبْكُم fixed to يُذْهِبْكُمْ with verse 16 context (got \(aligned[54].w) | \(aligned[54].sentence))")
+        check(aligned[40].w == "إلَى" || aligned[40].w == "إلى",
+              "short preposition إلى on merged line is never replaced by الَّذِينَ (got \(aligned[40].w))")
+        check(aligned[24].w == "اللّه" || aligned[24].w == "الله",
+              "short word الله not corrupted across columns (got \(aligned[24].w))")
+        check(aligned[19].w == "بِٱلْغَيْبِ" || aligned[19].w == "بِالْغَيْبِ",
+              "alif wasla token بِٱلْغَيْبِ stays intact (got \(aligned[19].w))")
+
+        // orderVisionLinesForReading separates unequal 2-column prose (Right col before Left col) while keeping poetry paired
+        func mkLine(_ text: String, x: Double, yTop: Double, w: Double = 0.28, h: Double = 0.018, wordCount: Int = 5) -> PDFBookStore.RawVisionLine {
+            let box = CGRect(x: x, y: 1.0 - yTop - h, width: w, height: h)
+            let dummyWords = (0..<wordCount).map { k in
+                (word: "\(text)_\(k)", range: text.startIndex..<text.startIndex, box: box)
+            }
+            return PDFBookStore.RawVisionLine(text: text, box: box, words: dummyWords)
+        }
+        let proseMix: [PDFBookStore.RawVisionLine] = [
+            mkLine("R1", x: 0.62, yTop: 0.10, w: 0.28, h: 0.022),
+            mkLine("L1", x: 0.10, yTop: 0.10, w: 0.45, h: 0.015),
+            mkLine("R2", x: 0.62, yTop: 0.14, w: 0.28, h: 0.022),
+            mkLine("L2", x: 0.10, yTop: 0.13, w: 0.45, h: 0.015),
+            mkLine("R3", x: 0.62, yTop: 0.18, w: 0.28, h: 0.022),
+            mkLine("L3", x: 0.10, yTop: 0.16, w: 0.45, h: 0.015),
+            mkLine("L4", x: 0.10, yTop: 0.19, w: 0.45, h: 0.015),
+            mkLine("L5", x: 0.10, yTop: 0.22, w: 0.45, h: 0.015),
+            mkLine("FN1", x: 0.10, yTop: 0.56, w: 0.80, h: 0.015)
+        ]
+        let orderedProse = PDFBookStore.orderVisionLinesForReading(proseMix).map(\.text)
+        check(orderedProse == ["R1", "R2", "R3", "L1", "L2", "L3", "L4", "L5", "FN1"],
+              "2-column prose orders Right col then Left col then full-width footnote (got \(orderedProse))")
+
+        let poetryCouplets: [PDFBookStore.RawVisionLine] = [
+            mkLine("P1R", x: 0.55, yTop: 0.20, w: 0.30, h: 0.018, wordCount: 4),
+            mkLine("P1L", x: 0.15, yTop: 0.20, w: 0.30, h: 0.018, wordCount: 4),
+            mkLine("P2R", x: 0.55, yTop: 0.25, w: 0.30, h: 0.018, wordCount: 4),
+            mkLine("P2L", x: 0.15, yTop: 0.25, w: 0.30, h: 0.018, wordCount: 4),
+            mkLine("P3R", x: 0.55, yTop: 0.30, w: 0.30, h: 0.018, wordCount: 4),
+            mkLine("P3L", x: 0.15, yTop: 0.30, w: 0.30, h: 0.018, wordCount: 4)
+        ]
+        let orderedPoetry = PDFBookStore.orderVisionLinesForReading(poetryCouplets).map(\.text)
+        check(orderedPoetry == ["P1R", "P1L", "P2R", "P2L", "P3R", "P3L"],
+              "2-column poetry couplets stay paired RTL (got \(orderedPoetry))")
 
         print(failures == 0 ? "\nself-test: all passed" : "\nself-test: \(failures) failed")
         return failures == 0

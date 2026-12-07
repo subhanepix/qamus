@@ -2420,7 +2420,7 @@ function renderPdfToc() {
     }).join('')}</ul>`;
 }
 
-function applyBookOverlay(overlay) {
+function applyBookOverlay(overlay, { fromVerify = false } = {}) {
   if (!curBook || overlay.bookId !== curBook.book.id || overlay.page !== curBook.page) return;
   curBook.overlay = overlay;
   curBook.verifying = false;
@@ -2436,6 +2436,7 @@ function applyBookOverlay(overlay) {
   if (!ovEl) return;
 
   const prevIdx = selIndex;
+  const prevTok = (prevIdx >= 0 && tokens[prevIdx]) ? tokens[prevIdx] : null;
   tokens = (overlay.tokens || []).map(t => ({ ...t }));
   ovEl.innerHTML = tokens.map(t => {
     const cls = ['pdf-word', isKnown(t.w) ? 'known' : '', isStickyWord(t.w) ? 'sticky' : ''].filter(Boolean).join(' ');
@@ -2449,9 +2450,35 @@ function applyBookOverlay(overlay) {
     if (tokens[idx]) tokens[idx].el = el;
   });
 
-  if (prevIdx >= 0 && tokens[prevIdx]?.el) {
-    selIndex = prevIdx;
-    tokens[prevIdx].el.classList.add('on');
+  let nextIdx = -1;
+  if (prevTok) {
+    const px = prevTok.x + (prevTok.width || 0) * 0.5;
+    const py = prevTok.y + (prevTok.height || 0) * 0.5;
+    let bestDist = Infinity;
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i];
+      const tx = t.x + (t.width || 0) * 0.5;
+      const ty = t.y + (t.height || 0) * 0.5;
+      const dist = Math.hypot(tx - px, ty - py);
+      if (dist < bestDist) { bestDist = dist; nextIdx = i; }
+    }
+    if (bestDist >= 0.035) {
+      if (prevIdx >= 0 && tokens[prevIdx]) {
+        const t = tokens[prevIdx];
+        const fbDist = Math.hypot((t.x + (t.width || 0) * 0.5) - px, (t.y + (t.height || 0) * 0.5) - py);
+        nextIdx = fbDist < 0.05 ? prevIdx : -1;
+      } else {
+        nextIdx = -1;
+      }
+    }
+  }
+
+  if (nextIdx >= 0 && tokens[nextIdx]?.el) {
+    selIndex = nextIdx;
+    tokens[nextIdx].el.classList.add('on');
+    if (fromVerify && (tokens[nextIdx].w !== prevTok.w || tokens[nextIdx].sentence !== prevTok.sentence)) {
+      selectToken(nextIdx);
+    }
   } else {
     selIndex = -1;
   }
@@ -3803,7 +3830,7 @@ window.qamus = {
   onBookPageVerified(bookId, page, overlay) {
     refreshBooks();
     if (curBook && curBook.book.id === bookId && curBook.page === page) {
-      applyBookOverlay(overlay);
+      applyBookOverlay(overlay, { fromVerify: true });
       toast('Page verified with Gemma 4 (cached)');
     }
   },
