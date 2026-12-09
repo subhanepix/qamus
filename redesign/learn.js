@@ -48,7 +48,7 @@ export const hitKey = (pageKey, t = Date.now()) => `${pageKey || 'lookup'}|${day
 function emptyDb() {
   return {
     v: VERSION, words: {}, roots: {}, sessions: [], encounters: [], skills: {}, flaggedLog: [],
-    probes: {}, attribV: 0, coverageLog: [], goalLog: [], decodeSeen: [], milestones: {}, seen: {}, readPages: {}, lastRead: null,
+    probes: {}, attribV: 0, coverageLog: [], goalLog: [], decodeSeen: [], decodeLog: [], decodeStats: { byType: {}, byForm: {} }, milestones: {}, seen: {}, readPages: {}, lastRead: null,
     settings: { scaffold: 'smart', studyMode: false, weeklyGoal: { on: true, size: 5 } },
   };
 }
@@ -95,6 +95,11 @@ function sanitize(raw) {
   db.coverageLog = Array.isArray(raw.coverageLog) ? raw.coverageLog.slice(-120) : [];
   db.goalLog = Array.isArray(raw.goalLog) ? raw.goalLog.filter(Number.isFinite).slice(-200) : [];
   db.decodeSeen = Array.isArray(raw.decodeSeen) ? raw.decodeSeen.slice(-800) : [];
+  db.decodeLog = Array.isArray(raw.decodeLog) ? raw.decodeLog.filter(Boolean).slice(-120) : [];
+  db.decodeStats = {
+    byType: raw.decodeStats?.byType && typeof raw.decodeStats.byType === 'object' ? { ...raw.decodeStats.byType } : {},
+    byForm: raw.decodeStats?.byForm && typeof raw.decodeStats.byForm === 'object' ? { ...raw.decodeStats.byForm } : {},
+  };
   db.milestones = raw.milestones && typeof raw.milestones === 'object' ? raw.milestones : {};
   db.seen = raw.seen && typeof raw.seen === 'object' ? raw.seen : {};
   db.readPages = raw.readPages && typeof raw.readPages === 'object' ? raw.readPages : {};
@@ -149,6 +154,8 @@ function replaceDb(next) {
   learnDb.coverageLog = next.coverageLog || [];
   learnDb.goalLog = next.goalLog || [];
   learnDb.decodeSeen = next.decodeSeen || [];
+  learnDb.decodeLog = next.decodeLog || [];
+  learnDb.decodeStats = next.decodeStats || { byType: {}, byForm: {} };
   learnDb.milestones = next.milestones || {};
   learnDb.seen = next.seen || {};
   learnDb.readPages = next.readPages || {};
@@ -173,6 +180,9 @@ function flushLearn() {
   }
   if (learnDb.flaggedLog.length > MAX_FLAGGED) {
     learnDb.flaggedLog = learnDb.flaggedLog.slice(-MAX_FLAGGED);
+  }
+  if (Array.isArray(learnDb.decodeLog) && learnDb.decodeLog.length > 120) {
+    learnDb.decodeLog = learnDb.decodeLog.slice(-120);
   }
   learnDb.savedAt = Date.now();
   const json = JSON.stringify(learnDb);
@@ -1572,8 +1582,13 @@ function parseOfWord(w) {
 
 function hwRootEntry(rk) {
   if (!state.HW) return null;
-  const list = state.hwNorm.get(rk) || [];
-  return list.find(e => e[3] && e[0] === e[4]) || list.find(e => e[3]) || null;
+  let list = state.hwNorm.get(rk) || [];
+  let hit = list.find(e => e[3] && e[0] === e[4]) || list.find(e => e[3]) || null;
+  if (!hit && rk.length === 3 && rk[1] === rk[2]) {
+    list = state.hwNorm.get(rk.slice(0, 2)) || [];
+    hit = list.find(e => e[3] && e[0] === e[4]) || list.find(e => e[3]) || null;
+  }
+  return hit;
 }
 
 /** Roots you know (saved, passed, or met on 3+ pages), most recently active first. */
@@ -1881,6 +1896,43 @@ export function buildLearnSession({ texts = [], cards = [], mode = 'mixed', focu
     const sp = allRootSpots.find(r => r.root === focus.key);
     return fresh({ mode: 'root', focus, items: sp ? [buildRootItem(sp)] : [] });
   }
+  if (focus?.kind === 'atlas-root') {
+    const rk = compactRoot(focus.key || '');
+    const sp = allRootSpots.find(r => r.root === rk) || (rk ? {
+      root: rk, letters: displayRootLetters([...rk].join(' ')), rootType: rootType(rk),
+      evidence: 'From your Root Atlas', hwHint: hwHintForRoot(rk), encounters: (learnDb.encounters || []).filter(e => e.root === rk).slice(-6),
+    } : null);
+    const items = [];
+    if (sp) items.push(buildRootItem(sp));
+    const ctx = decodeCandidates({ cards, texts });
+    const cand = [...ctx.byPattern.values()].flat().filter(c => c.root === rk).slice(0, 3);
+    for (const c of cand) {
+      const di = buildDecodeItem(c, ctx);
+      if (di) items.push(di);
+    }
+    return fresh({ mode: 'root', focus, items: items.filter(Boolean) });
+  }
+  if (mode === 'missed') {
+    const feed = buildHomeworkFeed({ texts, cards });
+    const items = [];
+    const ctx = decodeCandidates({ cards, texts });
+    for (const m of feed.missed.slice(0, maxItems)) {
+      const famCands = [...ctx.byPattern.values()].flat().filter(c => c.root === m.root);
+      const di = famCands[0] && buildDecodeItem(famCands[0], ctx);
+      if (di) { items.push(di); continue; }
+      const rk = m.root;
+      if (rk.length >= 2) {
+        items.push(buildRootItem({
+          root: rk, letters: m.rootLetters || displayRootLetters([...rk].join(' ')),
+          rootType: m.rootType || rootType(rk),
+          evidence: `Missed decode on ${m.word}`,
+          hwHint: hwHintForRoot(rk),
+          encounters: (learnDb.encounters || []).filter(e => e.root === rk).slice(-6),
+        }));
+      }
+    }
+    return fresh({ mode: 'missed', items: items.filter(Boolean).slice(0, maxItems) });
+  }
 
   const orderByDue = arr => [...arr.filter(it => isDue(it.skillId)), ...arr.filter(it => !isDue(it.skillId))];
 
@@ -2107,4 +2159,643 @@ export function weeklyProgress() {
   const ws = weekStart();
   const done = learnDb.goalLog.filter(t => t >= ws).length;
   return { ...g, done, met: done >= g.size };
+}
+
+// ---------- Active Decode (Study Mode Step-by-Step + Digital Hans Wehr + Homework Atlas) ----------
+
+const HAMZA_FOLD_RE = /[أإآٱؤئء]/g;
+const PROCLITIC_STRIP_RE = /^[وفبلكس]/;
+const ALL_ROMAN_FORMS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+const PRONOUN_MEANINGS = {
+  نا: 'us / our', هم: 'them (m.)', هما: 'them (dual)', هن: 'them (f.)',
+  كم: 'you (pl.)', كما: 'you (dual)', كن: 'you (f.pl.)',
+  ها: 'her / it', ه: 'him / it', ك: 'you (sg.)', ني: 'me', ي: 'my / me',
+};
+
+function bareLettersOnly(s) {
+  return String(s || '').replace(DIAC_RE, '').replace(/[^ء-ي]/g, '');
+}
+
+function foldHamza(s) {
+  return bareLettersOnly(s).replace(HAMZA_FOLD_RE, 'ا').replace(/ى/g, 'ي');
+}
+
+/**
+ * Checks if a user's root guess matches the target 2–4 letter root.
+ * Accepts spaced/unspaced input, vocalized letters, hamza variants (أ/إ/آ/ء -> ا),
+ * and doubled-root shorthand (e.g. "حل" for geminate "ح ل ل").
+ */
+export function checkRootGuess(input, expectedLetters) {
+  const exp = compactRoot(normalizeRootLetters(expectedLetters));
+  const gotRaw = bareLettersOnly(input);
+  if (!gotRaw || exp.length < 2) return false;
+  if (gotRaw === exp) return true;
+  if (foldHamza(gotRaw) === foldHamza(exp)) return true;
+  // Geminate shorthand: typing ح ل for ح ل ل, or typing ح ل ل for HW 2-letter key ح ل
+  if (exp.length === 3 && exp[1] === exp[2] && gotRaw.length === 2) {
+    if (foldHamza(gotRaw) === foldHamza(exp.slice(0, 2))) return true;
+  }
+  if (exp.length === 2 && gotRaw.length === 3 && gotRaw[1] === gotRaw[2]) {
+    if (foldHamza(gotRaw.slice(0, 2)) === foldHamza(exp)) return true;
+  }
+  return false;
+}
+
+/** Gives a single crisp diagnostic hint tailored to what went wrong in a root guess. */
+export function explainRootMiss(input, expectedLetters, word = '') {
+  const exp = compactRoot(normalizeRootLetters(expectedLetters));
+  const got = bareLettersOnly(input);
+  const wBare = bareLettersOnly(word);
+  if (!got) return 'Type or pick the 3 base consonants (ignore prefixes & pronouns).';
+  if (exp.length < 2) return 'Try isolating the core 3 consonants.';
+
+  const expFold = foldHamza(exp);
+  const gotFold = foldHamza(got);
+
+  // Typed an extra prefix letter from the surface word (e.g. أ/ا/ي/ت/ن/م/س/و)
+  if (gotFold.length >= 3 && wBare.startsWith(got[0]) && gotFold[0] !== expFold[0]
+      && ['ا', 'ي', 'ت', 'ن', 'م', 'س', 'و', 'ف', 'ب', 'ل', 'ك'].includes(gotFold[0])
+      && expFold.includes(gotFold[1])) {
+    return `Watch the extra prefix «${got[0]}» — strip it before reading the root.`;
+  }
+
+  // Hollow root confusion: typed ا instead of و/ي in 2nd radical
+  if (exp.length >= 3 && (exp[1] === 'و' || exp[1] === 'ي') && got[1] === 'ا') {
+    return '«ا» in the middle hides a weak و or ي — check the imperfect or maṣdar.';
+  }
+
+  // Defective root confusion: final ا/ى instead of و/ي
+  if (exp.length >= 3 && (exp[2] === 'و' || exp[2] === 'ي') && (got.endsWith('ا') || got.endsWith('ى'))) {
+    return 'Final «ا/ى» points to a weak 3rd radical (و or ي).';
+  }
+
+  // Assimilated و dropped or assimilated into تّ (اتصل / يصل -> وصل)
+  if (exp[0] === 'و' && !got.startsWith('و') && (wBare.startsWith('ات') || wBare.startsWith('مت') || /^[يتنأ]/.test(wBare))) {
+    return 'Initial «و» often hides in Form VIII (اتّـ) or drops in present/imperative.';
+  }
+
+  // Geminate un-split warning when user included trailing pronoun letters
+  if (exp.length === 3 && exp[1] === exp[2] && /ن|ت|ك|ه/.test(got.slice(-1)) && !exp.endsWith(got.slice(-1))) {
+    return 'This root has a doubled 2nd/3rd consonant — peel the ending first.';
+  }
+
+  return 'Peel tense prefixes (ي/ت/أ/ن/است) and attached pronouns first — only the 3 base consonants belong in the root.';
+}
+
+function subjectLabelShort(feats) {
+  if (!feats?.person) return '';
+  if (feats.person === 1) return feats.number === 'pl' ? 'we (نحن)' : 'I (أنا)';
+  if (feats.person === 2) {
+    if (feats.number === 'pl') return feats.gender === 'f' ? 'you f.pl (أنتن)' : 'you pl (أنتم)';
+    if (feats.number === 'dual') return 'you two (أنتما)';
+    return feats.gender === 'f' ? 'you f.sg (أنتِ)' : 'you m.sg (أنتَ)';
+  }
+  if (feats.number === 'pl') return feats.gender === 'f' ? 'they f. (هن)' : 'they m. (هم)';
+  if (feats.number === 'dual') return 'they two (هما)';
+  return feats.gender === 'f' ? 'she / it (هي)' : 'he / it (هو)';
+}
+
+/**
+ * Detects tricky conjugation & clitic traps — notably geminate Form I/IV verbs with
+ * attached ـنَا (أحلّنا = هو + ـنَا "He ... us" vs نحن أحللنا "we ..."), passive vowels,
+ * and attached object pronouns that mimic subject endings.
+ */
+export function detectConjugationTrap({ word = '', vocalized = '', parse = null, feats = null, rootLetters = '', form = null } = {}) {
+  const rk = compactRoot(normalizeRootLetters(rootLetters));
+  const wBare = bareLettersOnly(word);
+  const sufBare = bareLettersOnly(parse?.suf?.[0] || '');
+  const isDoubled = rk.length === 3 && rk[1] === rk[2];
+  const attached = feats?.attachedPronoun || (sufBare && PRONOUN_MEANINGS[sufBare] ? sufBare : null);
+  const isPast = feats?.tense === 'past' || /^PV/.test(String(parse?.stem?.[1] || ''));
+
+  // Priority trap: Past verb (especially Form I/IV doubled root) ending in ـنَا object vs نحن subject
+  if (isPast && (attached === 'نا' || (!parse && wBare.endsWith('نا')))) {
+    const subj = subjectLabelShort(feats) || 'he / it (هو)';
+    const correct = `${subj} + object «ـنَا» (us)`;
+    const choices = isDoubled
+      ? shuffleChoices([
+          correct,
+          'we (نحن subject — no object)',
+          'they (هم) + object «ـنَا»',
+        ])
+      : shuffleChoices([
+          correct,
+          'we (نحن subject)',
+          'she (هي) + object «ـنَا»',
+        ]);
+    const doubledNote = isDoubled
+      ? `In a doubled root (${displayRootLetters(rootLetters)}), «we» would separate the geminate with sukūn (فَعَلْنَا / أَحْلَلْنَا). Keeping the shadda before «ـنَا» means ${subj} acted on us.`
+      : 'Notice the stem keeps its 3rd-person ending before object pronoun «ـنَا» (“us”).';
+    return {
+      kind: isDoubled ? 'geminate-na' : 'object-na',
+      prompt: 'Careful with «ـنَا» at the end — who is the subject?',
+      correct,
+      choices,
+      trapNote: doubledNote,
+    };
+  }
+
+  // Other attached object pronouns on a verb (هم، كم، ها، ه، ك، ني)
+  if (isPast && attached && PRONOUN_MEANINGS[attached] && feats?.person) {
+    const subj = subjectLabelShort(feats);
+    const correct = `${subj} + object «ـ${attached}» (${PRONOUN_MEANINGS[attached]})`;
+    const altSubj = feats.person === 3 ? 'I / we' : 'he / they';
+    return {
+      kind: 'verb-object',
+      prompt: `Spot the subject + attached pronoun «ـ${attached}»:`,
+      correct,
+      choices: shuffleChoices([
+        correct,
+        `${altSubj} (no object pronoun)`,
+        `Passive + «ـ${attached}»`,
+      ]),
+      trapNote: `Stem marks subject (${subj}); «ـ${attached}» attaches as direct object (${PRONOUN_MEANINGS[attached]}).`,
+    };
+  }
+
+  // Passive voice trap
+  if (feats?.voice === 'passive') {
+    const correct = 'Passive (مبني للمجهول) — subject receives the action';
+    return {
+      kind: 'passive',
+      prompt: 'Notice the vocalization pattern (u–i / u–a):',
+      correct,
+      choices: shuffleChoices([
+        correct,
+        'Active (مبني للمعلوم) — subject performs the action',
+        form === 'IV' ? 'Active Form I' : 'Form V reflexive',
+      ]),
+      trapNote: 'Internal passive vocalization shifts the grammatical subject to the recipient.',
+    };
+  }
+
+  return null;
+}
+
+function buildRootDistractors(targetRk, targetType, modelRoots = []) {
+  const out = [];
+  const seen = new Set([targetRk]);
+  // Never offer another real candidate root of this same word as a "wrong" distractor.
+  for (const r of modelRoots) {
+    const cr = compactRoot(normalizeRootLetters(r.letters));
+    if (cr.length >= 2) seen.add(cr);
+  }
+  const minLen = targetRk.length >= 3 ? 3 : 2;
+  const tryPush = cand => {
+    const c = compactRoot(cand);
+    if (c.length < minLen || seen.has(c)) return;
+    // Never include a 2-letter geminate shorthand as a distinct distractor for a doubled root
+    if (targetRk.length === 3 && targetRk[1] === targetRk[2] && c === targetRk.slice(0, 2)) return;
+    if (state.HW && !hwRootEntry(c)) return;
+    seen.add(c);
+    out.push(c);
+  };
+
+  // Swap 1 consonant with و/ي or أ prefix confusions (true pedagogical distractors)
+  if (targetRk.length === 3) {
+    const [a, b, c] = [...targetRk];
+    for (const v of ['و', 'ي', 'ا', 'أ', 'م', 'ن']) {
+      tryPush(v + b + c);
+      tryPush(a + v + c);
+      tryPush(a + b + v);
+    }
+    if (b === c) tryPush('أ' + a + b); // e.g. أ ح ل for ح ل ل
+  }
+
+  // Top up from real Hans Wehr roots with shared consonants
+  if (out.length < 3 && state.HW) {
+    const scored = [];
+    for (const e of state.HW.entries) {
+      if (!e[3] || !e[1]) continue;
+      const rk = compactRoot(e[1]);
+      if (rk.length < 3 || seen.has(rk)) continue;
+      const overlap = [...rk].filter(ch => targetRk.includes(ch)).length;
+      if (overlap >= 1) scored.push([overlap, rk]);
+      if (scored.length >= 24) break;
+    }
+    scored.sort((x, y) => y[0] - x[0]).forEach(([, rk]) => { if (out.length < 3) tryPush(rk); });
+  }
+
+  // Deterministic fallback for unit tests without full HW loaded
+  for (const fb of ['كتب', 'علم', 'عمل', 'قول', 'نزل', 'خرج']) {
+    if (out.length >= 3) break;
+    if (seen.has(fb)) continue;
+    seen.add(fb);
+    out.push(fb);
+  }
+  return out.slice(0, 3);
+}
+
+function makePeelHint(parse, word, expectedRoot) {
+  const segs = parse?.segments;
+  if (segs && segs.length > 1) {
+    const parts = segs.map(s => {
+      if (s.role === 'stem') return '⸢stem⸣';
+      return `${s.ar} (${s.role})`;
+    });
+    return parts.join(' + ');
+  }
+  // Surface affix hint without revealing root directly
+  const bare = bareLettersOnly(word);
+  const rk = compactRoot(normalizeRootLetters(expectedRoot));
+  if (bare.length >= 4 && rk.length === 3) {
+    const pre = bare.startsWith('است') ? 'استـ' : bare.startsWith('ال') ? 'الـ' : /^[يتمأونسفبلك]/.test(bare) && bare[0] !== rk[0] ? `${bare[0]}ـ` : '';
+    const sufMatch = bare.match(/(هما|هم|هن|كما|كم|كن|ون|ين|ات|ان|نا|ها|ني)$/);
+    const suf = sufMatch ? `ـ${sufMatch[1]}` : '';
+    if (pre || suf) return `${pre ? `${pre} (prefix) + ` : ''}⸢stem⸣${suf ? ` + ${suf} (suffix)` : ''}`;
+  }
+  return 'Strip tense prefixes (ي/ت/أ/ن/است) and trailing pronouns (ـنَا/ـهُمْ/ـكَ).';
+}
+
+/**
+ * Builds an adaptive 2-step decode challenge for Study Mode when clicking a word.
+ */
+export function buildStudyChallenge({ word = '', model = null, rootFamily = null, encounter = null, analysis = null, ctx = null, cards = null, preferredRoot = '' } = {}) {
+  const w = ctx?.word || word || model?.word || '';
+  if (!w || !model || model.kind !== 'roots' || isParticleModel(model, w)) return { active: false };
+  const validRoots = [...new Set(
+    (model.roots || [])
+      .map(r => compactRoot(normalizeRootLetters(r.letters)))
+      .filter(r => r.length >= 2 && r.length <= 4),
+  )];
+  const r0 = model.roots?.[0];
+  let rawLetters = preferredRoot
+    || chooseRootLetters(encounter?.rootLetters || r0?.letters || '', analysis?.root || '')
+    || r0?.letters || '';
+  // When clicked text has shadda (e.g. أحلّنا) and analysis hasn't returned yet, prefer parse root with shadda.
+  if (!preferredRoot && !analysis?.root && /ّ/.test(w) && state.M) {
+    const shParse = analyze(w).find(p => String(p.stem?.[0] || '').includes('ّ') && p.stem?.[5]?.[0] != null);
+    const shRoot = shParse && state.byId.get(shParse.stem[5][0])?.[1];
+    if (shRoot) rawLetters = [...shRoot].join(' ');
+  }
+  const rk = compactRoot(normalizeRootLetters(rawLetters));
+  const len = rk.length;
+  // Loanwords / 5+ letter items have no 3-letter root puzzle
+  if (len < 2 || len > 4) return { active: false };
+  if (!validRoots.includes(rk)) validRoots.unshift(rk);
+
+  const cleanLetters = displayRootLetters([...rk].join(' '));
+  const rType = rootType(cleanLetters);
+  const rtMeta = ROOT_TYPE_META[rType] || ROOT_TYPE_META.sound;
+  learnDb.decodeStats ||= { byType: {}, byForm: {} };
+  const typeStat = learnDb.decodeStats.byType[rType] || { ok: 0, tries: 0 };
+  const ratio = typeStat.tries ? typeStat.ok / typeStat.tries : 0;
+  // Adaptive scaffolding: non-sound roots start with choices until 3 tries, or anytime accuracy < 65%
+  const adaptiveRootMode = (typeStat.tries < 3 && rType !== 'sound') || (typeStat.tries >= 3 && ratio < 0.65)
+    ? 'choices' : 'type';
+
+  const distractors = buildRootDistractors(rk, rType, model.roots || []);
+  const rootChoices = shuffleChoices([rk, ...distractors]).map(r => ({
+    key: r,
+    label: displayRootLetters([...r].join(' ')),
+  }));
+
+  // Pick the most morphologically informative Buckwalter parse (prefer matching vocalized/form if available)
+  const rawParses = model.parses?.length ? model.parses : (state.M ? analyze(w).map(p => ({
+    raw: p,
+    segments: [
+      p.pre?.[0] ? { ar: p.pre[0], role: 'prefix', gloss: p.pre[2] || '' } : null,
+      { ar: p.stem?.[0] || '', role: 'stem', gloss: p.stem?.[2] || '' },
+      p.suf?.[0] ? { ar: p.suf[0], role: 'suffix', gloss: p.suf[2] || '' } : null,
+    ].filter(Boolean),
+    lemma: p.stem?.[4] || '',
+  })) : []);
+
+  const p0 = model.parses?.[0] || rawParses[0] || null;
+  const vocSrc = String(analysis?.vocalized || w || '');
+  const rawList = state.M ? (analyze(w).length ? analyze(w) : analyze(bareLettersOnly(w) || w)) : [];
+  const parseRootOf = p => {
+    const rid = p?.stem?.[5]?.[0];
+    if (rid != null) return compactRoot(norm(state.byId.get(rid)?.[1] || ''));
+    if (p?.stem?.[3] >= 0) return compactRoot(norm(state.M?.roots?.[p.stem[3]]?.[0]?.replace(/\(\d\)|\/.*$|-/g, '') || ''));
+    return '';
+  };
+  const sameRootParses = rawList.filter(p => checkRootGuess(parseRootOf(p), cleanLetters));
+  const rawPool = sameRootParses.length ? sameRootParses : rawList;
+  const wantsShadda = /ّ/.test(vocSrc);
+  const rawP0 = (wantsShadda && rawPool.find(p => String(p.stem?.[0] || '').includes('ّ')))
+    || rawPool.find(p => formFromLemma(p.stem?.[4] || '', rk))
+    || rawPool[0]
+    || null;
+  const feats = rawP0 ? featuresFor(rawP0, analysis, w) : (encounter?.feats || null);
+
+  let expectedForm = encounter?.feats?.form || feats?.form || rootFamily?.formInfo?.roman || null;
+  if (!expectedForm && rawP0) {
+    expectedForm = detectVerbForm(w, rawP0.stem?.[4] || '', cleanLetters, analysis?.partOfSpeech || '');
+  }
+  if (!expectedForm) {
+    expectedForm = detectVerbForm(w, model.word || '', cleanLetters, analysis?.partOfSpeech || '');
+  }
+  if (expectedForm && !ALL_ROMAN_FORMS.includes(expectedForm)) expectedForm = null;
+
+  // Noun pattern check if no verb form
+  let expectedPatternId = null;
+  if (!expectedForm && isSoundTriliteral(rk) && model.answers?.[0]?.tr) {
+    expectedPatternId = patternOf(model.answers[0].tr, rk);
+  }
+  const expectedPat = expectedPatternId ? patternById(expectedPatternId) : null;
+  const patternChoices = expectedPat
+    ? shuffleChoices([expectedPat, ...similarPatterns(expectedPatternId, 3)]).map(p => ({ id: p.id, wazn: p.wazn, name: p.name }))
+    : [];
+
+  const formInfo = expectedForm && VERB_PATTERNS[expectedForm]
+    ? { roman: expectedForm, ...VERB_PATTERNS[expectedForm] }
+    : (rootFamily?.formInfo || null);
+
+  const conjChallenge = detectConjugationTrap({
+    word: w,
+    vocalized: analysis?.vocalized || encounter?.vocalized || '',
+    parse: rawP0 || p0,
+    feats,
+    model,
+    rootLetters: cleanLetters,
+    form: expectedForm,
+  });
+
+  // Step 3 semantic bridge (shown immediately after decode unlocks, right above meaning)
+  const rMatch = (model.roots || []).find(r => checkRootGuess(r.letters, cleanLetters)) || r0;
+  const hwRoot = rMatch?.id ? state.byId.get(rMatch.id) : hwRootEntry(rk);
+  const rootCore = hwRoot ? hwGloss(stripHead(hwRoot), hwRoot[6] || '', 12) : hwHintForRoot(rk);
+  const knownSibs = (rootFamily?.knownSiblings || []).slice(0, 3);
+  const sibPart = knownSibs.length
+    ? `You know ${knownSibs.slice(0, 2).map(s => `${s.word}${s.gloss ? ` (${s.gloss})` : ''}`).join(' & ')}`
+    : rootCore ? `Root core: ${rootCore}` : '';
+  const formPart = formInfo
+    ? `Form ${formInfo.roman} (${formInfo.wazn}) → ${formInfo.sense}`
+    : expectedPat
+      ? `${expectedPat.wazn} → ${expectedPat.tendency}`
+      : '';
+  const bridgeSentence = [sibPart, formPart].filter(Boolean).join(' · ');
+
+  return {
+    active: true,
+    word: w,
+    root: rk,
+    validRoots,
+    rootLetters: cleanLetters,
+    rootType: rType,
+    rtLabel: rtMeta.label,
+    rtAr: rtMeta.ar,
+    adaptiveRootMode,
+    rootChoices,
+    peelHint: makePeelHint(p0, w, cleanLetters),
+    expectedForm,
+    expectedPatternId,
+    patternChoices,
+    formInfo,
+    expectedPat,
+    conjChallenge,
+    rootCore,
+    knownSibs,
+    bridgeSentence,
+    trapNote: conjChallenge?.trapNote || '',
+  };
+}
+
+/** Logs an active decode attempt & updates adaptive per-root-type / per-form accuracy stats. */
+export function recordDecodeAttempt({
+  word = '', headword = '', rootLetters = '', rootOk = false,
+  form = '', formOk = null, conjOk = null, rootType: rt = '', bypassed = false,
+  formExpected = '', sentence = '', gloss = '',
+} = {}) {
+  const rk = compactRoot(normalizeRootLetters(rootLetters));
+  if (!word || rk.length < 2) return null;
+  const rType = rt || rootType(rootLetters);
+  learnDb.decodeStats ||= { byType: {}, byForm: {} };
+  learnDb.decodeLog ||= [];
+
+  if (!bypassed) {
+    const bt = (learnDb.decodeStats.byType[rType] ||= { ok: 0, tries: 0 });
+    bt.tries += 1;
+    if (rootOk) bt.ok += 1;
+
+    const fk = formExpected || form || '';
+    if (fk && formOk !== null && formOk !== undefined) {
+      const bf = (learnDb.decodeStats.byForm[fk] ||= { ok: 0, tries: 0 });
+      bf.tries += 1;
+      if (formOk) bf.ok += 1;
+      scheduleSkill(`pattern:form_${fk}`, 'pattern', fk, formOk ? 3 : 1);
+    }
+
+    const grade = rootOk && formOk !== false && conjOk !== false ? 3 : rootOk ? 2 : 1;
+    scheduleSkill(`root:${rk}`, 'root', rk, grade);
+  }
+
+  const now = Date.now();
+  const rec = {
+    id: `dec_${now}_${Math.random().toString(36).slice(2, 6)}`,
+    at: now,
+    word: String(word),
+    headword: String(headword || word),
+    root: rk,
+    rootLetters: displayRootLetters([...rk].join(' ')),
+    rootType: rType,
+    form: formExpected || form || '',
+    rootOk: !!rootOk,
+    formOk: formOk == null ? null : !!formOk,
+    conjOk: conjOk == null ? null : !!conjOk,
+    bypassed: !!bypassed,
+    gloss: String(gloss || '').slice(0, 90),
+    sentence: trimSentence(sentence),
+  };
+
+  // Deduplicate immediate identical retry within 15s (keep newest result)
+  const prev = learnDb.decodeLog[learnDb.decodeLog.length - 1];
+  if (prev && norm(prev.word) === norm(rec.word) && (now - prev.at) < 15000) {
+    learnDb.decodeLog[learnDb.decodeLog.length - 1] = rec;
+  } else {
+    learnDb.decodeLog.push(rec);
+  }
+  if (learnDb.decodeLog.length > 120) learnDb.decodeLog = learnDb.decodeLog.slice(-120);
+  persistLearn();
+  return rec;
+}
+
+/**
+ * Returns Hybrid Homework Companion feed for #/learn:
+ *  - recent: latest decoded equations (Root × Form -> Meaning)
+ *  - missed: failed/confused decodes not yet succeeded later
+ *  - unlocks: "Words You Already Almost Know" (un-met derivatives of known roots)
+ */
+export function buildHomeworkFeed({ texts = [], cards = null } = {}) {
+  const list = cards || cardsProvider() || [];
+  learnDb.decodeLog ||= [];
+  const logs = [...learnDb.decodeLog].reverse();
+  const enrich = d => {
+    const vp = d.form ? VERB_PATTERNS[d.form] : null;
+    const hw = hwRootEntry(d.root);
+    const rootCore = hw ? hwGloss(stripHead(hw), hw[6] || '', 8) : '';
+    return {
+      ...d,
+      formWazn: vp?.wazn || '',
+      formSense: vp?.sense || '',
+      rootCore,
+    };
+  };
+
+  const recent = logs.slice(0, 12).map(enrich);
+
+  // Latest outcome per normalized word so once resolved a missed decode leaves the retry list
+  const latestByWord = new Map();
+  for (const d of logs) {
+    const k = norm(d.word);
+    if (k && !latestByWord.has(k)) latestByWord.set(k, d);
+  }
+  const missed = [...latestByWord.values()]
+    .filter(d => !d.bypassed && (!d.rootOk || d.formOk === false || d.conjOk === false))
+    .slice(0, 8)
+    .map(enrich);
+
+  // "Words You Already Almost Know" — derivatives of roots you already know via a saved sibling
+  const unlocks = [];
+  if (state.M && state.HW) {
+    const knownByRoot = new Map();
+    for (const c of list) {
+      const rk = compactRoot(c.root || '');
+      if (rk.length >= 2 && !knownByRoot.has(rk)) knownByRoot.set(rk, { word: c.w || c.head, gloss: c.gloss || '' });
+    }
+    const ctx = decodeCandidates({ cards: list, texts });
+    const seenUnlock = new Set();
+    for (const arr of ctx.byPattern.values()) {
+      for (const c of arr) {
+        if (seenUnlock.has(c.root)) continue;
+        const p = patternById(c.patternId);
+        if (!p) continue;
+        seenUnlock.add(c.root);
+        const sib = knownByRoot.get(c.root) || null;
+        unlocks.push({
+          word: c.word,
+          bare: c.bare,
+          translit: c.translit,
+          root: c.root,
+          letters: displayRootLetters([...c.root].join(' ')),
+          wazn: p.wazn,
+          tendency: p.tendency,
+          gloss: c.gloss,
+          knownSib: sib?.word || '',
+          knownSibGloss: sib?.gloss ? shortGloss(sib.gloss, 42) : '',
+          inTexts: !!c.inTexts,
+          sentence: c.sentence || '',
+        });
+        if (unlocks.length >= 4) break;
+      }
+      if (unlocks.length >= 4) break;
+    }
+  }
+
+  return { recent, missed, unlocks };
+}
+
+/** Builds a filterable Root Atlas covering every root the student has saved, encountered, or decoded. */
+export function buildRootAtlas({ cards = null, texts = [], filter = 'all' } = {}) {
+  const list = cards || cardsProvider() || [];
+  learnDb.decodeLog ||= [];
+  const meta = new Map();
+  const touch = (rawRoot, at = 0) => {
+    const rk = compactRoot(rawRoot);
+    if (rk.length < 2 || rk.length > 4) return null;
+    let m = meta.get(rk);
+    if (!m) {
+      m = {
+        root: rk,
+        letters: displayRootLetters([...rk].join(' ')),
+        rootType: rootType(rk),
+        lastAt: 0,
+        savedWords: [],
+        encounters: 0,
+        knownForms: new Set(),
+        seenForms: new Set(),
+        weakForms: new Set(),
+        missedCount: 0,
+      };
+      meta.set(rk, m);
+    }
+    if (at > m.lastAt) m.lastAt = at;
+    return m;
+  };
+
+  for (const c of list) {
+    const m = touch(c.root || '', c.created || 0);
+    if (!m) continue;
+    const w = c.w || c.head || '';
+    if (w && !m.savedWords.some(x => norm(x.word) === norm(w))) m.savedWords.push({ word: w, gloss: shortGloss(c.gloss || '', 36) });
+    const f = detectVerbForm(w, c.head || w, m.letters);
+    if (f) m.knownForms.add(f);
+  }
+  for (const e of learnDb.encounters || []) {
+    const m = touch(e.root || e.rootLetters || '', e.at || 0);
+    if (!m) continue;
+    m.encounters += 1;
+    if (e.feats?.form) m.seenForms.add(e.feats.form);
+  }
+  for (const d of learnDb.decodeLog) {
+    const m = touch(d.root || '', d.at || 0);
+    if (!m) continue;
+    if (d.form) {
+      if (d.formOk === false) m.weakForms.add(d.form);
+      else if (d.rootOk && d.formOk) m.knownForms.add(d.form);
+      else m.seenForms.add(d.form);
+    }
+    if (!d.bypassed && (!d.rootOk || d.formOk === false || d.conjOk === false)) m.missedCount += 1;
+  }
+
+  const allItems = [];
+  for (const m of meta.values()) {
+    const hw = hwRootEntry(m.root);
+    const rid = hw?.[0];
+    const quran = hw?.[5] || 0;
+    const dictForms = rid ? (state.formsBy.get(rid) || []).map(f => ({
+      roman: f[1],
+      word: f[2] || '',
+      sense: VERB_PATTERNS[f[1]]?.sense || '',
+      status: m.weakForms.has(f[1]) ? 'weak' : m.knownForms.has(f[1]) ? 'known' : m.seenForms.has(f[1]) ? 'seen' : 'unseen',
+    })) : [];
+    const partial = m.savedWords.length > 0 && dictForms.some(f => f.status === 'unseen');
+    const weak = m.rootType !== 'sound' || m.missedCount > 0 || m.weakForms.size > 0;
+    const freq = quran >= 10 || m.encounters >= 3;
+    const core = hw ? hwGloss(stripHead(hw), hw[6] || '', 10) : '';
+    allItems.push({
+      root: m.root,
+      letters: m.letters,
+      rootType: m.rootType,
+      rtLabel: ROOT_TYPE_META[m.rootType]?.label || 'Sound',
+      core,
+      quran,
+      encounters: m.encounters,
+      savedWords: m.savedWords.slice(0, 3),
+      dictForms: dictForms.slice(0, 8),
+      partial,
+      weak,
+      freq,
+      lastAt: m.lastAt,
+    });
+  }
+
+  allItems.sort((a, b) => (b.lastAt - a.lastAt) || (b.savedWords.length - a.savedWords.length) || (b.quran - a.quran));
+  const counts = {
+    all: allItems.length,
+    partial: allItems.filter(x => x.partial).length,
+    weak: allItems.filter(x => x.weak).length,
+    freq: allItems.filter(x => x.freq).length,
+  };
+  const filtered = filter === 'partial' ? allItems.filter(x => x.partial)
+    : filter === 'weak' ? allItems.filter(x => x.weak)
+    : filter === 'freq' ? allItems.filter(x => x.freq)
+    : allItems;
+
+  return { counts, items: filtered.slice(0, 60) };
+}
+
+/** Form I–X semantic map rows for a Hans Wehr root id. */
+export function getRootFormsSummary(rid, highlightForm = '') {
+  if (!rid || !state.formsBy) return [];
+  const raw = state.formsBy.get(rid) || [];
+  return raw.map(f => ({
+    roman: f[1],
+    arabic: f[2] || '',
+    wazn: VERB_PATTERNS[f[1]]?.wazn || '',
+    sense: VERB_PATTERNS[f[1]]?.sense || '',
+    gloss: f[3] ? hwGloss(f[3], '', 8) : '',
+    active: highlightForm && highlightForm.toUpperCase() === f[1],
+  }));
 }

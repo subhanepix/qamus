@@ -50,9 +50,39 @@ final class ScholarAIEngine {
     private static let maxCacheEntries = 120
     private var analysisCache: [String: ContextualWordAnalysis] = [:]
     private var analysisCacheOrder: [String] = []
-    /// Per-line clause translation + vocalized clause, shared by every word clicked in that line. The first word's
-    /// answer generates them; later words get them as input instead of re-writing ~60 output tokens (~1 s of decode).
-    private var clauseCache: [String: ClauseContext] = [:]
+    /// Per-line clause translation + vocalized clause cache (supports lines that straddle multiple clauses).
+    private var clauseCache: [String: [ClauseContext]] = [:]
+
+    nonisolated static func lookupCachedClause(
+        in cache: [String: [ClauseContext]],
+        key: String,
+        containing word: String
+    ) -> ClauseContext? {
+        guard let list = cache[key] else { return nil }
+        return list.last { ctx in
+            guard let v = ctx.vocalized, !v.isEmpty else { return false }
+            return ContextualWordAnalysis.clauseContainsWord(v, word: word)
+        }
+    }
+
+    nonisolated static func recordCachedClause(
+        _ ctx: ClauseContext,
+        in cache: inout [String: [ClauseContext]],
+        key: String,
+        forWord word: String
+    ) {
+        guard let v = ctx.vocalized, !v.isEmpty,
+              ContextualWordAnalysis.clauseContainsWord(v, word: word) else { return }
+        if cache.count > 300 { cache.removeAll() }
+        var list = cache[key] ?? []
+        if let idx = list.firstIndex(where: { $0.vocalized == v }) {
+            list[idx] = ctx
+        } else {
+            list.append(ctx)
+            if list.count > 4 { list.removeFirst(list.count - 4) }
+        }
+        cache[key] = list
+    }
     private(set) var cachedEntryCount: Int = 0
 
     private var currentTask: Task<Void, Never>?
@@ -479,9 +509,13 @@ final class ScholarAIEngine {
     ) async throws -> (ContextualWordAnalysis, OllamaTimings?) {
         let ctx = readingContextOverride ?? pageBriefService.activeContext()
         let clauseKey = "\(activeModelLabel)|\(line.trimmingCharacters(in: .whitespacesAndNewlines))"
-        let translation = analysis.clauseTranslation.isEmpty ? (clauseCache[clauseKey]?.translation ?? "") : analysis.clauseTranslation
+        let translation = analysis.clauseTranslation.isEmpty
+            ? (Self.lookupCachedClause(in: clauseCache, key: clauseKey, containing: word)?.translation ?? "")
+            : analysis.clauseTranslation
         let messages: [[String: String]]
-        if let ex = lastCardExchange, ex.user.contains(line.trimmingCharacters(in: .whitespacesAndNewlines)) {
+        if let ex = lastCardExchange,
+           ex.user.contains(line.trimmingCharacters(in: .whitespacesAndNewlines)),
+           ex.user.contains(word) {
             messages = [
                 ["role": "system", "content": ex.system],
                 ["role": "user", "content": ex.user],
@@ -501,10 +535,11 @@ final class ScholarAIEngine {
         let (text, timings) = try await callOllamaPlainText(messages: messages, maxTokens: 160)
         let cleaned = Self.cleanVocalizedLine(text)
         guard !cleaned.isEmpty else { return (analysis, timings) }
+        let clauseCtx = ClauseContext(translation: translation, vocalized: cleaned)
         if !translation.isEmpty {
-            clauseCache[clauseKey] = ClauseContext(translation: translation, vocalized: cleaned)
+            Self.recordCachedClause(clauseCtx, in: &clauseCache, key: clauseKey, forWord: word)
         }
-        let merged = analysis.withClause(ClauseContext(translation: translation, vocalized: cleaned), sourceWord: word)
+        let merged = analysis.withClause(clauseCtx, sourceWord: word)
         return (merged, timings)
     }
 
@@ -597,7 +632,9 @@ final class ScholarAIEngine {
         let occurrenceIndex = snapshot.deskContextOccurrence
         let clauseKey = "\(activeModelLabel)|\(line.trimmingCharacters(in: .whitespacesAndNewlines))"
         // Apple's on-device schema is fixed, so reuse is local-model only.
-        let knownClause = (reuseClause && activeBackend == .localOpenAI) ? clauseCache[clauseKey] : nil
+        let knownClause = (reuseClause && activeBackend == .localOpenAI)
+            ? Self.lookupCachedClause(in: clauseCache, key: clauseKey, containing: word)
+            : nil
 
         async let bwTask = morphAnalyzer.analyze(word)
         async let camelTask = camelClient.analyze(sentence: camelSentence, targetWord: word, occurrence: occurrenceIndex)
@@ -678,11 +715,13 @@ final class ScholarAIEngine {
         }
         try Task.checkCancellation()
         stats.llmMs = Self.ms(clock.now - tLLM)
-        if knownClause != nil {
-            clauseCache[clauseKey] = ClauseContext(translation: rawResult.clauseTranslation, vocalized: rawResult.diacritizedLine)
-        } else if activeBackend == .localOpenAI, !rawResult.clauseTranslation.isEmpty {
-            if clauseCache.count > 300 { clauseCache.removeAll() }
-            clauseCache[clauseKey] = ClauseContext(translation: rawResult.clauseTranslation, vocalized: rawResult.diacritizedLine)
+        if (knownClause != nil || activeBackend == .localOpenAI), !rawResult.clauseTranslation.isEmpty {
+            Self.recordCachedClause(
+                ClauseContext(translation: rawResult.clauseTranslation, vocalized: rawResult.diacritizedLine),
+                in: &clauseCache,
+                key: clauseKey,
+                forWord: word
+            )
         }
         let checked = rawResult.withPhraseNote(from: activeCtx, sourceWord: word)
             .crossChecked(with: candidates, camel: camelResult, sourceWord: word)

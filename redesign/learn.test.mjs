@@ -15,7 +15,8 @@ const cardsFor = roots => roots.map((r, i) => ({ id: `c${i}`, w: r, head: r, roo
 function resetDb() {
   Object.assign(L.learnDb, {
     words: {}, roots: {}, sessions: [], encounters: [], skills: {}, flaggedLog: [], probes: {}, attribV: 1,
-    coverageLog: [], goalLog: [], decodeSeen: [], milestones: {}, seen: {}, readPages: {}, lastRead: null,
+    coverageLog: [], goalLog: [], decodeSeen: [], decodeLog: [], decodeStats: { byType: {}, byForm: {} },
+    milestones: {}, seen: {}, readPages: {}, lastRead: null,
   });
   L.learnDb.settings = { scaffold: 'smart', studyMode: false, weeklyGoal: { on: true, size: 5 } };
 }
@@ -152,6 +153,78 @@ test('weekly goal can be turned off and counts this week only', () => {
   L.learnDb.goalLog = [Date.now() - 30 * DAY];
   L.recordSessionDone();
   assert.equal(L.weeklyProgress().done, 1);
+});
+
+test('checkRootGuess & explainRootMiss handle doubled, hamza, and prefix traps', () => {
+  assert.equal(L.checkRootGuess('ح ل ل', 'ح ل ل'), true);
+  assert.equal(L.checkRootGuess('حلل', 'ح ل ل'), true);
+  assert.equal(L.checkRootGuess('حل', 'ح ل ل'), true, 'geminate shorthand accepted');
+  assert.equal(L.checkRootGuess('أمن', 'ء م ن'), true, 'hamza carrier equivalence');
+  assert.equal(L.checkRootGuess('أحل', 'ح ل ل'), false, 'extra prefix أ rejected');
+  assert.equal(L.checkRootGuess('', 'ح ل ل'), false);
+
+  const prefixMsg = L.explainRootMiss('أحل', 'ح ل ل', 'أحلنا');
+  assert.match(prefixMsg, /prefix/i);
+  const hollowMsg = L.explainRootMiss('قال', 'ق و ل', 'قال');
+  assert.match(hollowMsg, /و or ي/);
+});
+
+function modelFor(q) {
+  const res = eng.resolveQuery(q);
+  assert.ok(res && res.kind === 'roots', `expected roots for ${q}, got ${res?.kind}`);
+  return {
+    kind: 'roots',
+    word: res.q || q,
+    roots: (res.roots || []).map(id => {
+      const r = eng.state.byId.get(id);
+      return { id, letters: r ? [...r[1]].join(' ') : '' };
+    }).filter(x => x.letters),
+    parses: [],
+    answers: [],
+    sources: { particles: res.opt?.particles || [] },
+  };
+}
+
+test('buildStudyChallenge handles أحلنا (Form IV doubled ح ل ل + هو + object ـنا trap)', () => {
+  resetDb();
+  const model = modelFor('أَحَلَّنَا');
+  const analysis = { root: 'ح ل ل', partOfSpeech: 'Verb · Form IV · Past Active', vocalized: 'أَحَلَّنَا', meaningHere: 'He settled us' };
+  const ch = L.buildStudyChallenge({ word: 'أَحَلَّنَا', model, analysis });
+  assert.equal(ch.active, true);
+  assert.equal(ch.root, 'حلل');
+  assert.equal(ch.expectedForm, 'IV');
+  assert.equal(ch.adaptiveRootMode, 'choices', 'non-sound root starts scaffolded with choices');
+  assert.ok(ch.conjChallenge, 'detects ـنا object trap');
+  assert.equal(ch.conjChallenge.kind, 'geminate-na');
+  assert.match(ch.conjChallenge.correct, /ـنَا/);
+  assert.match(ch.conjChallenge.trapNote, /أَحْلَلْنَا/);
+});
+
+test('recordDecodeAttempt flips adaptive mode to free typing & feeds homework/atlas', () => {
+  resetDb();
+  const cards = cardsFor(['كتب', 'علم']);
+  L.setCardsProvider(() => cards);
+  // 1) Missed decode appears in Homework feed missed list
+  L.recordDecodeAttempt({ word: 'أحلّنا', headword: 'أحل', rootLetters: 'ح ل ل', rootType: 'doubled', rootOk: false, formOk: false, formExpected: 'IV', gloss: 'settled us' });
+  let feed = L.buildHomeworkFeed({ cards });
+  assert.equal(feed.missed.length, 1);
+  assert.equal(feed.recent.length, 1);
+
+  // 2) After 3 clean doubled-root decodes, adaptiveRootMode shifts from choices -> type
+  L.recordDecodeAttempt({ word: 'أحلّنا', headword: 'أحل', rootLetters: 'ح ل ل', rootType: 'doubled', rootOk: true, formOk: true, formExpected: 'IV', gloss: 'settled us' });
+  L.recordDecodeAttempt({ word: 'ردّ', headword: 'رد', rootLetters: 'ر د د', rootType: 'doubled', rootOk: true, formOk: true, formExpected: 'I', gloss: 'returned' });
+  L.recordDecodeAttempt({ word: 'مرّ', headword: 'مر', rootLetters: 'م ر ر', rootType: 'doubled', rootOk: true, formOk: true, formExpected: 'I', gloss: 'passed' });
+
+  feed = L.buildHomeworkFeed({ cards });
+  assert.equal(feed.missed.length, 0, 'resolved retry clears missed decode');
+  const model = modelFor('أَحَلَّنَا');
+  const ch2 = L.buildStudyChallenge({ word: 'أَحَلَّنَا', model, analysis: { root: 'ح ل ل', vocalized: 'أَحَلَّنَا' } });
+  assert.equal(ch2.adaptiveRootMode, 'type', '3+ successful doubled decodes earn free-typing mode');
+
+  const atlasWeak = L.buildRootAtlas({ cards, filter: 'weak' });
+  assert.ok(atlasWeak.items.some(x => x.root === 'حلل'));
+  const atlasPartial = L.buildRootAtlas({ cards, filter: 'partial' });
+  assert.ok(atlasPartial.items.some(x => x.root === 'كتب' || x.root === 'علم'));
 });
 
 test.after(() => setTimeout(() => process.exit(0), 50));

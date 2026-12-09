@@ -323,6 +323,46 @@ enum SelfTest {
         check(orderedPoetry == ["P1R", "P1L", "P2R", "P2L", "P3R", "P3L"],
               "2-column poetry couplets stay paired RTL (got \(orderedPoetry))")
 
+        // Multi-clause line cache isolation & page 438 clause slicing (الأوقات vs والإرشاد)
+        let clauseA = "وَمِنْهُمْ مُقْتَصِدٌ يَعْمَلُ بِهِ فِي أَغْلَبِ الْأَوْقَاتِ"
+        let clauseB = "﴿وَمِنْهُمْ سَابِقٌ بِالْخَيْرَاتِ﴾ يَضُمُّ إِلَى الْعَمَلِ بِهِ التَّعْلِيمَ وَالْإِرْشَادَ إِلَى الْعَمَلِ"
+        check(!ContextualWordAnalysis.clauseContainsWord(clauseA, word: "والإرشاد"),
+              "clauseContainsWord rejects preceding clause lacking والارشاد")
+        check(ContextualWordAnalysis.clauseContainsWord(clauseB, word: "والإرشاد")
+              && ContextualWordAnalysis.clauseContainsWord(clauseB, word: "التعليم"),
+              "clauseContainsWord matches والارشاد and التعليم inside their clause")
+
+        var mockClauseCache: [String: [ClauseContext]] = [:]
+        let lineKey = "gemma4:26b|الأوقات، ﴿ومنهم سابق بالخيرات﴾ يضم إلى العمل به التعليم والإرشاد"
+        ScholarAIEngine.recordCachedClause(
+            ClauseContext(translation: "...and among them is the moderate one...", vocalized: clauseA),
+            in: &mockClauseCache,
+            key: lineKey,
+            forWord: "الأوقات"
+        )
+        check(ScholarAIEngine.lookupCachedClause(in: mockClauseCache, key: lineKey, containing: "والإرشاد") == nil,
+              "multi-clause cache does not return الأوقات clause for والإرشاد")
+        ScholarAIEngine.recordCachedClause(
+            ClauseContext(translation: "...joining instruction and guidance to action", vocalized: clauseB),
+            in: &mockClauseCache,
+            key: lineKey,
+            forWord: "والإرشاد"
+        )
+        check(ScholarAIEngine.lookupCachedClause(in: mockClauseCache, key: lineKey, containing: "التعليم")?.vocalized == clauseB
+              && ScholarAIEngine.lookupCachedClause(in: mockClauseCache, key: lineKey, containing: "الأوقات")?.vocalized == clauseA,
+              "multi-clause cache stores both clauses independently on the same line")
+
+        let straddledLine = "الأوقات، ﴿ومنهم سابق بالخيرات﴾ يضم إلى العمل به التعليم والإرشاد إلى العمل،"
+        if let irshadRange = straddledLine.range(of: "والإرشاد") {
+            let (sliced, _) = PDFBookStore.contextWindow(
+                lines: [straddledLine], lineIdx: 0, lineStr: straddledLine, wordRange: irshadRange
+            )
+            check(sliced.hasPrefix("﴿ومنهم") && !sliced.contains("الأوقات"),
+                  "contextWindow trims preceding clause الأوقات، before ﴿ومنهم (got \(sliced))")
+        } else {
+            check(false, "failed to locate والإرشاد in straddledLine")
+        }
+
         print(failures == 0 ? "\nself-test: all passed" : "\nself-test: \(failures) failed")
         return failures == 0
     }

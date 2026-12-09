@@ -19,6 +19,8 @@ import {
   recordProbeResult, gradeDecode, learnRootIds, recordPageRead, estimateCoverage, previewNewRoots,
   logCoverage, coverageTrend, noteFluentPage, takeMilestoneNote, recordSessionDone, weeklyProgress, learnDb,
   persistLearn, hwGloss,
+  checkRootGuess, explainRootMiss, buildStudyChallenge, recordDecodeAttempt,
+  buildHomeworkFeed, buildRootAtlas, getRootFormsSummary,
 } from './learn.js';
 import { ROOT_TYPE_META } from './sarf.js';
 
@@ -425,13 +427,28 @@ function toggleStudyMode() {
   const on = !getStudyMode();
   setStudyMode(on);
   applySettings();
-  // The word on screen switches too: back to its root in study mode, fully open without.
-  if (cur?.model && cur.encounterId && !cur.scaffold?.gated) {
-    cur.studyStep = on ? 1 : 0;
+  // The word on screen switches too: back to its root challenge in study mode, fully open without.
+  if (cur?.model && !cur.scaffold?.gated && cur.model.kind === 'roots') {
+    if (on) {
+      const ch = buildStudyChallenge({
+        word: cur.ctx?.word || cur.q,
+        model: cur.model,
+        rootFamily: cur.rootFamily,
+        encounter: cur.encounterId ? getEncounter(cur.encounterId) : null,
+        analysis: cur.analysis,
+        ctx: cur.ctx,
+        cards: liveCards(),
+      });
+      cur.studyChallenge = ch;
+      cur.studyStep = ch?.active ? 1 : 0;
+      cur.studyState = ch?.active ? freshStudyState(ch) : null;
+    } else {
+      cur.studyStep = 0;
+    }
     renderInspector();
     renderGrammarTray();
   }
-  toast(on ? 'Study mode on: root → form → meaning' : 'Study mode off');
+  toast(on ? 'Study mode on: extract root & form first' : 'Study mode off');
 }
 
 function toggleFocus() {
@@ -964,11 +981,27 @@ async function lookup(q, ctx = {}, opts = {}) {
     updateLearnBadge();
   }
 
-  const studyStep = opts.quiet ? (cur?.studyStep || 0) : (encounterId && getStudyMode() && !scaffold?.gated ? 1 : 0);
+  const wantStudy = !opts.quiet && !opts.fromLink && !opts.studyResolved
+    && getStudyMode() && !scaffold?.gated && model.kind === 'roots'
+    && Boolean(encounterId || ctx?.sentence || route().name === 'text' || route().name === 'book');
+  const nextAnalysis = (opts.quiet || (cur?.ctx?.word && norm(cur.ctx.word) === norm(q) && cur.ctx?.sentence === ctx?.sentence)) ? cur?.analysis : null;
+  const studyChallenge = opts.quiet
+    ? (cur?.studyChallenge || null)
+    : (wantStudy ? buildStudyChallenge({
+        word: ctx?.word || q,
+        model,
+        rootFamily,
+        encounter: encounterId ? getEncounter(encounterId) : null,
+        analysis: nextAnalysis,
+        ctx,
+        cards,
+      }) : null);
+  const studyStep = opts.quiet ? (cur?.studyStep || 0) : (studyChallenge?.active ? 1 : 0);
+  const studyState = opts.quiet ? (cur?.studyState || null) : (studyChallenge?.active ? freshStudyState(studyChallenge) : null);
   cur = {
     q, ctx, model, stage: state.readyStage, loading: false,
-    analysis: (opts.quiet || (cur?.ctx?.word && norm(cur.ctx.word) === norm(q) && cur.ctx?.sentence === ctx?.sentence)) ? cur?.analysis : null,
-    profile, rootFamily, scaffold, encounterId, studyStep,
+    analysis: nextAnalysis,
+    profile, rootFamily, scaffold, encounterId, studyStep, studyChallenge, studyState,
   };
   renderInspector();
   if (route().name === 'entry' && route().arg === q) renderEntry(q);
@@ -1287,20 +1320,27 @@ function renderGrammarTray() {
   const word = ctx.word || cur?.q || '';
   const chev = trayCollapsed ? ICON.chevUp : ICON.chevDown;
 
-  // Respect the anti-crutch Recall Gate: don't spoil the English answer in the bottom Grammar tray while gated!
+  // Respect the anti-crutch Recall Gate & Active Study Decode: never spoil meaning in bottom Grammar tray while decoding!
   if (cur?.scaffold?.gated || studyLayered()) {
-    const readyLbl = a && typeof a === 'object' && !a.error && !a.partial
-      ? 'Grammar ready · waiting for recall'
-      : a === 'pending' || a?.partial
-        ? 'Preparing grammar in background…'
-        : 'Try recalling before peeking';
+    const isStudyOnly = studyLayered() && !cur?.scaffold?.gated;
+    const readyLbl = isStudyOnly
+      ? (a && typeof a === 'object' && !a.error && !a.partial
+          ? 'Grammar ready · decode above to unlock'
+          : a === 'pending' || a?.partial
+            ? 'Preparing grammar in background…'
+            : 'Study mode · decode before peeking')
+      : (a && typeof a === 'object' && !a.error && !a.partial
+          ? 'Grammar ready · waiting for recall'
+          : a === 'pending' || a?.partial
+            ? 'Preparing grammar in background…'
+            : 'Try recalling before peeking');
     grammarTray.innerHTML = `<div class="gt-inner">
       <div class="gt-bar">
         <span class="gt-title">Grammar</span>
         <span class="gt-word" lang="ar">${esc(word)}</span>
         <span class="gt-pos muted">${esc(readyLbl)}</span>
         <div class="gt-bar-right">
-          <button type="button" class="btn sm primary" data-act="reveal-gate">Reveal (Space)</button>
+          <button type="button" class="btn sm primary" data-act="${isStudyOnly ? 'study-meaning' : 'reveal-gate'}">${isStudyOnly ? 'Skip to meaning (Space)' : 'Reveal (Space)'}</button>
         </div>
       </div>
     </div>`;
@@ -1431,7 +1471,7 @@ function renderGrammarTray() {
   </div>`;
 }
 
-function entryHtml(m, { full }) {
+function entryHtml(m, { full, highlightForm = '' }) {
   const ctx = cur?.q === m.query || cur?.model === m ? (cur.ctx || {}) : {};
   const back = !full && inspStack.length
     ? `<button type="button" class="btn ghost sm" data-act="insp-back" style="margin:-4px 0 8px -8px">${ICON.back}<span>${esc(inspStack[inspStack.length - 1].q)}</span></button>` : '';
@@ -1469,18 +1509,21 @@ function entryHtml(m, { full }) {
   const layered = studyStep > 0 && studyStep < 3;
 
   if (asWritten) pills.push(`<span class="pill">as written <span class="ar">${esc(asWritten)}</span></span>`);
-  for (const r of m.roots) pills.push(`<button type="button" class="pill accent" data-q="${esc(r.letters)}" title="Open root">root <span class="ar">${esc(r.letters)}</span></button>`);
-  if (m.roots[0]?.quran) pills.push(`<span class="pill gold">Qur’an ${m.roots[0].quran}×</span>`);
-  if (prof?.badge && prof.tone !== 'muted') pills.push(`<span class="pill ${esc(prof.tone)}" title="${esc(prof.guidance || '')}">${esc(prof.badge)}</span>`);
-  if (prof?.isSticky) pills.push(`<span class="pill sticky" title="Looked up repeatedly — extra focus recommended">Sticky · ${prof.lookups}×</span>`);
-  if (m.exactHarakat) pills.push(`<span class="pill good">exact harakat</span>`);
-  if (m.sources.particles?.[0]) pills.push(`<span class="pill gold"><span class="ar">${esc(m.sources.particles[0].arCat)}</span></span>`);
+  if (!layered) {
+    for (const r of m.roots) pills.push(`<button type="button" class="pill accent" data-q="${esc(r.letters)}" title="Open root">root <span class="ar">${esc(r.letters)}</span></button>`);
+    if (m.roots[0]?.quran) pills.push(`<span class="pill gold">Qur’an ${m.roots[0].quran}×</span>`);
+    if (prof?.badge && prof.tone !== 'muted') pills.push(`<span class="pill ${esc(prof.tone)}" title="${esc(prof.guidance || '')}">${esc(prof.badge)}</span>`);
+    if (prof?.isSticky) pills.push(`<span class="pill sticky" title="Looked up repeatedly — extra focus recommended">Sticky · ${prof.lookups}×</span>`);
+    if (m.exactHarakat) pills.push(`<span class="pill good">exact harakat</span>`);
+    if (m.sources.particles?.[0]) pills.push(`<span class="pill gold"><span class="ar">${esc(m.sources.particles[0].arCat)}</span></span>`);
+  }
 
+  const headDisplayWord = layered && ctx.word ? ctx.word : m.word;
   // Card 1: Sculpted Hero Calligraphic Stage + Docked Morphology Parse
   const heroHeadHtml = `<div class="hw-head">
     <div>
-      <h2 class="hw-word" lang="ar">${esc(m.word)}</h2>
-      ${m.tr ? `<div class="hw-tr">${esc(m.tr)}</div>` : ''}
+      <h2 class="hw-word" lang="ar">${esc(headDisplayWord)}</h2>
+      ${!layered && m.tr ? `<div class="hw-tr">${esc(m.tr)}</div>` : ''}
     </div>
     <div class="hw-actions">
       ${primaryTarget ? `<button type="button" class="btn sm${primarySaved ? ' saved on' : ''}" data-act="save-primary" title="${esc(primaryTip)}">${ICON.save}<span class="lbl">${primarySaved ? 'Saved' : 'Save'}</span></button>` : ''}
@@ -1502,6 +1545,9 @@ function entryHtml(m, { full }) {
   parts.push(`${back}<div class="hw-hero-card">${heroHeadHtml}${parseDockHtml}</div>`);
 
   if (layered) parts.push(studyStepHtml(m, studyStep, rf));
+  if (!full && studyStep >= 3 && cur?.studyChallenge?.active && !isGated) {
+    parts.push(studyBridgeBannerHtml(cur.studyChallenge, cur.studyState));
+  }
 
   if (!isGated && !layered && (prof?.guidance || prof?.saveNudge)) {
     parts.push(`<div class="learn-guidance">
@@ -1603,63 +1649,297 @@ function entryHtml(m, { full }) {
     parts.push(aiBlock(ctx));
   }
 
-  parts.push(`<div class="block">${isGated || layered ? '' : sourcesHtml(m, full)}</div>`);
+  parts.push(`<div class="block">${isGated || layered ? '' : ((full ? entryFormsMapHtml(m, highlightForm) : '') + sourcesHtml(m, full))}</div>`);
   return full ? `<div class="entry-view">${parts.join('')}</div>` : parts.join('');
 }
 
-// Study mode card: step 1 shows the root and its core sense, step 2 adds the form; the meaning comes last.
-function studyStepHtml(m, step, rf) {
-  const r0 = m.roots?.[0];
-  const rootE = r0 ? state.byId.get(r0.id) : null;
-  // A 5+ letter "root" is a loanword or a one-word family: its gloss is just the answer, so leave it out.
-  const lone = r0 && String(r0.letters || '').replace(/\s/g, '').length > 4;
-  const core = rootE && !lone ? hwGloss(stripHead(rootE), rootE[6] || '', 14) : '';
-  const formInfo = rf?.formInfo || null;
-  const p0 = m.parses?.[0] || null;
-  const formLine = step >= 2
-    ? [formInfo ? `Form ${esc(formInfo.roman)} <span class="ar" lang="ar">${esc(formInfo.wazn)}</span> · ${esc(formInfo.sense)}` : '',
-      p0?.segments?.length > 1 ? p0.segments.map(sg => `<span class="ar" lang="ar">${esc(sg.ar)}</span> <span class="muted">${esc(sg.role)}</span>`).join(' + ') : '']
-      .filter(Boolean).map(x => `<p class="study-form">${x}</p>`).join('')
-    : '';
-  return `<div class="study-card" data-step="${step}">
-    <div class="study-head">
-      <span class="study-kicker">Study mode · ${step === 1 ? 'the root' : 'the form'}</span>
-      <span class="study-steps" aria-label="Step ${step} of 3"><i class="on"></i><i class="${step >= 2 ? 'on' : ''}"></i><i></i></span>
-    </div>
-    ${r0 ? `<p class="study-root"><span class="ar" lang="ar">${esc(r0.letters)}</span>${core ? ` <span class="study-core">${esc(core)}</span>` : lone ? ` <span class="study-core muted">a borrowed or one-word root: no family to build from</span>` : ''}</p>` : ''}
-    ${formLine}
-    <p class="study-ask">${step === 1 ? 'Can you work it out from the root and the sentence?' : 'Does the form make it click?'}</p>
-    <div class="study-actions">
-      <button type="button" class="btn sm primary" data-act="study-got">Got it</button>
-      ${step === 1 ? `<button type="button" class="btn sm" data-act="study-form">Show form</button>` : ''}
-      <button type="button" class="btn sm" data-act="study-meaning">Show meaning</button>
-      <span class="key-hint"><kbd>Space</kbd> next</span>
-    </div>
-  </div>`;
+function freshStudyState(ch) {
+  return {
+    rootInput: '',
+    showChoices: ch?.adaptiveRootMode === 'choices',
+    hintShown: false,
+    rootOk: null,
+    rootFeedback: '',
+    misses: 0,
+    formGuess: '',
+    formOk: null,
+    conjGuess: '',
+    conjOk: null,
+    logged: false,
+    bypassed: false,
+  };
 }
 
-function studyAdvance(how) {
-  if (!cur?.studyStep || cur.studyStep >= 3) return;
+function studyStep2Needed(ch) {
+  return !!(ch && (ch.expectedForm || ch.expectedPatternId || ch.conjChallenge));
+}
+
+function studyStep2Done(ch, st) {
+  if (!ch || !st) return true;
+  const needForm = !!(ch.expectedForm || ch.expectedPatternId);
+  const formDone = !needForm || st.formOk !== null;
+  const conjDone = !ch.conjChallenge || st.conjOk !== null;
+  return formDone && conjDone;
+}
+
+function finalizeStudyDecode(bypassed = false) {
+  if (!cur?.studyChallenge?.active) return;
+  const ch = cur.studyChallenge;
+  const st = (cur.studyState ||= freshStudyState(ch));
   const enc = cur.encounterId ? getEncounter(cur.encounterId) : null;
-  const rootKnown = !!enc?.rootKnown;
-  const step = cur.studyStep;
-  if (how === 'form' && step === 1) {
-    cur.studyStep = 2;
-    renderInspector();
-    return;
+  const matchedAns = (cur.model?.answers || []).find(a => a.root && checkRootGuess(ch.rootLetters, a.root)) || cur.model?.answers?.[0] || null;
+  const rawHtmlGloss = matchedAns?.gloss ? String(matchedAns.gloss).replace(/<\/(?:li|p|div|dt)>/gi, '; ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : '';
+  const firstGloss = rawHtmlGloss ? shortGloss(rawHtmlGloss, 75) : (ch.rootCore || '');
+  const contextualGloss = (cur.analysis && typeof cur.analysis === 'object' && cur.analysis.meaningHere) || firstGloss;
+
+  if (!st.logged) {
+    st.logged = true;
+    st.bypassed = !!bypassed && !st.misses && st.rootOk === null && st.formOk === null && st.conjOk === null;
+    recordDecodeAttempt({
+      word: ch.word,
+      headword: cur.model?.word || ch.word,
+      rootLetters: ch.rootLetters,
+      rootType: ch.rootType,
+      rootOk: !!st.rootOk,
+      form: st.formGuess || ch.expectedForm || ch.expectedPatternId || '',
+      formExpected: ch.expectedForm || ch.expectedPatternId || '',
+      formOk: st.formOk,
+      conjOk: st.conjOk,
+      bypassed: st.bypassed,
+      sentence: cur.ctx?.sentence || '',
+      gloss: contextualGloss,
+    });
+    if (enc) {
+      let trip = 'word';
+      if (st.rootOk && st.formOk === false) trip = 'form';
+      else if (st.rootOk && st.conjOk === false) trip = 'prefix';
+      setEncounterTrip(enc.id, trip, bypassed ? 'reveal' : 'decode');
+    }
   }
-  // Stopping at the root means the word was the gap; needing the form (with a root you know) means the form was.
-  let trip = 'word';
-  if (step >= 2 && rootKnown) trip = 'form';
-  else if (step === 1 && how === 'meaning' && rootKnown) trip = 'meaning';
-  if (enc) setEncounterTrip(enc.id, trip, 'reveal');
   cur.studyStep = 3;
   renderInspector();
   renderGrammarTray();
   updateLearnBadge();
 }
 
+function submitStudyRoot(rawGuess) {
+  const ch = cur?.studyChallenge;
+  if (!ch?.active) return;
+  const st = (cur.studyState ||= freshStudyState(ch));
+  const guess = String(rawGuess || '').trim();
+  st.rootInput = guess;
+  const matchedValid = (ch.validRoots || [ch.root]).find(vr => checkRootGuess(guess, [...vr].join(' ')));
+  if (matchedValid || checkRootGuess(guess, ch.rootLetters)) {
+    const cleanGuess = String(guess || '').replace(/[\u064B-\u065F\u0670\u0640\s]+/g, '');
+    const prefTarget = (matchedValid && matchedValid.length === 2 && cleanGuess.length === 3 && cleanGuess[1] === cleanGuess[2])
+      ? cleanGuess
+      : (matchedValid || '');
+    if (prefTarget && prefTarget !== ch.root && cur?.model) {
+      cur.studyChallenge = buildStudyChallenge({
+        word: ch.word,
+        model: cur.model,
+        rootFamily: cur.rootFamily,
+        encounter: cur.encounterId ? getEncounter(cur.encounterId) : null,
+        analysis: cur.analysis,
+        ctx: cur.ctx,
+        cards: liveCards(),
+        preferredRoot: [...prefTarget].join(' '),
+      });
+    }
+    st.rootOk = true;
+    st.rootFeedback = '';
+    if (studyStep2Needed(cur.studyChallenge)) {
+      cur.studyStep = 2;
+      renderInspector();
+    } else {
+      finalizeStudyDecode(false);
+    }
+    return;
+  }
+  st.misses = (st.misses || 0) + 1;
+  st.rootOk = false;
+  st.rootFeedback = explainRootMiss(guess, ch.rootLetters, ch.word);
+  if (st.misses >= 2) st.showChoices = true;
+  renderInspector();
+  if (!st.showChoices) setTimeout(() => $('#study-root-inp')?.focus(), 0);
+}
+
+function pickStudyForm(val) {
+  const ch = cur?.studyChallenge;
+  if (!ch?.active) return;
+  const st = (cur.studyState ||= freshStudyState(ch));
+  st.formGuess = val;
+  if (ch.expectedForm) st.formOk = (val === ch.expectedForm);
+  else if (ch.expectedPatternId) st.formOk = (val === ch.expectedPatternId);
+  if (studyStep2Done(ch, st)) finalizeStudyDecode(false);
+  else renderInspector();
+}
+
+function pickStudyConj(val) {
+  const ch = cur?.studyChallenge;
+  if (!ch?.active || !ch.conjChallenge) return;
+  const st = (cur.studyState ||= freshStudyState(ch));
+  st.conjGuess = val;
+  st.conjOk = (val === ch.conjChallenge.correct);
+  if (studyStep2Done(ch, st)) finalizeStudyDecode(false);
+  else renderInspector();
+}
+
+function studyBridgeBannerHtml(ch, st) {
+  if (!ch?.active) return '';
+  const badges = [];
+  if (st?.rootOk === true) badges.push('<span class="study-badge ok">Root ✓</span>');
+  else if (st?.rootOk === false) badges.push(`<span class="study-badge miss">Root: ${esc(ch.rootLetters)}</span>`);
+  if (ch.expectedForm && st?.formOk !== null) {
+    badges.push(st.formOk
+      ? `<span class="study-badge ok">Form ${esc(ch.expectedForm)} ✓</span>`
+      : `<span class="study-badge miss">Form ${esc(ch.expectedForm)}${st.formGuess ? ` (you picked ${esc(st.formGuess)})` : ''}</span>`);
+  }
+  if (ch.conjChallenge && st?.conjOk !== null) {
+    badges.push(st.conjOk
+      ? '<span class="study-badge ok">Pronoun / subject ✓</span>'
+      : '<span class="study-badge miss">Pronoun trap</span>');
+  }
+  return `<div class="study-bridge-banner">
+    <div class="study-bridge-head">
+      <span class="study-kicker">Root × Form bridge</span>
+      <div class="study-bridge-badges">${badges.join('')}</div>
+    </div>
+    <p class="study-bridge-eq"><span class="ar" lang="ar">${esc(ch.rootLetters)}</span>${ch.formInfo ? ` <span>× Form ${esc(ch.formInfo.roman)}</span> <span class="ar" lang="ar">${esc(ch.formInfo.wazn)}</span>` : ch.expectedPat ? ` <span>×</span> <span class="ar" lang="ar">${esc(ch.expectedPat.wazn)}</span>` : ''}</p>
+    ${ch.bridgeSentence ? `<p class="study-bridge-txt">${esc(ch.bridgeSentence)}</p>` : ''}
+    ${ch.trapNote ? `<p class="study-trap-note">${esc(ch.trapNote)}</p>` : ''}
+  </div>`;
+}
+
+// Active Decode Study card: Step 1 extracts the 3-letter root (adaptive choices vs typed input),
+// Step 2 identifies verb form / pattern & catches attached-pronoun traps; Step 3 unlocks meaning + bridge.
+function studyStepHtml(m, step, rf) {
+  const ch = cur?.studyChallenge;
+  const st = cur?.studyState || freshStudyState(ch);
+  if (!ch?.active) {
+    const r0 = m.roots?.[0];
+    return `<div class="study-card" data-step="${step}">
+      <div class="study-head">
+        <span class="study-kicker">Study mode</span>
+        <span class="study-steps" aria-label="Step 1 of 2"><i class="on"></i><i></i></span>
+      </div>
+      ${r0 ? `<p class="study-root"><span class="ar" lang="ar">${esc(r0.letters)}</span></p>` : ''}
+      <div class="study-actions">
+        <button type="button" class="btn sm primary" data-act="study-meaning">Show meaning</button>
+        <span class="key-hint"><kbd>Space</kbd> reveal</span>
+      </div>
+    </div>`;
+  }
+
+  if (step === 1) {
+    const rtBadge = st.hintShown ? `<span class="pill" style="height:20px;font-size:11px">${esc(ch.rtLabel)}</span>` : '';
+    const inputArea = st.showChoices
+      ? `<div class="study-choices-grid" role="group" aria-label="Choose the 3-letter root">${ch.rootChoices.map(c =>
+          `<button type="button" class="study-choice ar" lang="ar" data-act="study-root-pick" data-root="${esc(c.key)}">${esc(c.label)}</button>`).join('')}</div>`
+      : `<div class="study-input-row">
+          <input id="study-root-inp" class="study-root-input" dir="rtl" lang="ar" type="text" autocomplete="off" autocorrect="off" spellcheck="false" value="${esc(st.rootInput || '')}" placeholder="ف ع ل">
+          <button type="button" class="btn sm primary" data-act="study-root-check">Check</button>
+        </div>`;
+
+    return `<div class="study-card" data-step="1">
+      <div class="study-head">
+        <span class="study-kicker">Study mode · 1. Extract the root</span>
+        <span class="study-steps" aria-label="Step 1 of 3"><i class="on"></i><i></i><i></i></span>
+      </div>
+      <div class="study-prompt-row">
+        <p class="study-ask">What 3 consonants is <span class="ar" lang="ar">${esc(ch.word)}</span> built on?</p>
+        ${rtBadge}
+      </div>
+      ${inputArea}
+      ${st.hintShown ? `<p class="study-hint-box"><strong>Affix peel:</strong> <span dir="auto">${esc(ch.peelHint)}</span></p>` : ''}
+      ${st.rootFeedback ? `<p class="study-fb bad">${esc(st.rootFeedback)}</p>` : ''}
+      <div class="study-actions">
+        ${!st.hintShown ? `<button type="button" class="btn sm" data-act="study-peel">Peel affixes</button>` : ''}
+        <button type="button" class="btn sm" data-act="study-toggle-choices">${st.showChoices ? 'Type root instead' : 'Show choices'}</button>
+        <button type="button" class="btn sm ghost" data-act="study-meaning">${st.misses >= 2 ? 'Reveal answer' : 'Skip →'}</button>
+      </div>
+    </div>`;
+  }
+
+  // Step 2: Form I–X or pattern + optional conjugation/clitic trap check
+  const formPending = !!(ch.expectedForm || ch.expectedPatternId) && st.formOk === null;
+  const formResolvedHtml = !formPending && (ch.expectedForm || ch.expectedPatternId)
+    ? `<p class="study-fb ${st.formOk ? 'ok' : 'bad'}">${st.formOk
+        ? `✓ Form ${esc(ch.expectedForm || ch.expectedPat?.wazn)} (${esc(ch.formInfo?.wazn || ch.expectedPat?.tendency || '')})`
+        : `It’s Form ${esc(ch.expectedForm || ch.expectedPat?.wazn)} · ${esc(ch.formInfo?.sense || ch.expectedPat?.tendency || '')}`}</p>`
+    : '';
+
+  const formPickerHtml = formPending
+    ? (ch.expectedForm
+        ? `<div class="study-subsec">
+            <p class="study-ask">Which verb form is it?</p>
+            <div class="study-form-grid" role="group" aria-label="Verb form I to X">${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'].map(f =>
+              `<button type="button" class="study-form-btn" data-act="study-form-pick" data-form="${f}">
+                <span class="sf-rom">${f}</span>
+                <span class="sf-wazn ar" lang="ar">${esc(VERB_PATTERNS[f]?.wazn || '')}</span>
+              </button>`).join('')}</div>
+          </div>`
+        : `<div class="study-subsec">
+            <p class="study-ask">Which noun pattern fits best?</p>
+            <div class="study-choices-grid">${ch.patternChoices.map(p =>
+              `<button type="button" class="study-choice ar" lang="ar" data-act="study-form-pick" data-form="${esc(p.id)}">${esc(p.wazn)}</button>`).join('')}</div>
+          </div>`)
+    : formResolvedHtml;
+
+  const conjHtml = ch.conjChallenge
+    ? `<div class="study-subsec">
+        <p class="study-ask">${esc(ch.conjChallenge.prompt)}</p>
+        <div class="study-conj-list">${ch.conjChallenge.choices.map(c =>
+          `<button type="button" class="study-conj-btn${st.conjGuess === c ? ' on' : ''}" data-act="study-conj-pick" data-choice="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      </div>`
+    : '';
+
+  return `<div class="study-card" data-step="2">
+    <div class="study-head">
+      <span class="study-kicker">Study mode · 2. Form &amp; structure</span>
+      <span class="study-steps" aria-label="Step 2 of 3"><i class="on"></i><i class="on"></i><i></i></span>
+    </div>
+    <p class="study-root"><span class="pill good" style="height:22px;font-size:11px">Root ✓</span> <span class="ar" lang="ar">${esc(ch.rootLetters)}</span>${ch.rootCore ? ` <span class="study-core">${esc(ch.rootCore)}</span>` : ''}</p>
+    ${formPickerHtml}
+    ${conjHtml}
+    <div class="study-actions">
+      <button type="button" class="btn sm ghost" data-act="study-meaning">Show meaning →</button>
+      <span class="key-hint"><kbd>Space</kbd> unlock</span>
+    </div>
+  </div>`;
+}
+
+function studyAdvance(how) {
+  if (!cur?.studyStep || cur.studyStep >= 3) return;
+  if (how === 'form' && cur.studyStep === 1) {
+    if (studyStep2Needed(cur.studyChallenge)) {
+      cur.studyStep = 2;
+      renderInspector();
+      return;
+    }
+  }
+  finalizeStudyDecode(true);
+}
+
 const studyLayered = () => !!(cur?.studyStep && cur.studyStep < 3);
+
+function entryFormsMapHtml(m, highlightForm = '') {
+  const rid = m.sources?.roots?.[0];
+  if (!rid) return '';
+  const rows = getRootFormsSummary(rid, highlightForm);
+  if (!rows.length) return '';
+  return `<div class="entry-forms-map">
+    <div class="efm-head">
+      <span class="block-title" style="margin:0">Verb forms across this root</span>
+      <span class="muted" style="font-size:11.5px">Click a form to inspect derivatives</span>
+    </div>
+    <div class="efm-grid">${rows.map(f => `<button type="button" class="efm-cell${f.active ? ' active' : ''}" data-q="${esc(f.arabic || m.word)}" title="${esc(f.sense)}">
+      <div class="efm-top"><span class="efm-rom">${esc(f.roman)}</span><span class="ar efm-ar" lang="ar">${esc(f.arabic)}</span></div>
+      ${f.wazn ? `<div class="efm-wazn muted">${esc(f.wazn)} · ${esc(f.sense)}</div>` : ''}
+      ${f.gloss ? `<div class="efm-gloss">${esc(f.gloss)}</div>` : ''}
+    </button>`).join('')}</div>
+  </div>`;
+}
 
 function aiBlock(ctx) {
   const a = cur?.analysis;
@@ -1786,9 +2066,12 @@ function saveBtnInline(a) { return `<span class="save-mini-wrap" style="margin-l
 
 // ---------- Router ----------
 function route() {
-  const h = location.hash.replace(/^#\/?/, '');
-  const [name, ...rest] = h.split('/');
-  return { name: name || 'desk', arg: decodeURIComponent(rest.join('/')) };
+  const raw = location.hash.replace(/^#\/?/, '');
+  const qIdx = raw.indexOf('?');
+  const path = qIdx >= 0 ? raw.slice(0, qIdx) : raw;
+  const params = new URLSearchParams(qIdx >= 0 ? raw.slice(qIdx + 1) : '');
+  const [name, ...rest] = path.split('/');
+  return { name: name || 'desk', arg: decodeURIComponent(rest.join('/')), params };
 }
 const go = h => { if (location.hash !== h) location.hash = h; else render(); };
 
@@ -2813,15 +3096,17 @@ function addText(body, meta = {}) {
 
 // ---------- Full entry ----------
 function renderEntry(q) {
-  setBar(esc(q), 'Entry', `<button type="button" class="btn ghost" data-act="back">${ICON.back}<span class="lbl">Back</span></button>`, isAr(q));
+  const hlForm = route().params?.get('form') || '';
+  setBar(esc(q), hlForm ? `Entry · Form ${esc(hlForm)}` : 'Entry', `<button type="button" class="btn ghost" data-act="back">${ICON.back}<span class="lbl">Back</span></button>`, isAr(q));
   if (!cur || cur.q !== q || cur.loading) {
     view.innerHTML = `<div class="wrap entry-view"><div class="hw-hero-card"><div class="hw-head"><h2 class="hw-word" lang="ar">${esc(q)}</h2></div></div><div class="state-loading" aria-busy="true" aria-label="Looking up entry"><span class="skel skel-lg"></span><span class="skel skel-md"></span><span class="skel skel-sm"></span></div></div>`;
     if (!cur || cur.q !== q) lookup(q);
     return;
   }
-  view.innerHTML = `<div class="wrap entry-view">${entryHtml(cur.model, { full: true })}</div>`;
+  view.innerHTML = `<div class="wrap entry-view">${entryHtml(cur.model, { full: true, highlightForm: hlForm })}</div>`;
   openDefaultSources(view);
-  const first = $('details.src[data-src="hw"]', view) || $('details.src', view);
+  const pref = hlForm ? $('details.src[data-src="forms"]', view) : null;
+  const first = pref || $('details.src[data-src="hw"]', view) || $('details.src', view);
   if (first) first.open = true;
 }
 
@@ -3052,7 +3337,7 @@ function renderReview() {
 }
 
 // ---------- Learn (Weak-Spot Training: Root Essence, Ṣarf Patterns, Tashkīl in Context) ----------
-let learnUi = { mode: 'mixed' };
+let learnUi = { mode: 'mixed', atlasFilter: 'all' };
 let learnSession = null;
 const rootEssences = new Map();
 const rootEssenceRequested = new Set();
@@ -3512,16 +3797,21 @@ function renderLearn() {
   const dueN = learnDueCount({ texts, cards });
   const milestone = takeMilestoneNote();
 
+  const feed = buildHomeworkFeed({ texts, cards });
+  const atlas = buildRootAtlas({ cards, texts, filter: learnUi.atlasFilter });
+
   setBar('Learn', dueN ? `${dueN} due` : '', previewSess.items.length
     ? `<button type="button" class="btn primary" data-act="learn-start">Start session (${previewSess.items.length})</button>` : '');
 
-  const modeBtns = [
+  const modeOpts = [
     ['mixed', 'Mixed'],
     ['decode', 'Roots & patterns'],
     ['root', 'New roots'],
     ['sarf', 'Ṣarf'],
     ['tashkil', 'Tashkīl'],
-  ].map(([m, lbl]) => `<button type="button" class="chip${learnUi.mode === m ? ' on' : ''}" data-act="learn-mode" data-mode="${m}">${esc(lbl)}</button>`).join('');
+  ];
+  if (feed.missed.length) modeOpts.push(['missed', `Missed (${feed.missed.length})`]);
+  const modeBtns = modeOpts.map(([m, lbl]) => `<button type="button" class="chip${learnUi.mode === m ? ' on' : ''}" data-act="learn-mode" data-mode="${m}">${esc(lbl)}</button>`).join('');
 
   const previewHtml = coverageState.preview?.length ? `<div class="learn-sec preview-sec">
       <p class="kicker">Before ${esc(coverageState.label)}: ${coverageState.preview.length} new root${coverageState.preview.length === 1 ? '' : 's'}</p>
@@ -3532,16 +3822,96 @@ function renderLearn() {
       </button>`).join('')}</div>
     </div>` : '';
 
-  const hasAnything = previewSess.items.length || confirmed.length || checking.length || unknownRootSpots.length;
+  const homeworkHtml = (feed.missed.length || feed.recent.length || feed.unlocks.length) ? `<div class="learn-sec hw-section">
+      <div class="hw-head-row">
+        <p class="kicker" style="margin:0">From your homework today</p>
+        ${feed.missed.length ? `<button type="button" class="btn sm primary" data-act="learn-missed">Retry missed (${feed.missed.length})</button>` : ''}
+      </div>
+      ${feed.missed.length ? `<div class="hw-missed-box">
+        <p class="hw-sub-lbl">Missed or needed hints (${feed.missed.length})</p>
+        <div class="hw-eq-list">${feed.missed.map(m => {
+          const missWhy = !m.rootOk ? 'root' : m.formOk === false ? 'form' : 'pronoun trap';
+          return `<button type="button" class="hw-eq-row miss" data-q="${esc(m.headword || m.word)}">
+            <span class="hw-eq-word ar" lang="ar">${esc(m.word)}</span>
+            <span class="hw-eq-sep">=</span>
+            <span class="hw-eq-root ar" lang="ar">${esc(m.rootLetters)}</span>
+            ${m.form ? `<span class="hw-eq-form">× Form ${esc(m.form)}</span>` : ''}
+            ${m.gloss ? `<span class="hw-eq-gloss">→ ${esc(m.gloss)}</span>` : ''}
+            <span class="study-badge miss">${esc(missWhy)}</span>
+          </button>`;
+        }).join('')}</div>
+      </div>` : ''}
+      ${feed.recent.length ? `<div class="hw-sub-block">
+        <p class="hw-sub-lbl">Recent decoding equations</p>
+        <div class="hw-eq-list">${feed.recent.slice(0, 6).map(d => `<button type="button" class="hw-eq-row${d.rootOk ? ' ok' : ''}" data-q="${esc(d.headword || d.word)}">
+          <span class="hw-eq-word ar" lang="ar">${esc(d.word)}</span>
+          <span class="hw-eq-sep">=</span>
+          <span class="hw-eq-root ar" lang="ar">${esc(d.rootLetters)}</span>
+          ${d.form ? `<span class="hw-eq-form">× ${esc(d.form)}${d.formWazn ? ` <span class="ar" lang="ar">${esc(d.formWazn)}</span>` : ''}</span>` : ''}
+          ${d.gloss ? `<span class="hw-eq-gloss">→ ${esc(d.gloss)}</span>` : d.rootCore ? `<span class="hw-eq-gloss muted">(${esc(d.rootCore)})</span>` : ''}
+          <span class="study-badge ${d.bypassed ? '' : d.rootOk ? 'ok' : 'miss'}">${d.bypassed ? 'peeked' : d.rootOk ? 'decoded' : 'missed'}</span>
+        </button>`).join('')}</div>
+      </div>` : ''}
+      ${feed.unlocks.length ? `<div class="hw-sub-block">
+        <p class="hw-sub-lbl">Words you already almost know</p>
+        <div class="hw-unlocks-grid">${feed.unlocks.map(u => `<button type="button" class="hw-unlock-card" data-q="${esc(u.word)}" title="Inspect this derivative">
+          <div class="hw-u-top">
+            <span class="ar hw-u-word" lang="ar">${esc(u.word)}</span>
+            <span class="pill" style="height:20px;font-size:11px"><span class="ar" lang="ar">${esc(u.wazn)}</span></span>
+          </div>
+          <p class="hw-u-why">${u.knownSib ? `Because you know <span class="ar" lang="ar">${esc(u.knownSib)}</span>` : `Root <span class="ar" lang="ar">${esc(u.letters)}</span>`} · ${esc(u.tendency)}</p>
+          <p class="hw-u-gloss">${esc(u.gloss)}</p>
+        </button>`).join('')}</div>
+      </div>` : ''}
+    </div>` : '';
+
+  const atlasFilters = [
+    ['all', `All (${atlas.counts.all})`],
+    ['partial', `Partly unlocked (${atlas.counts.partial})`],
+    ['weak', `Weak & doubled (${atlas.counts.weak})`],
+    ['freq', `High frequency (${atlas.counts.freq})`],
+  ];
+  const shortRtMap = {
+    sound: 'Sound', doubled: 'Doubled', hollow: 'Hollow', defective: 'Defective',
+    assimilated: 'Assimilated', hamzated: 'Hamzated', quad: '4-letter', weak: 'Weak',
+  };
+  const atlasHtml = atlas.counts.all ? `<div class="learn-sec atlas-sec">
+      <div class="hw-head-row">
+        <p class="kicker" style="margin:0">Your root atlas</p>
+        <div class="atlas-filters">${atlasFilters.map(([fk, lbl]) =>
+          `<button type="button" class="chip sm${learnUi.atlasFilter === fk ? ' on' : ''}" data-act="atlas-filter" data-filter="${fk}">${esc(lbl)}</button>`).join('')}</div>
+      </div>
+      ${atlas.items.length ? `<div class="atlas-grid">${atlas.items.slice(0, 18).map(item => `<div class="atlas-card">
+        <div class="atlas-top">
+          <div class="atlas-root-wrap">
+            <span class="ar atlas-root" lang="ar">${esc(item.letters)}</span>
+            <span class="pill atlas-type-pill">${esc(shortRtMap[item.rootType] || item.rtLabel)}</span>
+          </div>
+          <div class="atlas-actions">
+            <button type="button" class="btn sm ghost" data-q="${esc(item.letters)}">Open</button>
+            <button type="button" class="btn sm" data-act="learn-focus" data-kind="atlas-root" data-key="${esc(item.root)}">Practise</button>
+          </div>
+        </div>
+        ${item.quran ? `<p class="atlas-meta muted">Qur’an ${item.quran}×</p>` : ''}
+        ${item.core ? `<p class="atlas-core">${esc(item.core)}</p>` : ''}
+        ${item.savedWords.length ? `<p class="atlas-sibs">Saved: ${item.savedWords.map(s => `<span class="ar" lang="ar">${esc(s.word)}</span>`).join(' · ')}</p>` : ''}
+        ${item.dictForms.length ? `<div class="atlas-forms">${item.dictForms.map(f =>
+          `<span class="af-pill ${esc(f.status)}" title="Form ${esc(f.roman)}${f.word ? ` · ${f.word}` : ''}${f.sense ? ` (${f.sense})` : ''}">${esc(f.roman)}</span>`).join('')}</div>` : ''}
+      </div>`).join('')}</div>`
+      : `<p class="muted" style="font-size:13px">No roots match this filter yet.</p>`}
+    </div>` : '';
+
+  const hasAnything = previewSess.items.length || feed.missed.length || feed.recent.length || feed.unlocks.length || atlas.counts.all || confirmed.length || checking.length || unknownRootSpots.length;
   view.innerHTML = `<div class="learn-page">
     ${coverageHeroHtml()}
     ${milestone ? `<p class="milestone-note">First page you could read at 98%+: ${esc(milestone.title || 'a page')}. That’s what all of this is for.</p>` : ''}
     <div class="learn-hero">
-      <h2>Practise reading words you haven’t met</h2>
-      <p>Review keeps the words you’ve saved. Learn trains the skill underneath: reading new words from roots and patterns you know.</p>
+      <h2>Decode from roots &amp; patterns you know</h2>
+      <p>Turn on Study mode while reading or searching to extract roots and verb forms yourself before revealing the gloss.</p>
       <div class="learn-mode-pills">${modeBtns}</div>
-      ${previewSess.items.length ? `<button type="button" class="btn primary" data-act="learn-start">Start session (${previewSess.items.length})</button>` : ''}
     </div>
+    ${homeworkHtml}
+    ${atlasHtml}
     ${previewHtml}
     ${!hasAnything ? `<div class="state-empty centered">
       <div class="state-icon">${ICON.learn}</div>
@@ -3809,8 +4179,54 @@ const COMMANDS = [
   { id: 'toggle-theme', label: 'Toggle dark mode', hint: 'Light / dark', icon: ICON.moon },
 ];
 let palItems = [], palSel = 0;
+let palStudyBypass = '';
+let palStudyState = { q: '', input: '', feedback: '', misses: 0, challenge: null };
+
+function parseRootFormQuery(q) {
+  const m = String(q || '').trim().match(/^([\u0621-\u064A\s]{2,9})\s+(?:form\s+)?(10|[1-9]|x|ix|viii|vii|vi|v|iv|iii|ii|i)$/i);
+  if (!m) return null;
+  const rk = m[1].replace(/\s+/g, '');
+  if (rk.length < 2 || rk.length > 4) return null;
+  const numMap = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V', 6: 'VI', 7: 'VII', 8: 'VIII', 9: 'IX', 10: 'X' };
+  const rawForm = m[2].toUpperCase();
+  const roman = numMap[rawForm] || rawForm;
+  if (!VERB_PATTERNS[roman]) return null;
+  const spaced = [...rk].join(' ');
+  return { root: rk, letters: spaced, roman, wazn: VERB_PATTERNS[roman].wazn, sense: VERB_PATTERNS[roman].sense };
+}
+
+function submitPaletteRoot(guess) {
+  const ch = palStudyState.challenge;
+  const q = palStudyState.q;
+  if (!ch || !q) return;
+  palStudyState.input = String(guess || '').trim();
+  if (checkRootGuess(palStudyState.input, ch.rootLetters)) {
+    recordDecodeAttempt({
+      word: q,
+      headword: q,
+      rootLetters: ch.rootLetters,
+      rootType: ch.rootType,
+      rootOk: true,
+      bypassed: false,
+      gloss: ch.rootCore || '',
+    });
+    palStudyBypass = '';
+    palStudyState = { q: '', input: '', feedback: '', misses: 0, challenge: null };
+    closePalette();
+    openWord(q, false, { studyResolved: true });
+    toast(`Root ${ch.rootLetters} ✓`);
+    return;
+  }
+  palStudyState.misses += 1;
+  palStudyState.feedback = explainRootMiss(palStudyState.input, ch.rootLetters, q);
+  updatePalette();
+  setTimeout(() => $('#pal-root-inp')?.focus(), 0);
+}
+
 function openPalette(prefill = '') {
   $('#palette').hidden = false;
+  palStudyBypass = '';
+  palStudyState = { q: '', input: '', feedback: '', misses: 0, challenge: null };
   const inp = $('#palette-q');
   inp.value = prefill;
   inp.focus();
@@ -3821,15 +4237,66 @@ function updatePalette() {
   const q = $('#palette-q').value.trim();
   const items = [];
   if (!q) {
+    palStudyState = { q: '', input: '', feedback: '', misses: 0, challenge: null };
     liveHistory().slice(0, 5).forEach(h => items.push({ type: 'word', q: h.q, ar: h.q, g: h.g, k: 'recent' }));
     COMMANDS.forEach(c => items.push({ type: 'cmd', ...c }));
   } else {
-    const rows = atLeast('index') ? suggestions(q) : [];
+    const rfQuery = parseRootFormQuery(q);
+    // Study mode search interception: ask for the 3-letter root when searching an inflected surface form
+    if (!rfQuery && getStudyMode() && isAr(q) && !/\s/.test(q) && palStudyBypass !== q && atLeast('morph')) {
+      const bareNorm = norm(q);
+      const isDirectRoot = !!(state.hwNorm?.get(bareNorm)?.some(e => e[3]));
+      if (!isDirectRoot) {
+        let ch = null;
+        try {
+          const res = resolveWithHamzaFallback(q);
+          if (res?.kind === 'roots') {
+            const m = buildModel(res.q || q, res);
+            ch = buildStudyChallenge({ word: q, model: m });
+          }
+        } catch {}
+        if (ch?.active && norm(ch.root) !== bareNorm) {
+          if (palStudyState.q !== q) {
+            palStudyState = { q, input: '', feedback: '', misses: 0, challenge: ch };
+          } else {
+            palStudyState.challenge = ch;
+          }
+          palItems = [];
+          palSel = 0;
+          $('#palette-list').innerHTML = `<li class="pal-study-gate" role="region" aria-label="Study mode root check">
+            <div class="psg-head">
+              <span class="study-kicker">Study mode · Hans Wehr root check</span>
+              <span class="muted" style="font-size:11.5px"><kbd>⇧↵</kbd> bypass</span>
+            </div>
+            <p class="psg-ask">What 3-letter root is <span class="ar" lang="ar">${esc(q)}</span> filed under?</p>
+            <div class="psg-row">
+              <input id="pal-root-inp" class="study-root-input" dir="rtl" lang="ar" type="text" autocomplete="off" autocorrect="off" spellcheck="false" value="${esc(palStudyState.input || '')}" placeholder="ف ع ل">
+              <button type="button" class="btn sm primary" data-act="pal-root-check">Open</button>
+              <button type="button" class="btn sm ghost" data-act="pal-bypass">Show answer</button>
+            </div>
+            ${palStudyState.feedback ? `<p class="study-fb bad" style="margin:6px 0 0">${esc(palStudyState.feedback)}</p>` : ''}
+          </li>`;
+          return;
+        }
+      }
+    }
+
+    if (rfQuery) {
+      items.push({
+        type: 'root-form',
+        q: rfQuery.letters,
+        form: rfQuery.roman,
+        ar: rfQuery.letters,
+        g: `Form ${rfQuery.roman} (${rfQuery.wazn}) · ${rfQuery.sense}`,
+        k: `root + Form ${rfQuery.roman}`,
+      });
+    }
+    const rows = atLeast('index') ? suggestions(rfQuery ? rfQuery.letters : q) : [];
     const K = { p: 'particle', h: 'Hans Wehr', f: 'verb form', b: 'lexicon', w: 'Wiktionary', l: 'Lane' };
     rows.forEach(r => items.push({ type: 'word', q: r[1], ar: r[1], g: glossFor(r, () => { if (!$('#palette').hidden) updatePalette(); }), k: K[r[2]] || '' }));
     if (!isAr(q)) items.push({ type: 'word', q, ar: '', g: `Search English definitions for “${q}”`, k: 'English', icon: ICON.search });
     else if (!items.length) items.push({ type: 'word', q, ar: q, g: 'Look up', k: '' });
-    if (/\s/.test(q) && isAr(q)) items.push({ type: 'cmd', id: 'paste-as-text', label: 'Open as a text', hint: 'Read this passage word by word', icon: ICON.text, payload: q });
+    if (/\s/.test(q) && isAr(q) && !rfQuery) items.push({ type: 'cmd', id: 'paste-as-text', label: 'Open as a text', hint: 'Read this passage word by word', icon: ICON.text, payload: q });
     const ql = q.toLowerCase();
     COMMANDS.filter(c => c.label.toLowerCase().includes(ql)).forEach(c => items.push({ type: 'cmd', ...c }));
   }
@@ -3851,6 +4318,7 @@ function runPal(i) {
   if (!it) return;
   closePalette();
   if (it.type === 'cmd') return command(it.id, it.payload);
+  if (it.type === 'root-form') { go(`#/entry/${encodeURIComponent(it.q)}?form=${encodeURIComponent(it.form)}`); return; }
   openWord(it.q);
 }
 function command(id, payload) {
@@ -3867,8 +4335,8 @@ function command(id, payload) {
   if (id === 'paste-as-text') { const t = addText(payload); if (t) go('#/text/' + t.id); }
 }
 // In the reader, lookups go to the inspector; elsewhere they open the full entry.
-function openWord(q, full = false) {
-  if (!full && (route().name === 'text' || route().name === 'book')) { openInspector(); lookup(q); }
+function openWord(q, full = false, opts = {}) {
+  if (!full && (route().name === 'text' || route().name === 'book')) { openInspector(); lookup(q, {}, opts); }
   else go('#/entry/' + encodeURIComponent(q));
 }
 
@@ -4115,8 +4583,52 @@ document.addEventListener('click', e => {
     studyAdvance('form');
   } else if (act === 'study-meaning') {
     studyAdvance('meaning');
+  } else if (act === 'study-root-check') {
+    submitStudyRoot($('#study-root-inp')?.value || '');
+  } else if (act === 'study-root-pick' && a.dataset.root) {
+    submitStudyRoot(a.dataset.root);
+  } else if (act === 'study-peel' && cur?.studyState) {
+    cur.studyState.hintShown = true;
+    renderInspector();
+    if (!cur.studyState.showChoices) setTimeout(() => $('#study-root-inp')?.focus(), 0);
+  } else if (act === 'study-toggle-choices' && cur?.studyState) {
+    cur.studyState.showChoices = !cur.studyState.showChoices;
+    renderInspector();
+    if (!cur.studyState.showChoices) setTimeout(() => $('#study-root-inp')?.focus(), 0);
+  } else if (act === 'study-form-pick' && a.dataset.form) {
+    pickStudyForm(a.dataset.form);
+  } else if (act === 'study-conj-pick' && a.dataset.choice) {
+    pickStudyConj(a.dataset.choice);
   } else if (act === 'toggle-study') {
     toggleStudyMode();
+  } else if (act === 'learn-missed') {
+    learnSession = buildLearnSession({ texts: db.texts || [], cards: liveCards(), mode: 'missed', maxItems: 12 });
+    if (!learnSession.items.length) {
+      learnSession = null;
+      toast('No missed decodes left right now');
+    }
+    prefetchRootEssences(learnSession?.items || []);
+    renderLearn();
+  } else if (act === 'atlas-filter' && a.dataset.filter) {
+    learnUi.atlasFilter = a.dataset.filter;
+    renderLearn();
+  } else if (act === 'pal-root-check') {
+    submitPaletteRoot($('#pal-root-inp')?.value || '');
+  } else if (act === 'pal-bypass') {
+    const qVal = $('#palette-q').value.trim();
+    if (palStudyState.challenge) {
+      recordDecodeAttempt({
+        word: qVal,
+        headword: qVal,
+        rootLetters: palStudyState.challenge.rootLetters,
+        rootType: palStudyState.challenge.rootType,
+        rootOk: false,
+        bypassed: palStudyState.misses === 0,
+        gloss: palStudyState.challenge.rootCore || '',
+      });
+    }
+    palStudyBypass = qVal;
+    updatePalette();
   } else if (act === 'hint-gate' && cur?.scaffold?.gated) {
     cur.scaffold.hintLevel = 1;
     renderInspector();
@@ -4351,8 +4863,47 @@ $('#palette-q').addEventListener('input', updatePalette);
 $('#palette-q').addEventListener('keydown', e => {
   if (e.key === 'ArrowDown') { e.preventDefault(); movePal(1); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); movePal(-1); }
-  else if (e.key === 'Enter') { e.preventDefault(); runPal(palSel); }
+  else if (e.key === 'Enter' && e.shiftKey && $('#palette-list .pal-study-gate')) {
+    e.preventDefault();
+    const qVal = $('#palette-q').value.trim();
+    palStudyBypass = qVal;
+    updatePalette();
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const gateInp = $('#pal-root-inp');
+    if (gateInp) { gateInp.focus(); return; }
+    runPal(palSel);
+  }
   else if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
+});
+$('#palette').addEventListener('keydown', e => {
+  if (e.target?.id === 'pal-root-inp') {
+    if (e.key === 'Enter' && e.shiftKey) {
+      e.preventDefault();
+      palStudyBypass = $('#palette-q').value.trim();
+      updatePalette();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      submitPaletteRoot(e.target.value);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closePalette();
+    }
+  }
+});
+$('#insp').addEventListener('input', e => {
+  if (e.target?.id === 'study-root-inp' && cur?.studyState) cur.studyState.rootInput = e.target.value;
+});
+$('#insp').addEventListener('keydown', e => {
+  if (e.target?.id === 'study-root-inp') {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitStudyRoot(e.target.value);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.target.blur();
+    }
+  }
 });
 
 document.addEventListener('keydown', e => {
@@ -4465,6 +5016,18 @@ window.qamus = {
       if (cur.encounterId) {
         enrichEncounter(cur.encounterId, a);
         updateLearnBadge();
+      }
+      if (cur.studyChallenge?.active && cur.studyStep > 0 && cur.studyStep < 3) {
+        const refreshed = buildStudyChallenge({
+          word: cur.ctx?.word || cur.q,
+          model: cur.model,
+          rootFamily: cur.rootFamily,
+          encounter: cur.encounterId ? getEncounter(cur.encounterId) : null,
+          analysis: a,
+          ctx: cur.ctx,
+          cards: liveCards(),
+        });
+        if (refreshed?.active) cur.studyChallenge = refreshed;
       }
       const w = norm(cur.ctx?.word || cur.q);
       const item = [...pageTapLog].reverse().find(x => norm(x.word) === w);

@@ -714,6 +714,31 @@ struct ContextualWordAnalysis: Codable, Equatable, Sendable {
             .replacingOccurrences(of: "ة", with: "ه")
     }
 
+    /// True when `clause` contains an orthographic match for `word` (allowing attached proclitics وَ/فَ/بِـ/لِـ/كَـ and الـ).
+    static func clauseContainsWord(_ clause: String, word: String) -> Bool {
+        func variants(for bare: String) -> Set<String> {
+            guard !bare.isEmpty else { return [] }
+            var out: Set<String> = [bare]
+            let proclitics: [Character] = ["و", "ف", "ب", "ل", "ك"]
+            if let first = bare.first, proclitics.contains(first), bare.count >= 4 {
+                let tail = String(bare.dropFirst())
+                out.insert(tail)
+                if tail.hasPrefix("ال"), tail.count >= 5 { out.insert(String(tail.dropFirst(2))) }
+            }
+            if bare.hasPrefix("ال"), bare.count >= 5 {
+                out.insert(String(bare.dropFirst(2)))
+            }
+            return out
+        }
+        let targetVariants = variants(for: bareArabicSkeleton(word))
+        guard !targetVariants.isEmpty else { return false }
+        for tok in clause.components(separatedBy: .whitespacesAndNewlines) where !tok.isEmpty {
+            let tokVariants = variants(for: bareArabicSkeleton(tok))
+            if !tokVariants.isDisjoint(with: targetVariants) { return true }
+        }
+        return false
+    }
+
     private static func splitArabicLetters(_ s: String) -> [(base: UnicodeScalar, marks: String)] {
         var out: [(base: UnicodeScalar, marks: String)] = []
         for sc in s.unicodeScalars {

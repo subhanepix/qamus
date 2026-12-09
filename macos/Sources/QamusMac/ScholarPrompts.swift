@@ -110,7 +110,7 @@ enum ScholarPrompts {
             "properties": [
                 "clauseTranslation": [
                     "type": "string",
-                    "description": "Crisp, natural English translation of the complete clause containing this word (honor the Reading Context's genre & technical terms rather than literal glosses; use surrounding lines if the clause wraps)."
+                    "description": "Crisp, natural English translation of ONLY the complete clause containing Target Word (honor the Reading Context's genre & technical terms; if Target Line spans adjacent clauses across ، or ﴿…﴾, ignore the unrelated clause)."
                 ],
                 "contextualMeaning": [
                     "type": "string",
@@ -191,7 +191,7 @@ enum ScholarPrompts {
         You are Qamus, a strict classical & modern Arabic morpho-syntax engine. Analyze ONLY the target word in its passage, grounded in printed footnotes and the retrieved dictionaries (Hans Wehr, Lane, Mukhtār al-Ṣiḥāḥ, al-Mufradāt). No sharh, no filler.
 
         FIELDS (crisp English, no repetition):
-        - clauseTranslation: natural English honoring Reading Context genre/terms (never stiff literalism).
+        - clauseTranslation: natural English honoring Reading Context genre/terms (never stiff literalism). MUST translate and vocalize ONLY the clause containing Target Word; if Target Line includes part of another clause (e.g. before ﴿…﴾ or after ،), ignore the unrelated clause.
         - contextualMeaning: <=12 words for the target word ONLY, never neighbours. Footnotes win. When the word itself has a technical sense in the passage's discipline (fiqh, hadith, tafsir, adab), use it (e.g. قضى in fiqh = "makes up a missed act"; مرفوع in hadith = "traced back to the Prophet"); If Reading Context lists the word as a key term, use that sense. In fiqh, a verb naming an act inside worship or purification means the ritual act itself (ركع = "performs the rukūʿ", not "bends"); a fixed legal phrase keeps its legal sense. When its ordinary sense applies, keep it direct and plain.
         - contextualNote: 1–2 crisp sentences ONLY if context, a technical sense, or a governing/attached particle shifts the MEANING from its usual dictionary sense: state the usual sense as the retrieved dictionaries give it (never invent one) + why it differs here (e.g. "Usually 'to judge, decree'; in fiqh of worship it means making up a missed act."). Also write it when the word is part of a fixed technical phrase whose meaning is not the literal sum of its words (قامت الصلاة: not "the prayer stood" but "the iqāma is called"): name the phrase and its technical meaning. Meaning only: never mention voice, tense, form or iʿrāb there. Else MUST be null.
         - syntaxRole: 3–8 words, exact iʿrāb + Arabic term.

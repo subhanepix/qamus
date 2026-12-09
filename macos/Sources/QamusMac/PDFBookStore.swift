@@ -1150,13 +1150,13 @@ final class PDFBookStore: @unchecked Sendable {
 
     private static let stopChars = CharacterSet(charactersIn: ".؟!؛\n")
 
-    private static func contextWindow(
+    static func contextWindow(
         lines: [String],
         lineIdx: Int,
         lineStr: String,
         wordRange: Range<String.Index>
     ) -> (sentence: String, surrounding: String) {
-        // Sentence within current line (or 1 neighbor line if sentence wraps)
+        // Primary sentence boundary within current line (.؟!؛\n)
         var s = wordRange.lowerBound
         while s > lineStr.startIndex {
             let prev = lineStr.index(before: s)
@@ -1171,9 +1171,59 @@ final class PDFBookStore: @unchecked Sendable {
             }
             e = lineStr.index(after: e)
         }
+        // Trim secondary commentary/ayah clause boundaries (e.g. "، ﴿..." or " — " or "، ١-") so unrelated
+        // trailing fragments from the preceding clause on the same physical line are excluded.
+        let primaryStart = s
+        let primaryEnd = e
+        func nextNonSpace(after idx: String.Index) -> String.Index {
+            var j = idx
+            while j < primaryEnd && lineStr[j].isWhitespace { j = lineStr.index(after: j) }
+            return j
+        }
+        var scan = wordRange.lowerBound
+        while scan > primaryStart {
+            let prev = lineStr.index(before: scan)
+            let ch = lineStr[prev]
+            if ch == "،" {
+                let after = nextNonSpace(after: lineStr.index(after: prev))
+                if after <= wordRange.lowerBound, after < primaryEnd {
+                    let c = lineStr[after]
+                    let isVerse = (c == "﴿" || c == "{")
+                    let isNumbered = (c >= "0" && c <= "9") || (c >= "٠" && c <= "٩")
+                    if isVerse || isNumbered {
+                        s = after
+                        break
+                    }
+                }
+            } else if (ch == "—" || ch == "–"), prev > primaryStart {
+                let after = nextNonSpace(after: lineStr.index(after: prev))
+                if after <= wordRange.lowerBound {
+                    s = after
+                    break
+                }
+            }
+            scan = prev
+        }
+        var scanFwd = wordRange.upperBound
+        while scanFwd < primaryEnd {
+            let ch = lineStr[scanFwd]
+            if ch == "،" {
+                let after = nextNonSpace(after: lineStr.index(after: scanFwd))
+                if after < primaryEnd {
+                    let c = lineStr[after]
+                    if c == "﴿" || c == "{" || (c >= "0" && c <= "9") || (c >= "٠" && c <= "٩") {
+                        e = lineStr.index(after: scanFwd)
+                        break
+                    }
+                }
+            }
+            scanFwd = lineStr.index(after: scanFwd)
+        }
+
         var sentence = String(lineStr[s..<e]).trimmingCharacters(in: .whitespacesAndNewlines)
-        if sentence.count < 24 {
-            sentence = lineStr.trimmingCharacters(in: .whitespacesAndNewlines)
+        if sentence.count < 18 {
+            let primary = String(lineStr[primaryStart..<primaryEnd]).trimmingCharacters(in: .whitespacesAndNewlines)
+            sentence = primary.count >= 18 ? primary : lineStr.trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
         // Surrounding 3–5 line window (~460 chars) so wrapped clauses and footnotes are always included
