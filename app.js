@@ -30,6 +30,7 @@ import {
   arShard,
   arHead,
   arEntry,
+  ensureArRoots,
   resolveQuery,
   suggestions,
   glossFor,
@@ -45,6 +46,7 @@ import {
   shortGloss,
 } from './engine.js';
 import { shouldTour, startTour, isTouring } from './tour.js';
+import { scheduleReview, DEFAULT_RETENTION, formatInterval } from './fsrs.js';
 
 // ---------- Storage & Sync Setup (reuses root ../merge.js & ../sync.js) ----------
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -56,7 +58,7 @@ const QM = window.QamusMerge;
 const SYNC_URL = lsGet('qamus.syncUrl') ?? 'https://qamus-sync.subhansajid360.workers.dev';
 
 const INBOX = 'f_inbox';
-const CARD_SOURCES = ['hw', 'wikt', 'lane', 'lexicon', 'mufradat', 'mukhtar', 'custom'];
+const CARD_SOURCES = ['hw', 'wikt', 'lane', 'lexicon', 'mufradat', 'mukhtar', 'lisan', 'custom'];
 const TEXT_FIELDS = ['word', 'gloss', 'arGloss', 'root', 'translit', 'context', 'highlight', 'note'];
 const CSV_FIELDS = ['word', 'gloss', 'arGloss', 'root', 'translit', 'context', 'note', 'tags'];
 const MARK_GOT = 1;
@@ -299,7 +301,9 @@ function resultPrefs() {
   const st = vdoc().settings || {};
   const order = String(st.dictOrder || '').split(',').filter((id, i, a) => DICT_IDS.includes(id) && a.indexOf(id) === i);
   for (const id of DICT_IDS) if (!order.includes(id)) order.push(id);
+  const explicitlyOn = new Set(String(st.dictOn || '').split(',').filter(id => DICT_IDS.includes(id)));
   const off = new Set(String(st.dictOff || '').split(',').filter(id => DICT_IDS.includes(id)));
+  for (const d of DICTS) if (d.defaultOff && !explicitlyOn.has(d.id)) off.add(d.id);
   return { order, off, parse: st.showParse !== false, size: { en: textSize(st.textEn), ar: textSize(st.textAr) } };
 }
 function applyTextSizes() {
@@ -311,11 +315,19 @@ function setResultPrefs({ order, off, parse, size }) {
   Store.mutate(d => {
     const next = { ...d.settings, updatedAt: Date.now() };
     if (order) next.dictOrder = order.join(',');
-    if (off) next.dictOff = [...off].join(',');
+    if (off) {
+      next.dictOff = [...off].filter(id => !DICTS.find(x => x.id === id)?.defaultOff).join(',');
+      next.dictOn = DICTS.filter(x => x.defaultOff && !off.has(x.id)).map(x => x.id).join(',');
+    }
     if (parse !== undefined) next.showParse = !!parse;
     if (size) { next.textEn = textSize(size.en); next.textAr = textSize(size.ar); }
     d.settings = next;
   });
+  for (const d of DICTS) {
+    if (d.defaultOff && off && !off.has(d.id)) {
+      ensureArRoots(d.id).then(ok => { if (ok && curView === 'result') route(); });
+    }
+  }
 }
 
 // Mutations
@@ -475,28 +487,28 @@ function clearHistory() {
   });
 }
 
-// ---------- SM-2 Scheduler ----------
-function schedule(prev, grade, now = Date.now()) {
-  const r = { due: 0, interval: 0, ease: 2.5, reps: 0, lapses: 0, last: 0, ...(prev || {}) };
-  const out = { ...r, last: now, updatedAt: now };
-  const ease2 = x => Math.round(x * 100) / 100;
-  if (grade === 0) {
-    return { ...out, reps: 0, lapses: r.lapses + 1, ease: ease2(Math.max(1.3, r.ease - 0.2)), interval: 0, due: now + AGAIN_MS };
-  }
-  const raw = g => {
-    if (r.reps === 0) return [1, 1, 4][g - 1];
-    if (r.reps === 1) return [3, 6, 8][g - 1];
-    return Math.round(Math.max(1, r.interval) * [1.2, r.ease, r.ease * 1.3][g - 1]);
+// ---------- Spaced-Repetition Scheduler (FSRS-5 default + SM-2 option) ----------
+function srsPrefs() {
+  const st = vdoc().settings || {};
+  const ret = Number(st.srsRetention);
+  return {
+    algo: st.srsAlgo === 'sm2' ? 'sm2' : 'fsrs',
+    retention: Number.isFinite(ret) && ret >= 0.7 && ret <= 0.99 ? ret : DEFAULT_RETENTION,
   };
-  const hard = Math.max(1, raw(1)), good = Math.max(hard, raw(2)), easy = Math.max(good + 1, raw(3));
-  const interval = [hard, good, easy][grade - 1];
-  const ease = grade === 1 ? Math.max(1.3, r.ease - 0.15) : grade === 3 ? r.ease + 0.15 : r.ease;
-  return { ...out, reps: r.reps + 1, interval, ease: ease2(ease), due: dayStart(now, interval) };
+}
+function setSrsPrefs({ algo, retention }) {
+  Store.mutate(d => {
+    const next = { ...d.settings, updatedAt: Date.now() };
+    if (algo !== undefined) next.srsAlgo = algo === 'sm2' ? 'sm2' : 'fsrs';
+    if (retention !== undefined) next.srsRetention = Number(retention) || DEFAULT_RETENTION;
+    d.settings = next;
+  });
+}
+function schedule(prev, grade, now = Date.now()) {
+  return scheduleReview(prev, grade + 1, { ...srsPrefs(), now, dayStart });
 }
 function intervalLabel(prev, grade, now = Date.now()) {
-  if (grade === 0) return '<10m';
-  const d = schedule(prev, grade, now).interval;
-  return d >= 365 ? `${Math.round(d / 36.5) / 10}y` : d >= 30 ? `${Math.round(d / 3) / 10}mo` : `${d}d`;
+  return formatInterval(schedule(prev, grade, now).interval, grade === 0);
 }
 
 // ---------- Routing ----------
@@ -731,7 +743,7 @@ function renderHomeView() {
     <section class="study-banner ${dueCards.length ? '' : 'calm'}">
       <div>
         <div class="sb-num">${dueCards.length ? `<b>${dueCards.length}</b> ${dueCards.length === 1 ? 'card' : 'cards'} due today` : 'All caught up'}</div>
-        <p class="sb-meta">${plural(cards.length, 'saved word')} across ${plural(allFolders().length, 'folder')}${dueCards.length ? ' · SM-2 spaced repetition ready' : ''}</p>
+        <p class="sb-meta">${plural(cards.length, 'saved word')} across ${plural(allFolders().length, 'folder')}${dueCards.length ? ` · ${srsPrefs().algo === 'sm2' ? 'SM-2' : 'FSRS-5'} spaced repetition ready` : ''}</p>
       </div>
       <div class="toolbar-row">
         ${dueCards.length ? `<button type="button" class="btn primary" data-go="${esc(studyHash(dueIds, 'review'))}">Review now</button>` : ''}
@@ -1353,15 +1365,38 @@ async function fillArCard(d) {
     body.innerHTML = items.length
       ? items.map((html, i) => {
           const head = arHead(id, html, k);
+          const rendered = arHtml(html, want);
+          const tooLong = html.length > 3600;
+          let entryBody = `<div class="ar-ms-text" lang="ar" dir="rtl">${rendered}</div>`;
+          if (tooLong) {
+            const cut = rendered.indexOf('<br>', 2400);
+            const preview = cut > 0 && cut < rendered.length - 400 ? rendered.slice(0, cut) : rendered.slice(0, 2600);
+            entryBody = `<div class="ar-ms-text" lang="ar" dir="rtl" data-ar-preview>${preview}…</div>
+              <div class="ar-ms-text" lang="ar" dir="rtl" data-ar-full hidden>${rendered}</div>
+              <div style="padding:0 22px 16px"><button type="button" class="btn quiet sm" data-ar-expand>Show full entry</button></div>`;
+          }
           return `<div class="ar-ms-entry">
             <div class="ar-ms-bar">
               <span class="badge-pill gold">${AR_DICTS[id].name}</span>
               ${saveBtnHtml({ s: id, r: `${k}:${i}` }, head)}
             </div>
-            <div class="ar-ms-text" lang="ar" dir="rtl">${arHtml(html, want)}</div>
+            ${entryBody}
           </div>`;
         }).join('') + `<p class="ar-ms-src">${AR_DICTS[id].full} — text & harakat via al-Maktaba al-Shāmila.</p>`
       : `<p class="muted" style="padding:16px 20px">No entries.</p>`;
+    body.querySelectorAll('[data-ar-expand]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const entry = btn.closest('.ar-ms-entry');
+        const pre = entry?.querySelector('[data-ar-preview]');
+        const full = entry?.querySelector('[data-ar-full]');
+        if (pre && full) {
+          const open = !full.hidden;
+          pre.hidden = !open;
+          full.hidden = open;
+          btn.textContent = open ? 'Show full entry' : 'Collapse entry';
+        }
+      });
+    });
     syncBookmarkStates(body);
   } catch {
     delete d.dataset.filled;
@@ -1373,7 +1408,9 @@ async function fillLeadSlot(slot, retry, arKeys, laneWord) {
   if (!slot) return;
   const w = norm(retry.word), exact = norm(retry.from);
   const found = [];
+  const off = resultPrefs().off;
   for (const id of AR_IDS) {
+    if (off.has(id)) continue;
     for (const k of arKeys[id] || []) {
       try {
         const items = (await arShard(id, k))[k] || [];
@@ -1629,7 +1666,7 @@ function openCardInDict(c) {
   if (c.source === 'hw' && /^\d+$/.test(r) && state.byId.has(+r)) go({ e: r, q: c.word });
   else if (c.source === 'hw' && /^f\d+$/.test(r) && state.HW?.forms[+r.slice(1)]) go({ f: r.slice(1), q: c.word });
   else if (c.source === 'wikt' && /^\d+$/.test(r) && state.W?.entries[+r]) go({ w: r, q: c.word });
-  else if ((c.source === 'lane' || c.source === 'mufradat' || c.source === 'mukhtar') && r.includes(':')) {
+  else if ((c.source === 'lane' || c.source === 'mufradat' || c.source === 'mukhtar' || c.source === 'lisan') && r.includes(':')) {
     go({ q: [...r.slice(0, r.lastIndexOf(':'))].join(' ') });
   } else {
     go({ q: c.word });
@@ -2080,6 +2117,34 @@ function renderSettingsView() {
       </section>
 
       <section class="card settings-card">
+        <h3>Spaced Repetition</h3>
+        <p class="sub">FSRS-5 models your memory stability &amp; difficulty to predict when a card nears forgetting.</p>
+        ${(() => {
+          const sp = srsPrefs();
+          const rets = [0.85, 0.90, 0.95];
+          return `<div class="setting-row">
+            <div>
+              <div style="font:600 14.5px var(--ui)">Scheduler</div>
+              <div class="muted" style="font-size:12.5px">Auto-migrates existing SM-2 cards without losing progress</div>
+            </div>
+            <div class="seg-ctrl" role="group" aria-label="Scheduler algorithm">
+              <button type="button" class="seg-btn" data-srs-algo="fsrs" aria-pressed="${sp.algo === 'fsrs'}">FSRS-5</button>
+              <button type="button" class="seg-btn" data-srs-algo="sm2" aria-pressed="${sp.algo === 'sm2'}">SM-2</button>
+            </div>
+          </div>
+          ${sp.algo === 'fsrs' ? `<div class="setting-row">
+            <div>
+              <div style="font:600 14.5px var(--ui)">Desired retention</div>
+              <div class="muted" style="font-size:12.5px">Higher targets shorten intervals to boost recall accuracy</div>
+            </div>
+            <div class="seg-ctrl" role="group" aria-label="Desired retention">
+              ${rets.map(rv => `<button type="button" class="seg-btn" data-srs-ret="${rv}" aria-pressed="${Math.abs(sp.retention - rv) < 0.005}">${Math.round(rv * 100)}%</button>`).join('')}
+            </div>
+          </div>` : ''}`;
+        })()}
+      </section>
+
+      <section class="card settings-card">
         <h3>Dictionaries & Order</h3>
         <p class="sub">Toggle which lexicons appear and reorder their priority in “All Sources”.</p>
         ${pr.order.map((id, i) => {
@@ -2117,6 +2182,12 @@ function renderSettingsView() {
     </div>
   `;
 
+  main.querySelectorAll('[data-srs-algo]').forEach(b => {
+    b.addEventListener('click', () => setSrsPrefs({ algo: b.dataset.srsAlgo }));
+  });
+  main.querySelectorAll('[data-srs-ret]').forEach(b => {
+    b.addEventListener('click', () => setSrsPrefs({ retention: +b.dataset.srsRet }));
+  });
   main.querySelectorAll('[data-set-theme]').forEach(b => {
     b.addEventListener('click', () => { applyTheme(b.dataset.setTheme); renderSettingsView(); });
   });
@@ -2154,7 +2225,7 @@ function renderSettingsView() {
   $('#set-tour')?.addEventListener('click', () => runTour());
   $('#set-back')?.addEventListener('click', leaveSettings);
   $('#set-reset')?.addEventListener('click', () => {
-    setResultPrefs({ order: DICT_IDS, off: new Set(), parse: true, size: { en: 100, ar: 100 } });
+    setResultPrefs({ order: DICT_IDS, off: new Set(DICTS.filter(d => d.defaultOff).map(d => d.id)), parse: true, size: { en: 100, ar: 100 } });
     toast('Dictionary settings reset');
   });
 }
@@ -3109,6 +3180,7 @@ async function boot() {
   applyTextSizes();
   Store.on('change', () => {
     applyTextSizes();
+    if (!resultPrefs().off.has('lisan')) ensureArRoots('lisan');
     renderRail();
     updateNavChrome(curView === 'folder' || curView === 'study' ? 'vocab' : curView === 'home' || curView === 'result' ? 'search' : curView);
     if (curView === 'home') renderHomeView();
@@ -3130,6 +3202,7 @@ async function boot() {
     updateSyncUi(null);
   }
 
+  if (!resultPrefs().off.has('lisan')) ensureArRoots('lisan');
   route();
   if (shouldTour(tourCtx)) runTour();
 

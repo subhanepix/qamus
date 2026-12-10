@@ -4,9 +4,10 @@
 import {
   initEngine, onEngineUpdate, state, resolveQuery, suggestions, glossFor, loadHw,
   uniqParses, rootLabel, stripHead, defHtml, arHtml, esc, plain, norm, isAr,
-  laneKey, loadLaneEntries, arKeysFor, arShard, arHead, AR_IDS, AR_DICTS, VERB_PATTERNS,
+  laneKey, loadLaneEntries, arKeysFor, arShard, arHead, ensureArRoots, AR_IDS, AR_DICTS, VERB_PATTERNS,
   searchEnglish, shortGloss, hasTashkeel, nearestMatches, hwHave,
 } from '../engine.js';
+import { scheduleReview, DEFAULT_RETENTION, formatInterval } from '../fsrs.js';
 import {
   getScaffoldMode, setScaffoldMode,
   recordWordLookup, recordRecallOutcome, isStickyWord,
@@ -44,7 +45,7 @@ const lsGet = k => { try { return localStorage.getItem(k); } catch { return null
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const SYNC_URL = lsGet('qamus.syncUrl') ?? 'https://qamus-sync.subhansajid360.workers.dev';
 const INBOX = 'f_inbox';
-const VALID_SOURCES = new Set(['hw', 'wikt', 'lane', 'lexicon', 'mufradat', 'mukhtar', 'custom']);
+const VALID_SOURCES = new Set(['hw', 'wikt', 'lane', 'lexicon', 'mufradat', 'mukhtar', 'lisan', 'custom']);
 const clip = (s, max = 2048) => String(s || '').trim().slice(0, max);
 // Learn's coverage estimate for your next page (filled in by refreshCoverage).
 let coverageState = { key: '', loading: false, pct: null, label: '', preview: [], at: 0 };
@@ -152,6 +153,9 @@ function liveCards() {
         reps: r ? (r.reps || 0) : 0,
         lapses: r ? (r.lapses || 0) : 0,
         last: r ? (r.last || 0) : 0,
+        stability: r?.stability,
+        difficulty: r?.difficulty,
+        state: r?.state,
       };
     })
     .sort((a, b) => b.created - a.created);
@@ -421,6 +425,84 @@ function applySettings() {
     st.setAttribute('aria-pressed', String(study));
     st.classList.toggle('on', study);
   }
+  const srs = getSrsPrefs();
+  $$('#settings .seg[data-srs-setting="algo"] button').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.v === srs.algo));
+  });
+  $$('#settings .seg[data-srs-setting="retention"] button').forEach(b => {
+    b.setAttribute('aria-pressed', String(Math.abs(+b.dataset.v - srs.retention) < 0.005));
+  });
+  const retRow = $('#srs-retention-row');
+  if (retRow) retRow.hidden = srs.algo !== 'fsrs';
+  const lisanOn = isArDictEnabled('lisan');
+  $$('#settings .seg[data-dict-setting="lisan"] button').forEach(b => {
+    b.setAttribute('aria-pressed', String((b.dataset.v === 'on') === lisanOn));
+  });
+}
+
+function getSrsPrefs() {
+  const st = Store?.doc?.settings || {};
+  const algo = st.srsAlgo || db.settings?.srsAlgo;
+  const ret = Number(st.srsRetention ?? db.settings?.srsRetention);
+  return {
+    algo: algo === 'sm2' ? 'sm2' : 'fsrs',
+    retention: Number.isFinite(ret) && ret >= 0.7 && ret <= 0.99 ? ret : DEFAULT_RETENTION,
+  };
+}
+
+function setSrsPrefs({ algo, retention }) {
+  if (algo !== undefined) db.settings.srsAlgo = algo === 'sm2' ? 'sm2' : 'fsrs';
+  if (retention !== undefined) db.settings.srsRetention = Number(retention) || DEFAULT_RETENTION;
+  persist();
+  if (Store) {
+    Store.mutate(d => {
+      const next = { ...d.settings, updatedAt: Date.now() };
+      if (algo !== undefined) next.srsAlgo = db.settings.srsAlgo;
+      if (retention !== undefined) next.srsRetention = db.settings.srsRetention;
+      d.settings = next;
+    });
+  }
+}
+
+function isArDictEnabled(id) {
+  if (!AR_DICTS[id]?.defaultOff) return true;
+  const raw = Store?.doc?.settings?.dictOn ?? db.settings?.dictOn ?? '';
+  return String(raw).split(',').includes(id);
+}
+
+function setArDictEnabled(id, on) {
+  const prev = String(Store?.doc?.settings?.dictOn ?? db.settings?.dictOn ?? '').split(',').filter(Boolean);
+  const nextSet = new Set(prev);
+  if (on) nextSet.add(id); else nextSet.delete(id);
+  const joined = [...nextSet].join(',');
+  db.settings.dictOn = joined;
+  persist();
+  if (Store) {
+    Store.mutate(d => { d.settings = { ...d.settings, dictOn: joined, updatedAt: Date.now() }; });
+  }
+  if (on) {
+    ensureArRoots(id).then(ok => {
+      if (ok && cur?.q) lookup(cur.q, cur.ctx || {}, { quiet: true });
+    });
+  } else if (cur?.q) {
+    lookup(cur.q, cur.ctx || {}, { quiet: true });
+  }
+}
+
+function reviewRecord(next, now) {
+  const rec = {
+    due: next.due,
+    interval: next.ivl ?? next.interval ?? 0,
+    ease: next.ease,
+    reps: next.reps,
+    lapses: next.lapses,
+    last: now,
+    updatedAt: now,
+  };
+  if (Number.isFinite(next.stability)) rec.stability = next.stability;
+  if (Number.isFinite(next.difficulty)) rec.difficulty = next.difficulty;
+  if (Number.isFinite(next.state)) rec.state = next.state;
+  return rec;
 }
 
 function toggleStudyMode() {
@@ -730,7 +812,7 @@ function gradeCardFromReading(cardId, remembered) {
   schedule(next, remembered ? 3 : 1);
   const now = Date.now();
   Store.mutate(d => {
-    d.reviews[card.id] = { due: next.due, interval: next.ivl, ease: next.ease, reps: next.reps, lapses: next.lapses, last: now, updatedAt: now };
+    d.reviews[card.id] = reviewRecord(next, now);
   });
   refreshKnown();
   return true;
@@ -1225,23 +1307,12 @@ function rerenderSaves() {
 function preview(c, g) {
   const x = { ...c };
   schedule(x, g, true);
-  const d = x.due - Date.now();
-  return d < 36e5 ? `${Math.round(d / 6e4)}m` : d < DAY ? `${Math.round(d / 36e5)}h` : `${Math.round(d / DAY)}d`;
+  return formatInterval(x.ivl, g === 1);
 }
 function schedule(c, g, dry = false) {
-  const now = Date.now();
-  if (g === 1) {
-    c.reps = 0; c.lapses = (c.lapses || 0) + (dry ? 0 : 1); c.ivl = 0; c.due = now + 10 * 6e4; c.ease = Math.round(Math.max(1.3, c.ease - 0.2) * 100) / 100;
-    return;
-  }
-  c.reps = (c.reps || 0) + 1;
-  let ivl;
-  if (c.reps === 1) ivl = g === 4 ? 3 : 1;
-  else if (c.reps === 2) ivl = g === 2 ? 2 : g === 3 ? 4 : 7;
-  else ivl = Math.round(c.ivl * (g === 2 ? 1.2 : g === 3 ? c.ease : c.ease * 1.35));
-  c.ease = Math.round(Math.max(1.3, c.ease + (g === 2 ? -0.15 : g === 4 ? 0.15 : 0)) * 100) / 100;
-  c.ivl = Math.max(1, ivl);
-  c.due = now + c.ivl * DAY;
+  const res = scheduleReview(c, g, { ...getSrsPrefs(), dry });
+  Object.assign(c, res, { ivl: res.interval });
+  return res;
 }
 
 // ---------- Inspector ----------
@@ -1602,7 +1673,7 @@ function entryHtml(m, { full, highlightForm = '' }) {
     if (m.sources.roots?.length) srcChips.push(['hw', 'Hans Wehr']);
     if (m.sources.laneKeys?.length) srcChips.push(['lane', 'Lane']);
     for (const id of AR_IDS) {
-      if (m.sources.arKeys?.[id]?.length) srcChips.push([`ar-${id}`, AR_DICTS[id].name]);
+      if (isArDictEnabled(id) && m.sources.arKeys?.[id]?.length) srcChips.push([`ar-${id}`, AR_DICTS[id].name]);
     }
     if (m.sources.wikt?.length && state.W) srcChips.push(['wikt', 'Wiktionary']);
     if (srcChips.length > 1) {
@@ -1989,6 +2060,7 @@ function sourcesHtml(m, full) {
   if (s.wikt.length && state.W) out.push(`<details class="src" data-src="wikt"><summary>Wiktionary<span class="n">${s.wikt.length}</span></summary><div class="src-body"></div></details>`);
   for (const k of s.laneKeys) out.push(`<details class="src" data-src="lane" data-k="${esc(k)}"><summary>Lane’s Lexicon · <span class="ar" style="font-size:18px;font-weight:400">${esc([...k].join(' '))}</span></summary><div class="src-body"></div></details>`);
   for (const id of AR_IDS) {
+    if (!isArDictEnabled(id)) continue;
     for (const k of s.arKeys[id] || []) out.push(`<details class="src" data-src="ar" data-jump="ar-${esc(id)}" data-dict="${id}" data-k="${esc(k)}"><summary>${esc(AR_DICTS[id].name)} · <span class="ar" style="font-size:18px;font-weight:400">${esc([...k].join(' '))}</span></summary><div class="src-body"></div></details>`);
   }
   return out.length ? `<p class="block-title">Dictionaries</p>${out.join('')}` : '';
@@ -2053,9 +2125,31 @@ async function fillSource(d) {
       body.innerHTML = '<p class="muted">Loading…</p>';
       const id = d.dataset.dict, k = d.dataset.k;
       const items = (await arShard(id, k))[k] || [];
-      body.innerHTML = items.map((html, i) => `<div class="entry"><div class="entry-h" style="justify-content:flex-end">${saveBtnInline({ source: id, key: `${id}:${k}:${i}`, head: arHead(id, html, k), gloss: plain(html).slice(0, 140) })}</div>
-        <div class="ar-dict" lang="ar">${arHtml(html, S.arWant)}</div></div>`).join('') +
-        `<p class="muted" style="font-size:11.5px;margin:8px 0 0">${esc(AR_DICTS[id].full)} · via al-Maktaba al-Shāmila</p>`;
+      body.innerHTML = items.map((html, i) => {
+        const rendered = arHtml(html, S.arWant);
+        let textHtml = `<div class="ar-dict" lang="ar">${rendered}</div>`;
+        if (html.length > 3600) {
+          const cut = rendered.indexOf('<br>', 2200);
+          const pre = cut > 0 && cut < rendered.length - 400 ? rendered.slice(0, cut) : rendered.slice(0, 2400);
+          textHtml = `<div class="ar-dict" lang="ar" data-ar-preview>${pre}…</div>
+            <div class="ar-dict" lang="ar" data-ar-full hidden>${rendered}</div>
+            <button type="button" class="btn sm more-btn" data-ar-expand>Show full entry</button>`;
+        }
+        return `<div class="entry"><div class="entry-h" style="justify-content:flex-end">${saveBtnInline({ source: id, key: `${id}:${k}:${i}`, head: arHead(id, html, k), gloss: plain(html).slice(0, 140) })}</div>${textHtml}</div>`;
+      }).join('') + `<p class="muted" style="font-size:11.5px;margin:8px 0 0">${esc(AR_DICTS[id].full)} · via al-Maktaba al-Shāmila</p>`;
+      $$('[data-ar-expand]', body).forEach(btn => {
+        btn.onclick = () => {
+          const entry = btn.closest('.entry');
+          const pre = $('[data-ar-preview]', entry);
+          const full = $('[data-ar-full]', entry);
+          if (!pre || !full) return;
+          const open = !full.hidden;
+          pre.hidden = !open;
+          full.hidden = open;
+          btn.textContent = open ? 'Show full entry' : 'Collapse entry';
+        };
+      });
+      rerenderSaves();
     }
   } catch {
     delete d.dataset.filled;
@@ -4184,15 +4278,7 @@ function grade(g) {
   const now = Date.now();
   if (Store) {
     Store.mutate(d => {
-      d.reviews[card.id] = {
-        due: next.due,
-        interval: next.ivl,
-        ease: next.ease,
-        reps: next.reps,
-        lapses: next.lapses,
-        last: now,
-        updatedAt: now,
-      };
+      d.reviews[card.id] = reviewRecord(next, now);
     });
   }
   session.queue.shift();
@@ -4922,6 +5008,24 @@ $$('#settings .seg[data-learn-setting="scaffold"] button').forEach(b => b.onclic
   }
   toast(`Learning hints: ${b.textContent}`);
 });
+$$('#settings .seg[data-srs-setting="algo"] button').forEach(b => b.onclick = () => {
+  setSrsPrefs({ algo: b.dataset.v });
+  applySettings();
+  if (route().name === 'review') renderReview();
+  toast(b.dataset.v === 'fsrs' ? 'Scheduler: FSRS-5' : 'Scheduler: classic SM-2');
+});
+$$('#settings .seg[data-srs-setting="retention"] button').forEach(b => b.onclick = () => {
+  setSrsPrefs({ retention: +b.dataset.v });
+  applySettings();
+  if (route().name === 'review') renderReview();
+  toast(`Target retention: ${Math.round(+b.dataset.v * 100)}%`);
+});
+$$('#settings .seg[data-dict-setting="lisan"] button').forEach(b => b.onclick = () => {
+  const on = b.dataset.v === 'on';
+  setArDictEnabled('lisan', on);
+  applySettings();
+  toast(on ? 'Lisān al-ʿArab turned on' : 'Lisān al-ʿArab turned off');
+});
 $('#palette-q').addEventListener('input', updatePalette);
 $('#palette-q').addEventListener('keydown', e => {
   if (e.key === 'ArrowDown') { e.preventDefault(); movePal(1); }
@@ -5189,6 +5293,8 @@ if (Store && Sync) {
   Store.on('change', () => {
     refreshKnown();
     rerenderSaves();
+    applySettings();
+    if (isArDictEnabled('lisan')) ensureArRoots('lisan');
     const r = route().name;
     if (r === 'history') renderHistory();
     else if (r === 'review' && (!session || session.done)) renderReview();
@@ -5198,6 +5304,8 @@ if (Store && Sync) {
   Store.init().then(() => {
     migrateLegacyDeskCards();
     Sync.init({ url: SYNC_URL });
+    applySettings();
+    if (isArDictEnabled('lisan')) ensureArRoots('lisan');
     refreshKnown();
     rerenderSaves();
     renderSyncUI();

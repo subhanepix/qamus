@@ -223,12 +223,14 @@ export const DICTS = [
   { id: 'lane', name: 'Lane’s Lexicon', short: 'Lane', desc: 'Classical Arabic in depth; loads on demand', kind: 'en' },
   { id: 'mufradat', name: 'al-Mufradāt', short: 'al-Mufradāt', desc: 'al-Rāghib al-Iṣfahānī on Qur’anic vocabulary', kind: 'ar' },
   { id: 'mukhtar', name: 'Mukhtār al-Ṣiḥāḥ', short: 'Mukhtār', desc: 'al-Rāzī’s classical Arabic lexicon', kind: 'ar' },
+  { id: 'lisan', name: 'Lisān al-ʿArab', short: 'Lisān', desc: 'Ibn Manẓūr’s 15-volume classical lexicon (off by default)', kind: 'ar', defaultOff: true },
 ];
 export const DICT_IDS = DICTS.map(d => d.id);
 
 export const AR_DICTS = {
-  mufradat: { name: 'al-Mufradāt', full: 'al-Mufradāt fī gharīb al-Qur’ān', dir: DATA_ROOT + 'mufradat/' },
-  mukhtar: { name: 'Mukhtār al-Ṣiḥāḥ', full: 'Mukhtār al-Ṣiḥāḥ', dir: DATA_ROOT + 'mukhtar/' },
+  mufradat: { name: 'al-Mufradāt', full: 'al-Mufradāt fī gharīb al-Qur’ān', dir: DATA_ROOT + 'mufradat/', shardLen: 1 },
+  mukhtar: { name: 'Mukhtār al-Ṣiḥāḥ', full: 'Mukhtār al-Ṣiḥāḥ', dir: DATA_ROOT + 'mukhtar/', shardLen: 1 },
+  lisan: { name: 'Lisān al-ʿArab', full: 'Lisān al-ʿArab — Ibn Manẓūr', dir: DATA_ROOT + 'lisan/', shardLen: 2, defaultOff: true },
 };
 export const AR_IDS = Object.keys(AR_DICTS);
 
@@ -301,10 +303,11 @@ export async function initEngine() {
   state.IDX = await fetchJson(DATA_ROOT + 'index.json');
   notify('index');
 
+  const eagerArIds = AR_IDS.filter(id => !AR_DICTS[id].defaultOff);
   const [hi, lr, ...ar] = await Promise.all([
     fetchJson(DATA_ROOT + 'hw/index.json'),
     fetchJson(DATA_ROOT + 'lane/roots.json').catch(() => []),
-    ...AR_IDS.map(id => fetchJson(AR_DICTS[id].dir + 'roots.json').catch(() => [])),
+    ...eagerArIds.map(id => fetchJson(AR_DICTS[id].dir + 'roots.json').catch(() => [])),
   ]);
 
   state.HW = {
@@ -313,7 +316,8 @@ export async function initEngine() {
     chunks: hi.chunks,
   };
   state.laneRoots = new Set(lr);
-  AR_IDS.forEach((id, i) => { state.arRoots[id] = new Set(ar[i]); });
+  AR_IDS.forEach(id => { state.arRoots[id] = new Set(); });
+  eagerArIds.forEach((id, i) => { state.arRoots[id] = new Set(ar[i]); });
 
   for (const e of state.HW.entries) {
     state.byId.set(e[0], e);
@@ -606,8 +610,31 @@ export function arKeysFor(rootIds, more = []) {
 
 export const arHas = n => AR_IDS.some(id => arKey(id, n));
 
+const arRootLoads = new Map();
+
+export async function ensureArRoots(id) {
+  if (!AR_DICTS[id]) return false;
+  if (state.arRoots[id]?.size) return true;
+  if (!arRootLoads.has(id)) {
+    arRootLoads.set(id, fetchJson(AR_DICTS[id].dir + 'roots.json')
+      .then(list => {
+        state.arRoots[id] = new Set(list);
+        notify(state.readyStage);
+        return true;
+      })
+      .catch(() => {
+        arRootLoads.delete(id);
+        state.arRoots[id] = state.arRoots[id] || new Set();
+        return false;
+      }));
+  }
+  return arRootLoads.get(id);
+}
+
 export async function arShard(id, k) {
-  const name = AR_DICTS[id].dir + k.codePointAt(0).toString(16).padStart(4, '0') + '.json';
+  const len = Math.min(k.length, AR_DICTS[id].shardLen || 1);
+  const hex = [...k.slice(0, len)].map(c => c.codePointAt(0).toString(16).padStart(4, '0')).join('_');
+  const name = AR_DICTS[id].dir + hex + '.json';
   if (!state.arShards.has(name)) {
     state.arShards.set(name, fetchJson(name).catch(err => {
       state.arShards.delete(name);

@@ -1,7 +1,7 @@
 // Qamus Service Worker — split shell vs. dictionary data caches so UI deploys
 // never force devices to re-download ~14 MB of static lexicon JSON.
 const PREFIX = 'qamus-';
-const SHELL_CACHE = PREFIX + 'shell-v33';
+const SHELL_CACHE = PREFIX + 'shell-v34';
 const DATA_CACHE = PREFIX + 'data-v2';
 
 const SHELL = [
@@ -10,6 +10,7 @@ const SHELL = [
   'style.css',
   'app.js',
   'engine.js',
+  'fsrs.js',
   'particles.js',
   'tour.js',
   'merge.js',

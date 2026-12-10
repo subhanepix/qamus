@@ -17,6 +17,7 @@
 // (written through the native bridge, read back via GET /api/learn), so it survives a local-server port change.
 
 import { state, norm, VERB_PATTERNS, shortGloss, plain, analyze, stripHead, rootLabel } from '../engine.js';
+import { scheduleReview, formatInterval } from '../fsrs.js';
 import {
   PATTERNS, VERB_FORM_PATTERNS, patternById, patternOf, vocalizeWithPattern, similarPatterns, isSoundTriliteral,
 } from './patterns.js';
@@ -1161,31 +1162,14 @@ export function getEncounter(encounterId) {
   return encounterId ? learnDb.encounters.find(e => e.id === encounterId) || null : null;
 }
 
-/** SM-2 scheduler for Learn skills (`root:<r>`, `sarf:<bucket>`, `tashkil:<id>`), kept out of synced cards. */
+/** FSRS-5 scheduler for Learn skills (`root:<r>`, `sarf:<bucket>`, `tashkil:<id>`), kept out of synced cards. */
 export function scheduleSkill(skillId, kind, key, grade, dry = false) {
   const now = Date.now();
   const base = learnDb.skills[skillId] || {
     id: skillId, kind, key, reps: 0, ivl: 0, ease: 2.5, due: 0, lapses: 0, last: 0,
   };
-  const s = { ...base };
-  if (grade === 1) {
-    s.reps = 0;
-    s.lapses = (s.lapses || 0) + (dry ? 0 : 1);
-    s.ivl = 0;
-    s.due = now + 10 * 60000;
-    s.ease = Math.round(Math.max(1.3, s.ease - 0.2) * 100) / 100;
-    s.last = now;
-  } else {
-    s.reps = (s.reps || 0) + 1;
-    let ivl;
-    if (s.reps === 1) ivl = grade === 4 ? 3 : 1;
-    else if (s.reps === 2) ivl = grade === 2 ? 2 : grade === 3 ? 4 : 7;
-    else ivl = Math.round(s.ivl * (grade === 2 ? 1.2 : grade === 3 ? s.ease : s.ease * 1.35));
-    s.ease = Math.round(Math.max(1.3, s.ease + (grade === 2 ? -0.15 : grade === 4 ? 0.15 : 0)) * 100) / 100;
-    s.ivl = Math.max(1, ivl);
-    s.due = now + s.ivl * DAY_MS;
-    s.last = now;
-  }
+  const next = scheduleReview(base, grade, { now, dry });
+  const s = { ...base, ...next, ivl: next.interval };
   if (!dry) {
     learnDb.skills[skillId] = s;
     persistLearn();
@@ -1195,8 +1179,7 @@ export function scheduleSkill(skillId, kind, key, grade, dry = false) {
 
 export function previewSkillInterval(skillId, kind, key, grade) {
   const next = scheduleSkill(skillId, kind, key, grade, true);
-  const d = next.due - Date.now();
-  return d < 36e5 ? `${Math.round(d / 6e4)}m` : d < DAY_MS ? `${Math.round(d / 36e5)}h` : `${Math.round(d / DAY_MS)}d`;
+  return formatInterval(next.ivl, grade === 1);
 }
 
 function countRootFreqAcrossTexts(texts = []) {

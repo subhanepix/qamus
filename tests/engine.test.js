@@ -183,3 +183,22 @@ test('searchEnglish ranks core words #1, guards translit, and englishSnippet tru
   const late = eng.englishSnippet('alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu', ['lambda'], 28);
   assert.ok(late.startsWith('…') && late.includes('lambda'), 'late match centers snippet cleanly');
 });
+
+test('Lisān al-ʿArab defaults off and loads cleanly on demand via 2-letter shards', async () => {
+  const meta = eng.DICTS.find(d => d.id === 'lisan');
+  assert.ok(meta && meta.defaultOff === true, 'lisan marked defaultOff');
+  assert.equal(eng.state.arRoots.lisan.size, 0, 'lisan roots are not eager-fetched when off');
+
+  const ok = await eng.ensureArRoots('lisan');
+  assert.equal(ok, true, 'ensureArRoots loads data/lisan/roots.json');
+  assert.ok(eng.state.arRoots.lisan.size > 5000, `expected >5000 roots, got ${eng.state.arRoots.lisan.size}`);
+
+  for (const w of ['كتب', 'علم']) {
+    const res = eng.resolveQuery(w);
+    const ks = eng.arKeysFor(res.roots).lisan;
+    assert.ok(ks.includes(w), `${w} should match in lisan arKeysFor`);
+    const shard = await eng.arShard('lisan', ks[0]);
+    assert.ok((shard[ks[0]] || []).length >= 1, `${w} shard must return entries`);
+    assert.ok(shard[ks[0]][0].includes('<b>'), 'entry renders heading tag');
+  }
+});

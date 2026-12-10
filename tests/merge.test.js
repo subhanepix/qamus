@@ -256,3 +256,24 @@ test('folders may be paused; the newer folder record carries the pause', () => {
   assert.equal(M.merge(on, off, NOW).folders[0].paused, true);
   assert.equal('paused' in M.merge(on, doc({ folders: [folder('f1', 30)] }), NOW).folders[0], false);
 });
+
+test('FSRS review fields & lisan card source validate and merge cleanly', () => {
+  const fsrsDoc = doc({
+    cards: [card('c1', 10, { source: 'lisan', ref: 'كتب:0' })],
+    reviews: {
+      c1: {
+        due: 1000, interval: 8, ease: 2.5, reps: 3, lapses: 0, last: 500,
+        stability: 9.25, difficulty: 4.8, state: 2, updatedAt: 50,
+      },
+    },
+  });
+  assert.equal(M.validateDoc(fsrsDoc).ok, true);
+  const older = doc({
+    cards: [card('c1', 10, { source: 'lisan', ref: 'كتب:0' })],
+    reviews: { c1: { due: 900, interval: 4, ease: 2.4, reps: 2, lapses: 0, last: 300, stability: 4.1, difficulty: 5.0, state: 2, updatedAt: 25 } },
+  });
+  const merged = M.merge(older, fsrsDoc, NOW);
+  assert.equal(merged.reviews.c1.stability, 9.25);
+  assert.equal(merged.reviews.c1.difficulty, 4.8);
+  assert.equal(merged.cards[0].source, 'lisan');
+});
