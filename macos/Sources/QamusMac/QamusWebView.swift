@@ -139,6 +139,20 @@ struct RootEssenceRequest: Equatable {
     let hwHint: String
 }
 
+/// Request from the Learn page to fetch/generate a cached root + pattern semantic bridge.
+struct DecodeBridgeRequest: Equatable {
+    let id = UUID()
+    let key: String
+    let word: String
+    let root: String
+    let letters: String
+    let patternId: String
+    let patternWazn: String
+    let patternTendency: String
+    let rootHint: String
+    let entryDef: String
+}
+
 /// Request from the PDF reader to verify a page with Gemma 4 Hybrid Visual OCR and cache the result forever.
 struct BookVerifyRequest: Equatable {
     let id = UUID()
@@ -156,6 +170,7 @@ final class WebBridgeController {
     var activeDeskText: ActiveDeskText?
     var setContextRequest: ReadingContextEditRequest?
     var rootEssenceRequest: RootEssenceRequest?
+    var decodeBridgeRequest: DecodeBridgeRequest?
     var bookVerifyRequest: BookVerifyRequest?
     var importBookTrigger = 0
     var baseURL: URL?
@@ -275,6 +290,11 @@ final class WebBridgeController {
     func deliverRootEssence(root: String, json: String) {
         guard isDesk else { return }
         run("window.qamus && window.qamus.onRootEssence && window.qamus.onRootEssence(\(js(root)), \(json));")
+    }
+
+    func deliverDecodeBridge(key: String, json: String) {
+        guard isDesk else { return }
+        run("window.qamus && window.qamus.onDecodeBridge && window.qamus.onDecodeBridge(\(js(key)), \(json));")
     }
 
     func focusSearch() {
@@ -481,6 +501,30 @@ struct QamusWebView: NSViewRepresentable {
                             root: root,
                             letters: letters,
                             hwHint: hwHint
+                        )
+                    }
+                case "decodeBridge":
+                    let key = dict["key"] as? String ?? ""
+                    let word = dict["word"] as? String ?? ""
+                    let root = dict["root"] as? String ?? ""
+                    let letters = dict["letters"] as? String ?? root
+                    let patternId = dict["patternId"] as? String ?? ""
+                    let patternWazn = dict["patternWazn"] as? String ?? ""
+                    let patternTendency = dict["patternTendency"] as? String ?? ""
+                    let rootHint = dict["rootHint"] as? String ?? ""
+                    let entryDef = dict["entryDef"] as? String ?? ""
+                    guard !word.isEmpty, !root.isEmpty else { return }
+                    Task { @MainActor in
+                        self.controller.decodeBridgeRequest = DecodeBridgeRequest(
+                            key: key,
+                            word: word,
+                            root: root,
+                            letters: letters,
+                            patternId: patternId,
+                            patternWazn: patternWazn,
+                            patternTendency: patternTendency,
+                            rootHint: rootHint,
+                            entryDef: entryDef
                         )
                     }
                 default:

@@ -3341,6 +3341,48 @@ let learnUi = { mode: 'mixed', atlasFilter: 'all' };
 let learnSession = null;
 const rootEssences = new Map();
 const rootEssenceRequested = new Set();
+const decodeBridges = new Map();
+const decodeBridgeRequested = new Set();
+
+function decodeBridgeKey(it) {
+  const rk = compactRoot(it?.root || it?.letters || '');
+  const wk = norm(it?.bare || it?.word || '').replace(/[\u0610-\u061A\u064B-\u065F\u0670\u0640\s]/g, '');
+  const pk = String(it?.skillKey || '').toLowerCase();
+  return rk && wk ? `${rk}|${pk}|${wk}` : '';
+}
+
+function requestDecodeBridge(it) {
+  if (!it || it.type !== 'decode') return;
+  const key = decodeBridgeKey(it);
+  if (!key || decodeBridges.has(key) || decodeBridgeRequested.has(key)) return;
+  decodeBridgeRequested.add(key);
+  if (!native()) return;
+  const msg = {
+    type: 'decodeBridge',
+    key,
+    word: it.word || '',
+    root: compactRoot(it.root || it.letters || ''),
+    letters: it.letters || it.root || '',
+    patternId: it.skillKey || '',
+    patternWazn: it.pattern?.wazn || '',
+    patternTendency: it.pattern?.tendency || '',
+    rootHint: it.hwHint || it.rootCore || '',
+    entryDef: it.rawDef || it.gloss || '',
+  };
+  fetch('/api/decode-bridge?key=' + encodeURIComponent(key), { cache: 'no-store' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(data => {
+      if (data && data.bridge) {
+        decodeBridges.set(key, data);
+        if (route().name === 'learn') renderLearn();
+        return;
+      }
+      post(msg);
+    })
+    .catch(() => {
+      post(msg);
+    });
+}
 
 function requestRootEssence(root, letters, hwHint = '') {
   const rk = compactRoot(root || letters);
@@ -3364,8 +3406,11 @@ function requestRootEssence(root, letters, hwHint = '') {
 
 function prefetchRootEssences(items = []) {
   for (const it of items) {
-    if (it.type === 'root' && it.root) {
-      requestRootEssence(it.root, it.letters, it.hwHint || '');
+    if ((it.type === 'root' || it.type === 'decode') && it.root) {
+      requestRootEssence(it.root, it.letters, it.hwHint || it.rootCore || '');
+    }
+    if (it.type === 'decode') {
+      requestDecodeBridge(it);
     }
   }
 }
@@ -3434,6 +3479,14 @@ const pickBtn = (act, step, key, label, cls = '', ar = false) =>
   `<button type="button" class="drill-choice${ar ? ' ar-choice' : ''}${cls}" ${ar ? 'lang="ar"' : ''} data-act="${act}" data-step="${esc(step)}" data-choice="${esc(key)}">${esc(label)}</button>`;
 
 function decodeBody(it) {
+  if (it.root) requestRootEssence(it.root, it.letters, it.hwHint || it.rootCore || '');
+  requestDecodeBridge(it);
+  const bKey = decodeBridgeKey(it);
+  const cachedEss = it.root ? rootEssences.get(compactRoot(it.root)) : null;
+  const rootCoreTxt = cachedEss?.core || it.rootCore || '';
+  const cachedBridge = bKey ? decodeBridges.get(bKey) : null;
+  const bridgePending = Boolean(native() && bKey && !cachedBridge && decodeBridgeRequested.has(bKey));
+
   const ans = learnSession.answers || {};
   const steps = it.stage === 'solo' ? ['root', 'pattern', 'meaning'] : it.stage === 'guided' ? ['pattern', 'meaning'] : [];
   const curStep = steps.find(k => ans[k] === undefined) || null;
@@ -3443,7 +3496,7 @@ function decodeBody(it) {
   const stageLbl = it.stage === 'worked' ? 'New pattern · worked example' : it.stage === 'guided' ? 'Decode · root given' : 'Decode it yourself';
 
   const rootRow = (it.stage !== 'solo' || ans.root !== undefined)
-    ? `<div class="dc-val"><span class="ar" lang="ar">${esc(it.letters)}</span> ${mark('root')}${it.rootCore ? `<span class="dc-core">${esc(it.rootCore.slice(0, 120))}</span>` : ''}</div>`
+    ? `<div class="dc-val"><span class="ar" lang="ar">${esc(it.letters)}</span> ${mark('root')}${rootCoreTxt ? `<span class="dc-core">${esc(rootCoreTxt.slice(0, 140))}</span>` : ''}</div>`
     : `<div class="drill-choices ar-choices">${it.rootChoices.map(c => pickBtn('decode-pick', 'root', c.key, c.label, '', true)).join('')}</div>`;
   const patternShown = it.stage === 'worked' || ans.pattern !== undefined;
   const patternRow = patternShown
@@ -3458,6 +3511,14 @@ function decodeBody(it) {
       : '<div class="dc-val muted">…</div>';
   const wrongPattern = ans.pattern !== undefined && !right.pattern
     ? `<p class="muted dc-note">You picked <span class="ar" lang="ar">${esc(it.patternChoices.find(c => c.key === ans.pattern)?.label || '')}</span>; the word is built on <span class="ar" lang="ar">${esc(it.pattern.wazn)}</span>.</p>` : '';
+
+  const bridgeHtml = cachedBridge?.bridge
+    ? `<div class="dc-bridge-box">
+        <p class="dc-why dc-bridge">${esc(cachedBridge.bridge)}${cachedBridge.bestSense ? ` <strong>→ ${esc(cachedBridge.bestSense)}</strong>` : ''}</p>
+        <span class="dc-bridge-tag">Semantic bridge · Gemma</span>
+      </div>`
+    : `<p class="dc-why"><span class="ar" lang="ar">${esc(it.letters)}</span>${rootCoreTxt ? ` (${esc(rootCoreTxt.slice(0, 80))})` : ''} + <span class="ar" lang="ar">${esc(it.pattern.wazn)}</span> (<em>${esc(it.pattern.tendency)}</em>) → <strong>${esc(it.gloss)}</strong>. Patterns give a direction, not a rule: check how close it lands.</p>
+      ${bridgePending ? `<p class="muted" style="font-size:11.5px;margin:2px 0 0">Synthesizing deeper semantic bridge in background…</p>` : ''}`;
 
   return `<div class="learn-card decode-card">
     <div class="lc-head">
@@ -3481,7 +3542,9 @@ function decodeBody(it) {
     </div>
     ${finished ? `<div class="drill-feedback">
       ${wrongPattern}
-      <p class="dc-why"><span class="ar" lang="ar">${esc(it.pattern.wazn)}</span> usually means <em>${esc(it.pattern.tendency)}</em>. The dictionary gives <strong>${esc(it.gloss)}</strong>. Patterns give a direction, not a rule: check how close it lands.</p>
+      ${bridgeHtml}
+      ${it.altSenses ? `<p class="muted dc-ex">Other dictionary senses: ${esc(it.altSenses)}</p>` : ''}
+      ${it.homographNote ? `<p class="muted dc-homograph">Unvocalized twin: without harakat, <span class="ar" lang="ar">${esc(it.bare || it.word)}</span> is also <span class="ar" lang="ar">${esc(it.homographNote.word)}</span> (${esc(it.homographNote.gloss)}).</p>` : ''}
       ${(() => { const ex = (it.pattern.examples || []).filter(x => norm(x.split(' ')[0]) !== norm(it.word)); return ex.length ? `<p class="muted dc-ex">Also: ${ex.map(x => esc(x)).join(' · ')}</p>` : ''; })()}
       ${it.sentence ? `<p class="drill-sentence" lang="ar">${markNorm(it.sentence, bareKey(it.bare || it.word))}</p>` : ''}
       <button type="button" class="btn primary" data-act="decode-done">${it.stage === 'worked' ? 'Got it' : 'Continue'} →</button>
@@ -5005,6 +5068,12 @@ window.qamus = {
     if (!essence || !essence.core) return;
     const rk = compactRoot(essence.root || rootKey);
     if (rk) rootEssences.set(rk, essence);
+    if (route().name === 'learn') renderLearn();
+  },
+  onDecodeBridge(bridgeKey, bridge) {
+    if (!bridge || !bridge.bridge) return;
+    const key = String(bridge.key || bridgeKey || '');
+    if (key) decodeBridges.set(key, bridge);
     if (route().name === 'learn') renderLearn();
   },
   // a: a ContextualWordAnalysis, 'pending', { error }, or null. `word` drops results for a word you've moved past.

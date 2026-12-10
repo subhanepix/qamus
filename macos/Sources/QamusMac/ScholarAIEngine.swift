@@ -99,6 +99,7 @@ final class ScholarAIEngine {
     let camelClient = CamelSidecarClient()
     let pageBriefService = PageBriefService()
     let rootEssenceService = RootEssenceService()
+    let decodeBridgeService = DecodeBridgeService()
     /// Eval/debug hook: receives (system instructions, user prompt) for each word analysis. Nil in the app.
     var promptObserver: ((String, String) -> Void)?
     /// Eval/debug hook: the exact system message sent and the model's raw reply text (prompted-JSON Ollama path).
@@ -423,6 +424,7 @@ final class ScholarAIEngine {
 
             pageBriefService.yieldToWordAnalysis()
             rootEssenceService.yieldToWordAnalysis()
+            decodeBridgeService.yieldToWordAnalysis()
             isGenerating = true
             structuredAnalysis = nil
             partialAnalysis = nil

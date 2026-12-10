@@ -3038,9 +3038,12 @@ p.tx-group:first-of-type { margin-top: 0; }
 .dc-step .drill-choices.ar-choices { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
 .dc-ok { color: var(--known); font-weight: 700; }
 .dc-bad { color: var(--hl-strong); font-weight: 700; }
-.dc-note, .dc-ex { margin: 0; font-size: 12.5px; }
+.dc-note, .dc-ex, .dc-homograph { margin: 0; font-size: 12.5px; line-height: 1.5; }
+.dc-homograph .ar { font-size: 16px; color: var(--ink); }
 .dc-why { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--ink); }
 .dc-why .ar { font-size: 19px; color: var(--accent); }
+.dc-bridge-box { display: flex; flex-direction: column; gap: 4px; padding: 9px 11px; border-radius: var(--r-md); border: 1px solid var(--border-1); background: var(--bg-surface); }
+.dc-bridge-tag { align-self: flex-start; font: 650 10.5px var(--ui); letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent); }
 
 /* ---------- Contrast grid ---------- */
 .contrast-grid { width: 100%; border-collapse: separate; border-spacing: 0 6px; }

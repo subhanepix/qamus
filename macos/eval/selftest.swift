@@ -363,6 +363,21 @@ enum SelfTest {
             check(false, "failed to locate والإرشاد in straddledLine")
         }
 
+        // DecodeBridgeStore key canonicalization & JSON parsing
+        let bridgeKey = DecodeBridgeStore.canonicalKey(root: "ع ل م", patternId: "mafal", word: "مَعْلَم")
+        check(bridgeKey == "علم|mafal|معلم", "DecodeBridgeStore canonicalKey normalizes root/word (got \(bridgeKey))")
+
+        let plainBridge = DecodeBridgeService.parseBridgeJSON(#"{"bestSense": "landmark, mark", "bridge": "From root علم (know) + مَفْعَل (place/sign): a known spot or distinguishing landmark."}"#)
+        check(plainBridge?.bestSense == "landmark, mark" && (plainBridge?.bridge.contains("landmark") == true),
+              "parseBridgeJSON decodes plain JSON payload")
+
+        let fencedBridge = DecodeBridgeService.parseBridgeJSON("```json\n{\"bestSense\": \"desk, office\", \"bridge\": \"Place for writing.\"}\n```")
+        check(fencedBridge?.bestSense == "desk, office" && fencedBridge?.bridge == "Place for writing.",
+              "parseBridgeJSON strips markdown code fences")
+
+        check(DecodeBridgeService.parseBridgeJSON(#"{"bestSense": "desk", "bridge": "   "}"#) == nil,
+              "parseBridgeJSON rejects empty bridge")
+
         print(failures == 0 ? "\nself-test: all passed" : "\nself-test: \(failures) failed")
         return failures == 0
     }

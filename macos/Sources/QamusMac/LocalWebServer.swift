@@ -263,6 +263,14 @@ final class LocalWebServer: @unchecked Sendable {
             return
         }
 
+        if trimmed == "api/decode-bridge" {
+            let comps = URLComponents(string: "http://localhost" + rawTarget)
+            let key = comps?.queryItems?.first(where: { $0.name == "key" })?.value ?? ""
+            let data = DecodeBridgeStore.shared.bridgeJSON(for: key)
+            send(status: "200 OK", contentType: "application/json; charset=utf-8", body: data, headOnly: method == "HEAD", on: connection)
+            return
+        }
+
         // Serve PDF Book library REST-like endpoints & cover thumbnails
         if trimmed == "api/books" {
             let books = PDFBookStore.shared.listBooks()

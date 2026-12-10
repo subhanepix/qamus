@@ -227,4 +227,38 @@ test('recordDecodeAttempt flips adaptive mode to free typing & feeds homework/at
   assert.ok(atlasPartial.items.some(x => x.root === 'كتب' || x.root === 'علم'));
 });
 
+test('selectDecodeGloss & buildDecodeItem avoid pattern-parrot traps on مَعْلَم and clean rootCore', () => {
+  resetDb();
+  const cards = cardsFor(['علم', 'كتب', 'سجد', 'دخل']);
+  L.setCardsProvider(() => cards);
+
+  // 1) selectDecodeGloss on مَعْلَم demotes generic "place, abode, locality"
+  const rawMalam = 'ma‘lam pl. معالم ma‘ālim2 place, abode, locality, spot; track, trace; landmark, mark, distinguishing mark, characteristic; road sign, signpost';
+  const sel = L.selectDecodeGloss(rawMalam, 'ma‘lam', 'mafal');
+  assert.notEqual(sel.gloss, 'place, abode, locality');
+  assert.match(sel.gloss, /landmark|mark|track/i);
+  assert.match(sel.altSenses, /place/i);
+  assert.equal(sel.isParrot, false);
+
+  // 2) patternedFamily + buildDecodeItem give clean rootCore and homograph twin مُعَلِّم
+  const fam = L.patternedFamily('علم');
+  const malam = fam.find(d => d.patternId === 'mafal' && d.translit === 'ma‘lam');
+  assert.ok(malam, 'expected ma‘lam in علم patternedFamily');
+  assert.doesNotMatch(malam.gloss, /^place,\s*abode/i);
+  assert.ok(malam.homographNote, 'expected homographNote for unvocalized معلم');
+  assert.match(malam.homographNote.gloss, /teacher/i);
+
+  const ctx = L.decodeCandidates({ cards });
+  const item = L.buildDecodeItem({ ...malam, root: 'علم', sentence: '', inTexts: false }, ctx);
+  assert.ok(item);
+  assert.match(item.rootCore, /to know/i);
+  assert.doesNotMatch(item.rootCore, /‘alima a \('ilm\)/i, 'Step 1 rootCore strips repeated transliteration/hints');
+
+  // 3) Transparent non-parrot مَفْعَل / مَفْعِل words preserve concrete primary senses
+  const maktab = L.patternedFamily('كتب').find(d => d.patternId === 'mafal' && d.translit === 'maktab');
+  assert.ok(maktab && /office|desk/i.test(maktab.gloss), `expected office/desk for maktab, got ${maktab?.gloss}`);
+  const masjid = L.patternedFamily('سجد').find(d => d.patternId === 'mafil');
+  assert.ok(masjid && /mosque|prostration/i.test(masjid.gloss), `expected mosque for masjid, got ${masjid?.gloss}`);
+});
+
 test.after(() => setTimeout(() => process.exit(0), 50));

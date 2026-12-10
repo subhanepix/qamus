@@ -1631,36 +1631,9 @@ function textWordIndex(texts = []) {
   return idx;
 }
 
-/**
- * The first sense or two of a Hans Wehr definition, without the headword's transliteration or the plural block
- * ("kātib pl. -ūn, كتاب kuttāb, كتبة kataba writer; scribe" → "writer").
- */
-export function hwGloss(raw, translit = '', maxWords = 6) {
-  const t = plain(String(raw || '')).split('│')[0].replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\s+([,;.])/g, '$1');
-  const toks = t.split(/\s+/).filter(Boolean);
-  const head = asciiFold(String(translit || '')).toLowerCase();
-  const out = [];
-  let plural = false;
-  let skipNext = 0;
-  for (let i = 0; i < toks.length; i++) {
-    const w = toks[i];
-    const bare = w.replace(/[.,;:]+$/, '');
-    if (!bare) continue;
-    if (i === 0 && (asciiFold(bare).toLowerCase() === head || TRANSLIT_RE.test(bare) || /\d/.test(bare))) continue;
-    if (/^pl$/i.test(bare)) { plural = true; continue; }
-    // An Arabic word in the plural block is followed by its (possibly plain-ASCII) transliteration.
-    if (/[؀-ۿ]/.test(bare)) { if (plural || !out.length) skipNext = 1; continue; }
-    if (skipNext) { skipNext = 0; continue; }
-    if (/\d/.test(bare) || /^-/.test(bare) || TRANSLIT_RE.test(bare) || /^(coll|n\.un|f|m|dual|esp|also)\.?$/i.test(bare)) continue;
-    plural = false;
-    if (!out.length && /^(and|or)$/i.test(bare)) continue;
-    // Hans Wehr's vowel class after a Form I verb ("kataba u to write"): not part of the meaning.
-    if (!out.length && /^[aiu]$/.test(bare)) continue;
-    out.push(w);
-    if (/[;]$/.test(w) || (/\.$/.test(w) && !/\b(?:s\.o|s\.th|o\.s|e\.g|i\.e)\.$/i.test(w))) break;
-  }
-  const first = out.join(' ').split(';')[0].replace(/[\s,.:;]+$/, '');
-  const senses = first.split(/,\s*/).map(x => x.trim()).filter(Boolean);
+function trimClauseWords(clause, maxWords = 6) {
+  const cleaned = String(clause || '').replace(/[\s,.:;]+$/, '');
+  const senses = cleaned.split(/,\s*/).map(x => x.trim()).filter(Boolean);
   const kept = [];
   let n = 0;
   for (const s of senses) {
@@ -1670,11 +1643,107 @@ export function hwGloss(raw, translit = '', maxWords = 6) {
     n += len;
     if (kept.length >= 3) break;
   }
-  return kept.join(', ').replace(/(?:[\s,]+(?:the|of|to|a|an|or|and|for|with|in|on|be))+$/i, '');
+  return kept.join(', ').replace(/(?:[\s,]+(?:the|of|to|a|an|or|and|for|with|in|on|be))+$/i, '').trim();
+}
+
+/**
+ * Clean Hans Wehr definition clauses split on semicolons, without headword transliteration
+ * or plural blocks ("ma‘lam pl. معالم ma‘ālim place, abode; track, trace; landmark").
+ */
+export function hwSenses(raw, translit = '', maxClauses = 4, maxWordsPerClause = 6) {
+  const t = plain(String(raw || '')).split('│')[0].replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\s+([,;.])/g, '$1');
+  const toks = t.split(/\s+/).filter(Boolean);
+  const head = asciiFold(String(translit || '')).toLowerCase();
+  const clauses = [];
+  let cur = [];
+  let plural = false;
+  let skipNext = 0;
+
+  const pushCur = () => {
+    const c = trimClauseWords(cur.join(' '), maxWordsPerClause);
+    if (c && !clauses.includes(c)) clauses.push(c);
+    cur = [];
+  };
+
+  for (let i = 0; i < toks.length && clauses.length < maxClauses; i++) {
+    const w = toks[i];
+    const bare = w.replace(/[.,;:]+$/, '');
+    if (!bare) continue;
+    if (i === 0 && (asciiFold(bare).toLowerCase() === head || TRANSLIT_RE.test(bare) || /\d/.test(bare))) continue;
+    if (/^pl$/i.test(bare)) { plural = true; continue; }
+    // An Arabic word in the plural block is followed by its (possibly plain-ASCII) transliteration.
+    if (/[؀-ۿ]/.test(bare)) { if (plural || !cur.length) skipNext = 1; continue; }
+    if (skipNext) { skipNext = 0; continue; }
+    if (/\d/.test(bare) || /^-/.test(bare) || TRANSLIT_RE.test(bare) || /^(coll|n\.un|f|m|dual|esp|also)\.?$/i.test(bare)) continue;
+    plural = false;
+    if (!cur.length && /^(and|or)$/i.test(bare)) continue;
+    // Hans Wehr's vowel class after a Form I verb ("kataba u to write"): not part of the meaning.
+    if (!cur.length && !clauses.length && /^[aiu]$/.test(bare)) continue;
+
+    cur.push(w.replace(/[;.]+$/, ''));
+    const endClause = /[;]$/.test(w) || (/\.$/.test(w) && !/\b(?:s\.o|s\.th|o\.s|e\.g|i\.e|etc)\.$/i.test(w));
+    if (endClause) pushCur();
+  }
+  if (clauses.length < maxClauses) pushCur();
+  return clauses.slice(0, maxClauses);
+}
+
+/**
+ * The first sense or two of a Hans Wehr definition, without the headword's transliteration or the plural block
+ * ("kātib pl. -ūn, كتاب kuttāb, كتبة kataba writer; scribe" → "writer").
+ */
+export function hwGloss(raw, translit = '', maxWords = 6) {
+  return hwSenses(raw, translit, 1, maxWords)[0] || '';
+}
+
+const PARROT_GENERIC = {
+  place: new Set(['place', 'abode', 'locality', 'spot', 'site', 'location', 'area', 'ground', 'room', 'seat', 'time', 'period', 'season', 'point']),
+  tool: new Set(['tool', 'instrument', 'implement', 'device', 'apparatus', 'utensil']),
+  doer: new Set(['doer', 'agent', 'actor', 'performer', 'maker']),
+  act: new Set(['act', 'action', 'deed', 'state', 'condition', 'instance']),
+  instance: new Set(['act', 'action', 'deed', 'state', 'condition', 'instance']),
+};
+
+function isParrotClause(clause, group) {
+  const set = PARROT_GENERIC[group];
+  if (!set || !clause) return false;
+  const terms = clause.split(/,\s*/).map(t => t.toLowerCase().replace(/^(?:a|an|the)\s+/, '').trim()).filter(Boolean);
+  return terms.length > 0 && terms.every(t => set.has(t));
+}
+
+/**
+ * Selects a concrete dictionary gloss for Decode drills, demoting generic pattern-template
+ * filler ("place, abode, locality" for مَفْعَل) behind concrete later senses when available.
+ */
+export function selectDecodeGloss(raw, translit = '', patternId = '') {
+  const clauses = hwSenses(raw, translit, 4, 6);
+  const rawDef = plain(String(raw || '')).split('│')[0].replace(/\s+/g, ' ').trim().slice(0, 360);
+  if (!clauses.length) return { gloss: '', altSenses: '', isParrot: false, rawDef };
+
+  const group = patternId ? patternById(patternId)?.group : '';
+  const nonParrotIdx = clauses.findIndex(c => !isParrotClause(c, group));
+  let idx = 0;
+  let isParrot = false;
+  if (isParrotClause(clauses[0], group)) {
+    if (nonParrotIdx > 0) idx = nonParrotIdx;
+    else isParrot = true;
+  }
+
+  let gloss = clauses[idx];
+  // If the promoted concrete clause is very short (e.g. "track, trace") and another concrete
+  // clause follows (e.g. "landmark, mark, distinguishing mark"), include its lead sense too.
+  if (idx > 0 && gloss.split(/\s+/).length <= 2 && clauses[idx + 1] && !isParrotClause(clauses[idx + 1], group)) {
+    const nextLead = clauses[idx + 1].split(/,\s*/)[0]?.trim();
+    if (nextLead && (gloss + ', ' + nextLead).split(/\s+/).length <= 5) {
+      gloss = `${gloss}, ${nextLead}`;
+    }
+  }
+  const altSenses = clauses.filter((_, i) => i !== idx).slice(0, 2).join('; ');
+  return { gloss, altSenses, isParrot, rawDef };
 }
 
 /** Every real derivative of a sound root whose pattern we can name, with its dictionary gloss. */
-function patternedFamily(rk) {
+export function patternedFamily(rk) {
   const root = hwRootEntry(rk);
   if (!root || !isSoundTriliteral(rk)) return [];
   const out = [];
@@ -1682,18 +1751,54 @@ function patternedFamily(rk) {
   for (const k of state.kids.get(root[0]) || []) {
     const pid = patternOf(k[6], rk);
     if (!pid || !k[2]) continue;
-    const gloss = hwGloss(stripHead(k), k[6]);
+    const sel = selectDecodeGloss(stripHead(k), k[6], pid);
     const key = pid + '|' + norm(k[1]);
-    if (!gloss || seen.has(key)) continue;
+    if (!sel.gloss || seen.has(key)) continue;
     seen.add(key);
-    out.push({ patternId: pid, word: vocalizeWithPattern(pid, rk) || k[1], bare: k[1], translit: k[6] || '', gloss, kind: 'noun' });
+    out.push({
+      patternId: pid,
+      word: vocalizeWithPattern(pid, rk) || k[1],
+      bare: k[1],
+      translit: k[6] || '',
+      gloss: sel.gloss,
+      altSenses: sel.altSenses,
+      isParrot: sel.isParrot,
+      rawDef: sel.rawDef,
+      kind: 'noun',
+    });
   }
   for (const f of state.formsBy.get(root[0]) || []) {
     const vp = VERB_FORM_PATTERNS[f[1]];
     if (!vp || !f[2] || !f[3]) continue;
-    const gloss = hwGloss(f[3]);
-    if (!gloss) continue;
-    out.push({ patternId: vp.id, word: f[2], bare: f[2].replace(DIAC_RE, ''), translit: '', gloss, kind: 'verb' });
+    const sel = selectDecodeGloss(f[3], '', vp.id);
+    if (!sel.gloss) continue;
+    out.push({
+      patternId: vp.id,
+      word: f[2],
+      bare: f[2].replace(DIAC_RE, ''),
+      translit: '',
+      gloss: sel.gloss,
+      altSenses: sel.altSenses,
+      isParrot: sel.isParrot,
+      rawDef: sel.rawDef,
+      kind: 'verb',
+    });
+  }
+  // Note unvocalized homographs (e.g. مَعْلَم "landmark" vs مُعَلِّم "teacher").
+  const byBare = new Map();
+  for (const d of out) {
+    const bn = norm(d.bare);
+    if (!byBare.has(bn)) byBare.set(bn, []);
+    byBare.get(bn).push(d);
+  }
+  for (const d of out) {
+    const twins = (byBare.get(norm(d.bare)) || []).filter(o => o.patternId !== d.patternId && o.gloss !== d.gloss);
+    if (twins.length) {
+      const pref = twins.find(o => o.patternId.startsWith('mufa') || o.patternId === 'faail') || twins[0];
+      d.homographNote = { word: pref.word, translit: pref.translit, gloss: pref.gloss };
+    } else {
+      d.homographNote = null;
+    }
   }
   return out;
 }
@@ -1723,7 +1828,7 @@ export function decodeStage(patternId) {
   return (sk.reps || 0) >= 2 ? 'solo' : 'guided';
 }
 
-function decodeCandidates({ cards = [], texts = [] } = {}) {
+export function decodeCandidates({ cards = [], texts = [] } = {}) {
   const roots = knownRoots(cards).filter(r => isSoundTriliteral(r)).slice(0, 40);
   const cardWords = new Set(cards.flatMap(c => [norm(c.head || ''), norm(c.w || '')]).filter(Boolean));
   const clicked = new Set(Object.keys(learnDb.words || {}));
@@ -1745,11 +1850,12 @@ function decodeCandidates({ cards = [], texts = [] } = {}) {
       byPattern.set(d.patternId, arr);
     }
   }
-  for (const arr of byPattern.values()) arr.sort((a, b) => (b.inTexts - a.inTexts));
+  const scoreCand = c => (c.inTexts ? 4 : 0) + (c.isParrot ? -2 : 1) + (c.homographNote ? -1 : 0);
+  for (const arr of byPattern.values()) arr.sort((a, b) => scoreCand(b) - scoreCand(a));
   return { roots, byPattern, families, inText };
 }
 
-function buildDecodeItem(cand, ctx) {
+export function buildDecodeItem(cand, ctx) {
   const p = patternById(cand.patternId);
   if (!p) return null;
   const fam = ctx.families.get(cand.root) || [];
@@ -1773,6 +1879,9 @@ function buildDecodeItem(cand, ctx) {
   if (rootWrong.length < 2) return null;
   const patWrong = similarPatterns(cand.patternId, 3);
   const stage = decodeStage(cand.patternId);
+  const hwRoot = hwRootEntry(cand.root);
+  const cleanRootCore = hwRoot ? hwGloss(stripHead(hwRoot), hwRoot[6] || '', 8) : '';
+  const hwHint = hwHintForRoot(cand.root);
   return {
     type: 'decode',
     skillId: `pattern:${cand.patternId}`,
@@ -1785,9 +1894,13 @@ function buildDecodeItem(cand, ctx) {
     translit: cand.translit,
     root: cand.root,
     letters: displayRootLetters([...cand.root].join(' ')),
-    rootCore: hwHintForRoot(cand.root),
+    rootCore: cleanRootCore || hwHint,
+    hwHint,
     pattern: { id: p.id, wazn: p.wazn, tendency: p.tendency, examples: p.examples || [] },
     gloss: cand.gloss,
+    altSenses: cand.altSenses || '',
+    rawDef: cand.rawDef || '',
+    homographNote: cand.homographNote || null,
     sentence: cand.sentence || '',
     inTexts: !!cand.inTexts,
     rootChoices: shuffleChoices([cand.root, ...rootWrong].map(r => ({ key: r, label: displayRootLetters([...r].join(' ')) }))),

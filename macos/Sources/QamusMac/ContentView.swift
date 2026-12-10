@@ -220,6 +220,27 @@ struct ContentView: View {
                 }
             }
         }
+        // Desk: fetch or generate cached semantic bridge (root + wazn → derived meaning) for Learn Decode cards.
+        .onChange(of: webBridge.decodeBridgeRequest) { _, req in
+            guard let req else { return }
+            ai.decodeBridgeService.requestBridge(
+                key: req.key,
+                word: req.word,
+                root: req.root,
+                letters: req.letters,
+                patternId: req.patternId,
+                patternWazn: req.patternWazn,
+                patternTendency: req.patternTendency,
+                rootHint: req.rootHint,
+                entryDef: req.entryDef,
+                ai: ai
+            ) { bridge in
+                if let data = try? JSONEncoder().encode(bridge),
+                   let json = String(data: data, encoding: .utf8) {
+                    webBridge.deliverDecodeBridge(key: req.key, json: json)
+                }
+            }
+        }
         // Desk: inline user edits to the "Reading:" bar persist and immediately invalidate stale clauses.
         .onChange(of: webBridge.setContextRequest) { _, req in
             guard let req else { return }
