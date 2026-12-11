@@ -225,13 +225,16 @@ enum VisionOCRService {
             throw VisionOCRError.invalidImage
         }
 
+        let activeKeepAlive = ScholarAIEngine.configuredOllamaKeepAlive
+        let secondaryKeepAlive = activeKeepAlive == "0" ? "0" : "2m"
+
         switch mode {
         case .hybridVisual:
             // Best accuracy: 2× Apple Vision gives exact classical spelling baseline, then multimodal
             // gemma3:12b visually checks the actual pixels to fix ornate brackets (﴿أَلَمْ تَرَ﴾) & harakat!
             let visionDraft = try? await recognizeWithAppleVision(cgImage: cg)
             let vModel = activeModelSupportsVision ? activeModel : visionFallbackModel
-            let keepAlive = (vModel == activeModel) ? "30m" : "2m"
+            let keepAlive = (vModel == activeModel) ? activeKeepAlive : secondaryKeepAlive
             do {
                 let verified = try await recognizeWithOllama(
                     cgImage: cg,
@@ -258,7 +261,7 @@ enum VisionOCRService {
                         ollamaBaseURL: ollamaBaseURL,
                         model: activeModel,
                         ocrDraft: draft,
-                        keepAlive: "30m"
+                        keepAlive: activeKeepAlive
                     )
                     return (verified, "Apple Vision + \(activeModel)")
                 } else {
@@ -268,7 +271,7 @@ enum VisionOCRService {
                         ollamaBaseURL: ollamaBaseURL,
                         model: vModel,
                         ocrDraft: nil,
-                        keepAlive: (vModel == activeModel) ? "30m" : "2m"
+                        keepAlive: (vModel == activeModel) ? activeKeepAlive : secondaryKeepAlive
                     )
                     return (text, "AI Vision · \(vModel)")
                 }
@@ -287,7 +290,7 @@ enum VisionOCRService {
                     ollamaBaseURL: ollamaBaseURL,
                     model: vModel,
                     ocrDraft: nil,
-                    keepAlive: (vModel == activeModel) ? "30m" : "2m"
+                    keepAlive: (vModel == activeModel) ? activeKeepAlive : secondaryKeepAlive
                 )
                 return (text, "AI Vision · \(vModel)")
             } catch {
@@ -344,7 +347,7 @@ enum VisionOCRService {
         ollamaBaseURL: String,
         model: String,
         ocrDraft: String?,
-        keepAlive: String = "30m"
+        keepAlive: String = ScholarAIEngine.configuredOllamaKeepAlive
     ) async throws -> String {
         var b64Image: String?
         if let cgImage {
@@ -362,6 +365,7 @@ enum VisionOCRService {
         guard let url = URL(string: "\(base)/api/chat") else {
             throw VisionOCRError.aiServerUnavailable("Invalid Ollama URL.")
         }
+        ScholarAIEngine.recordOllamaModelUsed(model, baseURL: base)
 
         var req = URLRequest(url: url)
         req.httpMethod = "POST"

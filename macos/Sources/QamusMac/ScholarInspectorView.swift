@@ -777,6 +777,61 @@ struct EngineSettingsPopoverView: View {
                             .font(.caption)
                             .help("Lets Qwen3/3.5 verify passive vs. active voice and iʿrāb before emitting the card (slightly slower, sharper syntax).")
                     }
+
+                    if ai.isOllamaEndpoint {
+                        Divider()
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("Unload after inactivity")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Picker("Unload after inactivity", selection: $ai.ollamaKeepAlive) {
+                                    Text("Immediately").tag("0")
+                                    Text("2 min").tag("2m")
+                                    Text("5 min").tag("5m")
+                                    Text("10 min").tag("10m")
+                                    Text("15 min").tag("15m")
+                                    Text("30 min").tag("30m")
+                                }
+                                .labelsHidden()
+                                .pickerStyle(.menu)
+                                .controlSize(.small)
+                            }
+
+                            Toggle("Unload model when Qamus quits", isOn: $ai.unloadOllamaOnQuit)
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                                .font(.caption)
+                                .help("Sends keep_alive: 0 to Ollama when Qamus closes or your Mac sleeps so weights leave RAM right away.")
+
+                            HStack(spacing: 8) {
+                                Button {
+                                    ai.unloadOllamaModelsNow()
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        if ai.isUnloadingOllama {
+                                            ProgressView().controlSize(.mini)
+                                        } else {
+                                            Image(systemName: "memorychip")
+                                        }
+                                        Text("Unload from RAM now")
+                                    }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .disabled(ai.isUnloadingOllama)
+
+                                if !ai.ollamaUnloadNotice.isEmpty {
+                                    Text(ai.ollamaUnloadNotice)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

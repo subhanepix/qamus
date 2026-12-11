@@ -302,10 +302,11 @@ final class DecodeBridgeService {
         \(context.joined(separator: "\n\n"))
         """
 
+        ScholarAIEngine.recordOllamaModelUsed(model, baseURL: ollamaBaseURL)
         var payload: [String: Any] = [
             "model": model,
             "stream": false,
-            "keep_alive": "30m",
+            "keep_alive": ScholarAIEngine.configuredOllamaKeepAlive,
             "format": "json",
             "options": [
                 "temperature": 0,

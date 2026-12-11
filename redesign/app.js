@@ -2901,6 +2901,52 @@ function applyPdfSheetAppearance() {
   if (zl) zl.textContent = `${z}%`;
 }
 
+const booksUi = { renaming: '' };
+
+function commitBookRename(bookId, newTitle) {
+  const trimmed = String(newTitle || '').trim().slice(0, 140);
+  const b = pdfBooks.find(x => x.id === bookId);
+  if (!b || !trimmed || trimmed === b.title) return false;
+  b.title = trimmed;
+  if (curBook && curBook.book.id === bookId) {
+    curBook.book.title = trimmed;
+  }
+  post({ type: 'renameBook', bookId, title: trimmed });
+  toast('Book renamed');
+  return true;
+}
+
+function renderBookBarCrumbs() {
+  if (!curBook) return;
+  const book = curBook.book;
+  const crumbs = $('#crumbs');
+  if (!crumbs) return;
+  if (curBook.renaming) {
+    crumbs.innerHTML = `<input type="text" class="field book-bar-rename" id="book-bar-rename" value="${esc(book.title)}" dir="auto" maxlength="140" aria-label="Rename book">`;
+    const rn = $('#book-bar-rename');
+    if (rn) {
+      rn.focus();
+      rn.select();
+      let handled = false;
+      const done = save => {
+        if (handled || !curBook || !curBook.renaming) return;
+        handled = true;
+        curBook.renaming = false;
+        if (save) commitBookRename(book.id, rn.value);
+        renderBookBarCrumbs();
+      };
+      rn.onkeydown = e => {
+        if (e.key === 'Enter') { e.preventDefault(); done(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); done(false); }
+      };
+      rn.onblur = () => done(true);
+    }
+    return;
+  }
+  const ar = isAr(book.title);
+  crumbs.innerHTML = `<h1${ar ? ' lang="ar"' : ''}>${esc(book.title)}</h1><button type="button" class="icon-btn sm book-bar-edit" data-act="rename-cur-book" title="Rename book" aria-label="Rename ${esc(book.title)}">${ICON.edit}</button>`;
+}
+
 async function renderBooks() {
   curText = null;
   curBook = null;
@@ -2926,19 +2972,45 @@ async function renderBooks() {
     const pct = Math.max(1, Math.min(100, Math.round((b.lastPage / Math.max(1, b.pageCount)) * 100)));
     const ar = isAr(b.title);
     const vCount = (b.verifiedPages || []).length;
+    const isRenaming = booksUi.renaming === b.id;
     return `<article class="book-card" data-go="#/book/${encodeURIComponent(b.id)}/${b.lastPage || 1}" tabindex="0">
       <div class="book-cover">${b.hasCover ? `<img src="/api/books/${encodeURIComponent(b.id)}/cover" alt="" loading="lazy">` : `<span class="ar" lang="ar" style="font-size:20px;line-height:1.7;padding:0 16px;text-align:center;color:var(--ink-2)">${esc(b.title)}</span>`}</div>
       <div class="book-info">
-        <h3 class="book-title"${ar ? ' lang="ar"' : ''}>${esc(b.title)}</h3>
+        ${isRenaming
+          ? `<input type="text" class="field book-rename-input" id="bk-rename" value="${esc(b.title)}" dir="auto" maxlength="140" aria-label="Rename book">`
+          : `<h3 class="book-title"${ar ? ' lang="ar"' : ''}>${esc(b.title)}</h3>`}
         <div class="book-meta">Page ${b.lastPage || 1} of ${b.pageCount}${vCount ? ` · ${vCount} verified` : ''}</div>
         <div class="book-prog"><i style="width:${pct}%"></i></div>
         <div class="book-foot">
           <span class="muted">${ago(b.lastOpenedAt || b.addedAt)}</span>
-          <button type="button" class="icon-btn sm danger" data-act="delete-book" data-id="${esc(b.id)}" title="Remove book from library">${ICON.trash}</button>
+          <span class="book-actions">
+            <button type="button" class="icon-btn sm" data-act="rename-book" data-id="${esc(b.id)}" title="Rename book" aria-label="Rename ${esc(b.title)}">${ICON.edit}</button>
+            <button type="button" class="icon-btn sm danger" data-act="delete-book" data-id="${esc(b.id)}" title="Remove book from library" aria-label="Remove ${esc(b.title)}">${ICON.trash}</button>
+          </span>
         </div>
       </div>
     </article>`;
   }).join('')}</div></div>`;
+
+  const rn = $('#bk-rename');
+  if (rn) {
+    rn.focus();
+    rn.select();
+    let handled = false;
+    const done = save => {
+      if (handled || !booksUi.renaming) return;
+      handled = true;
+      const bid = booksUi.renaming;
+      booksUi.renaming = '';
+      if (save) commitBookRename(bid, rn.value);
+      renderBooks();
+    };
+    rn.onkeydown = e => {
+      if (e.key === 'Enter') { e.preventDefault(); done(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); done(false); }
+    };
+    rn.onblur = () => done(true);
+  }
 }
 
 async function renderBookReader(arg) {
@@ -2959,7 +3031,7 @@ async function renderBookReader(arg) {
   const outline = prevSameBook ? curBook.outline : null;
   const tocOpen = prevSameBook ? curBook.tocOpen : false;
 
-  curBook = { book, page: reqPage, overlay: null, outline, tocOpen, verifying: false };
+  curBook = { book, page: reqPage, overlay: null, outline, tocOpen, verifying: false, renaming: false };
   book.lastPage = reqPage;
   book.lastOpenedAt = Date.now();
   post({ type: 'bookProgress', bookId: book.id, page: reqPage });
@@ -2992,6 +3064,7 @@ async function renderBookReader(arg) {
      <button type="button" class="btn ghost sm" data-act="toggle-focus" title="Focus Mode (⌘\\)">${ICON.expand}<span class="lbl">Focus</span></button>`,
     isAr(book.title)
   );
+  renderBookBarCrumbs();
 
   const bookCtxKey = `book:${book.id}:${reqPage}`;
   readingCtxEditing = false;
@@ -4609,6 +4682,12 @@ document.addEventListener('click', e => {
     if (b && confirm(`Remove “${b.title}” from your Qamus library?`)) {
       post({ type: 'deleteBook', bookId: bid });
     }
+  } else if (act === 'rename-book') {
+    booksUi.renaming = a.dataset.id || '';
+    renderBooks();
+  } else if (act === 'rename-cur-book' && curBook) {
+    curBook.renaming = true;
+    renderBookBarCrumbs();
   } else if (act === 'pdf-prev' && curBook && curBook.page > 1) {
     go(`#/book/${encodeURIComponent(curBook.book.id)}/${curBook.page - 1}`);
   } else if (act === 'pdf-next' && curBook && curBook.page < curBook.book.pageCount) {
@@ -5253,6 +5332,13 @@ window.qamus = {
   onBooksChanged() {
     refreshBooks().then(() => {
       if (route().name === 'books') renderBooks();
+      else if (route().name === 'book' && curBook) {
+        const updated = pdfBooks.find(b => b.id === curBook.book.id);
+        if (updated) {
+          curBook.book = updated;
+          if (!curBook.renaming) renderBookBarCrumbs();
+        }
+      }
     });
   },
   onBookPageVerified(bookId, page, overlay) {

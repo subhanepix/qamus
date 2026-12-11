@@ -186,6 +186,26 @@ final class PDFBookStore: @unchecked Sendable {
         try? fm.removeItem(at: Self.booksDirectoryURL.appendingPathComponent("\(id)_pages"))
     }
 
+    static func applyRename(_ title: String, to books: inout [PDFBookMeta], id: String) -> PDFBookMeta? {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty, !trimmed.isEmpty,
+              let idx = books.firstIndex(where: { $0.id == id }) else { return nil }
+        books[idx].title = trimmed
+        return books[idx]
+    }
+
+    @discardableResult
+    func renameBook(id: String, title: String) -> PDFBookMeta? {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty, !trimmed.isEmpty else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        var all = loadLibraryUnlocked()
+        guard let updated = Self.applyRename(trimmed, to: &all, id: id) else { return nil }
+        saveLibraryUnlocked(all)
+        return updated
+    }
+
     func updateProgress(bookId: String, page: Int) {
         lock.lock()
         var all = loadLibraryUnlocked()

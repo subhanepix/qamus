@@ -456,6 +456,20 @@ struct QamusWebView: NSViewRepresentable {
                             self.controller.notifyBooksChanged()
                         }
                     }
+                case "renameBook":
+                    let bookId = dict["bookId"] as? String ?? ""
+                    let title = (dict["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !bookId.isEmpty, !title.isEmpty else { return }
+                    Task {
+                        let renamed = await Task.detached(priority: .utility) {
+                            PDFBookStore.shared.renameBook(id: bookId, title: title) != nil
+                        }.value
+                        if renamed {
+                            await MainActor.run {
+                                self.controller.notifyBooksChanged()
+                            }
+                        }
+                    }
                 case "bookProgress":
                     let bookId = dict["bookId"] as? String ?? ""
                     let page = dict["page"] as? Int ?? 1

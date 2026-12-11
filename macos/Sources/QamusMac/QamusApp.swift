@@ -8,6 +8,7 @@ struct QamusMacApp: App {
     @State private var webBridge = WebBridgeController()
     @State private var ai = ScholarAIEngine()
     @State private var scanDock = ScanDockStore()
+    @State private var sleepObserver: NSObjectProtocol?
     // The Desk has its own inspector (with the AI card); the native panel stays one ⌘I away for engine settings.
     @State private var showInspector = QamusUI.saved == .classic
     @State private var showScanDock = false
@@ -54,6 +55,22 @@ struct QamusMacApp: App {
                     .onAppear {
                         appDelegate.onTerminate = {
                             ai.camelClient.stop()
+                            if ai.unloadOllamaOnQuit {
+                                ai.unloadLoadedOllamaModels(synchronously: true)
+                            }
+                        }
+                        if sleepObserver == nil {
+                            sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                                forName: NSWorkspace.willSleepNotification,
+                                object: nil,
+                                queue: .main
+                            ) { _ in
+                                Task { @MainActor in
+                                    if ai.unloadOllamaOnQuit {
+                                        ai.unloadLoadedOllamaModels(synchronously: true)
+                                    }
+                                }
+                            }
                         }
                         if let webRootURL {
                             ai.loadMorphology(from: webRootURL)

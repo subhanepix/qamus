@@ -9,12 +9,77 @@ enum AIBackendMode: String, CaseIterable, Identifiable, Codable {
     var id: String { rawValue }
 }
 
+private final class OllamaModelTracker: @unchecked Sendable {
+    private let lock = NSLock()
+    private var modelsByBaseURL: [String: Set<String>] = [:]
+
+    func record(model: String, baseURL: String) {
+        let cleanModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanBase = ScholarAIEngine.normalizeOllamaBaseURL(baseURL)
+        guard !cleanModel.isEmpty, !cleanBase.isEmpty else { return }
+        lock.lock()
+        modelsByBaseURL[cleanBase, default: []].insert(cleanModel)
+        lock.unlock()
+    }
+
+    func models(for baseURL: String) -> [String] {
+        let cleanBase = ScholarAIEngine.normalizeOllamaBaseURL(baseURL)
+        lock.lock()
+        let result = Array(modelsByBaseURL[cleanBase] ?? []).sorted()
+        lock.unlock()
+        return result
+    }
+}
+
 @MainActor
 @Observable
 final class ScholarAIEngine {
     /// Unified Ollama context size shared across grammar, OCR, streaming, page brief, and pre-warm
     /// so Ollama never evicts & reloads `gemma4:26b` due to a `num_ctx` mismatch between requests.
     nonisolated static let sharedOllamaNumCtx = 8192
+    nonisolated static let ollamaKeepAliveDefaultsKey = "qamus.ai.ollamaKeepAlive"
+    nonisolated static let unloadOllamaOnQuitDefaultsKey = "qamus.ai.unloadOllamaOnQuit"
+    nonisolated static let validOllamaKeepAlives = ["0", "2m", "5m", "10m", "15m", "30m"]
+    private nonisolated static let ollamaTracker = OllamaModelTracker()
+
+    nonisolated static var configuredOllamaKeepAlive: String {
+        let raw = (UserDefaults.standard.string(forKey: ollamaKeepAliveDefaultsKey) ?? "5m")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return validOllamaKeepAlives.contains(raw) ? raw : "5m"
+    }
+
+    nonisolated static func normalizeOllamaBaseURL(_ raw: String) -> String {
+        raw.replacingOccurrences(of: "/v1/chat/completions", with: "")
+            .replacingOccurrences(of: "/api/chat", with: "")
+            .replacingOccurrences(of: "/api/generate", with: "")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+    }
+
+    nonisolated static func recordOllamaModelUsed(_ model: String, baseURL: String) {
+        ollamaTracker.record(model: model, baseURL: baseURL)
+    }
+
+    nonisolated static func loadedOllamaModels(baseURL: String) -> [String] {
+        ollamaTracker.models(for: baseURL)
+    }
+
+    nonisolated static func makeOllamaUnloadRequest(baseURL: String, model: String) -> URLRequest? {
+        let cleanModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanBase = normalizeOllamaBaseURL(baseURL)
+        guard !cleanModel.isEmpty,
+              cleanBase.hasPrefix("http://") || cleanBase.hasPrefix("https://"),
+              let url = URL(string: "\(cleanBase)/api/generate") else { return nil }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.timeoutInterval = 3.0
+        let body: [String: Any] = [
+            "model": cleanModel,
+            "keep_alive": 0
+        ]
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        return req
+    }
 
     var backendMode: AIBackendMode {
         didSet { UserDefaults.standard.set(backendMode.rawValue, forKey: "qamus.mac.ai.backend") }
@@ -31,6 +96,21 @@ final class ScholarAIEngine {
     var enableGrammarReasoning: Bool {
         didSet { UserDefaults.standard.set(enableGrammarReasoning, forKey: "qamus.mac.ai.reasoning") }
     }
+    var ollamaKeepAlive: String {
+        didSet {
+            let cleaned = Self.validOllamaKeepAlives.contains(ollamaKeepAlive) ? ollamaKeepAlive : "5m"
+            if cleaned != ollamaKeepAlive {
+                ollamaKeepAlive = cleaned
+                return
+            }
+            UserDefaults.standard.set(cleaned, forKey: Self.ollamaKeepAliveDefaultsKey)
+        }
+    }
+    var unloadOllamaOnQuit: Bool {
+        didSet { UserDefaults.standard.set(unloadOllamaOnQuit, forKey: Self.unloadOllamaOnQuitDefaultsKey) }
+    }
+    var isUnloadingOllama = false
+    var ollamaUnloadNotice = ""
 
     var availableOllamaModels: [String] = []
     /// Cached `/api/show` vision capability map so Ollama's live metadata drives vision detection.
@@ -128,6 +208,12 @@ final class ScholarAIEngine {
             self.enableGrammarReasoning = UserDefaults.standard.bool(forKey: "qamus.mac.ai.reasoning")
         } else {
             self.enableGrammarReasoning = false
+        }
+        self.ollamaKeepAlive = Self.configuredOllamaKeepAlive
+        if UserDefaults.standard.object(forKey: Self.unloadOllamaOnQuitDefaultsKey) != nil {
+            self.unloadOllamaOnQuit = UserDefaults.standard.bool(forKey: Self.unloadOllamaOnQuitDefaultsKey)
+        } else {
+            self.unloadOllamaOnQuit = true
         }
     }
 
@@ -347,9 +433,89 @@ final class ScholarAIEngine {
         }
     }
 
+    /// Unloads tracked + active Ollama models immediately (`keep_alive: 0`) on quit/sleep.
+    func unloadLoadedOllamaModels(synchronously: Bool) {
+        guard backendMode == .localOpenAI, isOllamaEndpoint else { return }
+        let base = ollamaBaseURL
+        var models = Set(Self.loadedOllamaModels(baseURL: base))
+        let active = localModelName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !active.isEmpty { models.insert(active) }
+        guard !models.isEmpty else { return }
+
+        let requests = models.compactMap { Self.makeOllamaUnloadRequest(baseURL: base, model: $0) }
+        guard !requests.isEmpty else { return }
+
+        if synchronously {
+            let group = DispatchGroup()
+            for req in requests {
+                group.enter()
+                URLSession.shared.dataTask(with: req) { _, _, _ in
+                    group.leave()
+                }.resume()
+            }
+            _ = group.wait(timeout: .now() + 1.8)
+        } else {
+            unloadOllamaModelsNow()
+        }
+    }
+
+    /// Queries `/api/ps` (plus tracked models) and evicts loaded Ollama models from RAM immediately.
+    func unloadOllamaModelsNow() {
+        guard backendMode == .localOpenAI, isOllamaEndpoint, !isUnloadingOllama else { return }
+        isUnloadingOllama = true
+        ollamaUnloadNotice = ""
+        let base = ollamaBaseURL
+        let tracked = Set(Self.loadedOllamaModels(baseURL: base))
+        let active = localModelName.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        Task {
+            defer { self.isUnloadingOllama = false }
+            var candidateModels = tracked
+            if !active.isEmpty { candidateModels.insert(active) }
+
+            if let psURL = URL(string: "\(base)/api/ps") {
+                var psReq = URLRequest(url: psURL)
+                psReq.timeoutInterval = 2.0
+                if let (data, resp) = try? await URLSession.shared.data(for: psReq),
+                   let http = resp as? HTTPURLResponse,
+                   (200...299).contains(http.statusCode),
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let loaded = json["models"] as? [[String: Any]] {
+                    for entry in loaded {
+                        if let name = (entry["name"] as? String) ?? (entry["model"] as? String), !name.isEmpty {
+                            candidateModels.insert(name)
+                        }
+                    }
+                }
+            }
+
+            guard !candidateModels.isEmpty else {
+                self.ollamaUnloadNotice = "No Ollama models to unload."
+                return
+            }
+
+            var unloaded = 0
+            for model in candidateModels.sorted() {
+                guard let req = Self.makeOllamaUnloadRequest(baseURL: base, model: model) else { continue }
+                if let (_, resp) = try? await URLSession.shared.data(for: req),
+                   let http = resp as? HTTPURLResponse,
+                   (200...299).contains(http.statusCode) {
+                    unloaded += 1
+                }
+            }
+
+            self.didPrewarmThisSession = false
+            self.ollamaUnloadNotice = unloaded > 0
+                ? "Unloaded \(unloaded) model\(unloaded == 1 ? "" : "s") from RAM."
+                : "Ollama server is not running."
+        }
+    }
+
     /// Two one-token requests with the word-analysis system message (see `prewarmModelIfNeeded`). The eval runner
     /// calls it too, so its first case starts like a click after the app's launch pre-warm.
     nonisolated static func seedPromptCache(url: URL, model: String, system: String, sendThinkFalse: Bool) async {
+        recordOllamaModelUsed(model, baseURL: url.absoluteString)
+        let keepAlive = configuredOllamaKeepAlive
         for (i, userText) in ["hi", "ok"].enumerated() {
             var req = URLRequest(url: url)
             req.httpMethod = "POST"
@@ -358,7 +524,7 @@ final class ScholarAIEngine {
             var body: [String: Any] = [
                 "model": model,
                 "stream": false,
-                "keep_alive": "30m",
+                "keep_alive": keepAlive,
                 "options": [
                     "temperature": 0,
                     "num_ctx": ScholarAIEngine.sharedOllamaNumCtx,
@@ -584,6 +750,7 @@ final class ScholarAIEngine {
         guard let url = URL(string: "\(ollamaBaseURL)/api/chat") else {
             throw NSError(domain: "QamusAI", code: 2, userInfo: [NSLocalizedDescriptionKey: "Invalid Ollama URL."])
         }
+        Self.recordOllamaModelUsed(localModelName, baseURL: ollamaBaseURL)
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -591,7 +758,7 @@ final class ScholarAIEngine {
         var body: [String: Any] = [
             "model": localModelName,
             "stream": false,
-            "keep_alive": "30m",
+            "keep_alive": ollamaKeepAlive,
             "options": ["temperature": 0, "seed": 7, "num_ctx": Self.sharedOllamaNumCtx, "num_predict": maxTokens],
             "messages": messages
         ]
@@ -799,10 +966,11 @@ final class ScholarAIEngine {
             options["num_predict"] = 600
         }
 
+        Self.recordOllamaModelUsed(localModelName, baseURL: ollamaBaseURL)
         var body: [String: Any] = [
             "model": localModelName,
             "stream": wantsStream,
-            "keep_alive": "30m",
+            "keep_alive": ollamaKeepAlive,
             "options": options,
             "messages": [
                 ["role": "system", "content": systemContent],
@@ -1179,10 +1347,11 @@ final class ScholarAIEngine {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.timeoutInterval = 120
 
+        Self.recordOllamaModelUsed(localModelName, baseURL: ollamaBaseURL)
         var body: [String: Any] = [
             "model": localModelName,
             "stream": true,
-            "keep_alive": "30m",
+            "keep_alive": ollamaKeepAlive,
             "options": [
                 "temperature": 0.25,
                 "num_ctx": Self.sharedOllamaNumCtx

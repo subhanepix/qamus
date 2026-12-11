@@ -378,6 +378,61 @@ enum SelfTest {
         check(DecodeBridgeService.parseBridgeJSON(#"{"bestSense": "desk", "bridge": "   "}"#) == nil,
               "parseBridgeJSON rejects empty bridge")
 
+        // Ollama keep_alive default, fallback, & unload request construction
+        let prevKeepAlive = UserDefaults.standard.object(forKey: ScholarAIEngine.ollamaKeepAliveDefaultsKey)
+        UserDefaults.standard.removeObject(forKey: ScholarAIEngine.ollamaKeepAliveDefaultsKey)
+        check(ScholarAIEngine.configuredOllamaKeepAlive == "5m",
+              "Ollama keep_alive defaults to 5m")
+        UserDefaults.standard.set("bogus", forKey: ScholarAIEngine.ollamaKeepAliveDefaultsKey)
+        check(ScholarAIEngine.configuredOllamaKeepAlive == "5m",
+              "invalid Ollama keep_alive falls back to 5m")
+        UserDefaults.standard.set("2m", forKey: ScholarAIEngine.ollamaKeepAliveDefaultsKey)
+        check(ScholarAIEngine.configuredOllamaKeepAlive == "2m",
+              "valid Ollama keep_alive setting is respected")
+        if let prevKeepAlive {
+            UserDefaults.standard.set(prevKeepAlive, forKey: ScholarAIEngine.ollamaKeepAliveDefaultsKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: ScholarAIEngine.ollamaKeepAliveDefaultsKey)
+        }
+
+        if let unloadReq = ScholarAIEngine.makeOllamaUnloadRequest(
+            baseURL: "http://127.0.0.1:11434/v1/chat/completions",
+            model: "gemma4:26b"
+        ),
+           let bodyData = unloadReq.httpBody,
+           let bodyObj = try? JSONSerialization.jsonObject(with: bodyData) as? [String: Any] {
+            check(unloadReq.url?.absoluteString == "http://127.0.0.1:11434/api/generate"
+                  && unloadReq.httpMethod == "POST"
+                  && (bodyObj["model"] as? String) == "gemma4:26b"
+                  && (bodyObj["keep_alive"] as? Int) == 0,
+                  "makeOllamaUnloadRequest targets /api/generate with keep_alive: 0")
+        } else {
+            check(false, "makeOllamaUnloadRequest constructs valid request")
+        }
+
+        // PDFBookStore book rename logic (valid trim + whitespace/missing rejection)
+        var mockBooks = [
+            PDFBookMeta(
+                id: "b1",
+                title: "Old Book Title",
+                filename: "old.pdf",
+                pageCount: 10,
+                lastPage: 1,
+                addedAt: 1,
+                lastOpenedAt: 1,
+                hasCover: false,
+                verifiedPages: []
+            )
+        ]
+        check(PDFBookStore.applyRename("   \n ", to: &mockBooks, id: "b1") == nil
+              && mockBooks[0].title == "Old Book Title",
+              "applyRename rejects blank/whitespace titles")
+        let renamedMeta = PDFBookStore.applyRename("  تفسير الجلالين  ", to: &mockBooks, id: "b1")
+        check(renamedMeta?.title == "تفسير الجلالين" && mockBooks[0].title == "تفسير الجلالين",
+              "applyRename trims and updates book title")
+        check(PDFBookStore.applyRename("Missing", to: &mockBooks, id: "nope") == nil,
+              "applyRename returns nil for unknown book id")
+
         print(failures == 0 ? "\nself-test: all passed" : "\nself-test: \(failures) failed")
         return failures == 0
     }
