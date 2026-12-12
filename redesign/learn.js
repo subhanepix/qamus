@@ -2902,6 +2902,7 @@ export function getRootFormsSummary(rid, highlightForm = '') {
     wazn: VERB_PATTERNS[f[1]]?.wazn || '',
     sense: VERB_PATTERNS[f[1]]?.sense || '',
     gloss: f[3] ? hwGloss(f[3], '', 8) : '',
+    html: f[3] || '',
     active: highlightForm && highlightForm.toUpperCase() === f[1],
   }));
 }

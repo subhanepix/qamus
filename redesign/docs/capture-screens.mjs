@@ -437,6 +437,15 @@ async function waitStable(page) {
 
 async function run() {
   const { server, port } = await startServer();
+  // --serve keeps the sample app running for webkit-shots.swift, which fetches the seed script from disk.
+  if (args.includes('--serve')) {
+    const seeds = {};
+    for (const theme of themeList) await seedAppState({ evaluate: (fn, arg) => { seeds[theme] = `await (${fn})(${JSON.stringify(arg)});`; } }, theme, false);
+    fs.mkdirSync(outBase, { recursive: true });
+    for (const theme of themeList) fs.writeFileSync(path.join(outBase, `seed-${theme}.js`), seeds[theme]);
+    console.log(`http://127.0.0.1:${port}/redesign/`);
+    return;
+  }
   const baseURL = `http://127.0.0.1:${port}/redesign/`;
   const browser = await chromium.launch({ headless: true });
   const errors = [];

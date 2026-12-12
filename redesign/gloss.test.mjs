@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tidy, splitHead, cleanGloss, vowelFormI, roleEnglish, vowelWord, translit, firstSenses, wordKind, spellOut, vowelPhrase, vowelSmall, senseLine, presentI } from './gloss.js';
+import { tidy, splitHead, cleanGloss, vowelFormI, roleEnglish, vowelWord, translit, firstSenses, wordKind, spellOut, vowelPhrase, vowelSmall, senseLine, sayPhrase, presentI } from './gloss.js';
 
 test('splits the apparatus from the meaning', () => {
   assert.deepEqual(splitHead('kitāb pl. كتب kutub piece of writing, record', 'kitāb'), ['kitāb pl. كتب kutub', 'piece of writing, record']);
@@ -87,4 +87,16 @@ test('one line for a word with several senses names each of them', () => {
 
 test('small words in a phrase carry their only vowels', () => {
   assert.equal(vowelSmall(['كَتَبَ', 'على', 'نفسه', 'ان']).join(' '), 'كَتَبَ عَلَى نَفْسِهِ أَنْ');
+});
+
+test('a causative keeps the person it acts on', () => {
+  assert.equal(cleanGloss('to make (ه s.o.) write'), 'to make someone write');
+  assert.equal(cleanGloss('to inform (ه s.o., ب of s.th.), notify'), 'to inform, notify');
+});
+
+test('a fully vowelled phrase can be read out, anything less cannot', () => {
+  assert.equal(sayPhrase(['كَتَبَ', 'كِتَابَهُ']), 'kataba kitābahū');
+  assert.equal(sayPhrase(['كَتَبَ', 'عَلَى', 'نَفْسِهِ', 'أَنْ']), 'kataba ‘alā nafsihī an');
+  assert.equal(sayPhrase(['كِتَاب', 'الطَّلَاق']), 'kitāb aṭ-ṭalāq');
+  assert.equal(sayPhrase(['ذَهَبَ', 'وجاء']), '');
 });

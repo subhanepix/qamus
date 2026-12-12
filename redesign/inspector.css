@@ -25,6 +25,7 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .hw-tr { color: var(--ink-2); }
 .fact-root { color: var(--ink-2); border-radius: var(--r-xs); }
 .fact-root .ar { margin-left: 4px; unicode-bidi: isolate; }
+.fact-n { margin-left: 10px; color: var(--ink-3); }
 .fact-root svg { width: 11px; height: 11px; margin-left: 3px; color: var(--ink-3); stroke-width: 2; }
 .fact-root:hover { color: var(--ink-1); }
 .fact-root:hover svg { color: currentColor; }
@@ -37,7 +38,8 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .hw-here { min-height: 66px; margin-top: var(--sp-5); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--mark-soft); }
 .hw-here h3 { font-size: var(--text-sm); font-weight: 400; color: var(--ink-2); }
 .hw-here p { font-size: var(--text-md); font-weight: 600; line-height: var(--lh-ui); }
-.hw-here.wait { background: var(--fill-1); }
+.hw-here.wait, .hw-here.off { background: var(--fill-1); }
+.hw-here.off p { font-size: var(--text-base); font-weight: 400; color: var(--ink-2); }
 .hw-here.wait .skel { margin: 5px 0 4px; background: var(--fill-3); }
 .hw-answers { margin-top: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-5); }
 .answer-head, .entry-h { display: flex; align-items: baseline; gap: 8px; min-height: 26px; }
@@ -72,13 +74,16 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .entry-view .phrases li:has(.ph-ar)::before { top: calc(0.82em + 4px); }
 .phrases summary::-webkit-details-marker, .phrases details[open] > summary { display: none; }
 .answer.clamp:not(.open) .senses + .phrases { display: none; }
-.def.answer-forms { margin-bottom: 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-5); line-height: 1.8; font-size: var(--text-sm); color: var(--ink-2); }
-.answer-forms i { margin-right: 2px; font-style: normal; color: var(--ink-3); }
+.def.answer-forms { margin-bottom: 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-5); line-height: 30px; font-size: var(--text-sm); color: var(--ink-2); }
+.answer-forms i { margin-right: 8px; font-style: normal; color: var(--ink-3); }
 .pr { margin-right: 14px; white-space: nowrap; }
 .answer-forms .ar, .answer-forms [lang="ar"] { margin: 0 4px 0 6px; font-size: 19px; color: var(--ink-1); }
+.answer-forms .pr > :first-child { margin-left: 0; }
 .entry-view .answer-forms { margin: 2px 0 var(--sp-2); font-size: var(--text-base); }
 .entry-view .answer-forms .ar, .entry-view .answer-forms [lang="ar"] { font-size: 21px; }
 .senses li { position: relative; padding: 2px 0; text-wrap: pretty; } /* the dot hangs in the margin, so every meaning starts on one edge */
+.def > .senses li:has(> .ph-ar:first-child) { padding-top: 7px; } /* room for the vowels above */
+.def > .senses li:has(> .ph-ar:first-child)::before { margin-top: 5px; }
 .senses li::before { content: ""; position: absolute; left: -11px; top: 0.82em; width: 4px; height: 4px; border-radius: 50%; background: var(--ink-4); }
 .answer.clamp:not(.open) .senses li:nth-child(n + 5) { display: none; }
 .answer.clamp:not(.open) .def:not(.answer-forms):not(:has(.senses)) { display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
@@ -162,7 +167,7 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 /* ---------- Think first: recall gate and study mode ---------- */
 .gate { margin-top: var(--sp-5); padding-top: var(--sp-5); border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
 .gate h3 { font-size: var(--text-md); font-weight: 600; }
-.gate h4 { font-size: var(--text-base); font-weight: 510; margin-top: var(--sp-2); }
+.gate h4 { font-size: var(--text-base); font-weight: 500; margin-top: var(--sp-2); }
 .gate > .link { justify-self: start; color: var(--ink-3); }
 .gate .ar { font-size: 22px; line-height: 1.5; }
 .gate-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
@@ -182,7 +187,7 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .gate .btn.ghost kbd { margin-left: 3px; padding: 0 5px; background: var(--fill-1); opacity: 1; }
 .root-form { display: flex; gap: var(--sp-2); }
 .root-inp { flex: 1; min-width: 0; width: 100%; height: 44px; font-family: var(--ar); font-size: 24px; text-align: center; letter-spacing: 0.12em; }
-.root-inp::placeholder { color: var(--ink-4); }
+.root-inp::placeholder { font-size: 19px; color: var(--ink-3); }
 .root-form .btn { height: 44px; padding: 0 16px; }
 .root-form .btn:disabled { background: var(--fill-2); color: var(--ink-3); box-shadow: none; }
 /* Help with the question is offered more quietly than the answer is asked for */

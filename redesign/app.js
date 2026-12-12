@@ -25,7 +25,7 @@ import {
 } from './learn.js';
 import { ROOT_TYPE_META } from './sarf.js';
 import { arrive, glideFrom } from './motion.js';
-import { tidy, splitHead, cleanGloss, vowelFormI, roleEnglish, vowelWord, translit, firstSenses, wordKind, spellOut, vowelPhrase, vowelSmall, senseLine, presentI } from './gloss.js';
+import { tidy, splitHead, cleanGloss, vowelFormI, roleEnglish, vowelWord, translit, firstSenses, wordKind, spellOut, vowelPhrase, vowelSmall, senseLine, presentI, sayPhrase } from './gloss.js';
 
 // engine.js fetches `data/…` relative to the page. This page lives one folder down,
 // so resolve those requests against engine.js's own folder instead.
@@ -354,6 +354,11 @@ const markWord = (sentence, w) => {
 const mixAr = t => esc(t || '').replace(/[\u0600-\u06FF][\u0600-\u06FF\s]*[\u0600-\u06FF]|[\u0600-\u06FF]/g, m => `<span class="ar" lang="ar">${m}</span>`);
 // Example sentences sometimes arrive with their verse number stuck on the end.
 const tidySentence = t => String(t || '').replace(/[\s﴿﴾()]*[٠-٩0-9]+[\s﴿﴾()]*$/, '').trim();
+// The grammar model writes words bare. Where the entry beside it has the vowels, use them.
+const knownVowels = t => {
+  const by = new Map((cur?.model?.answers || []).map(a => [a.head, withVowels(a.head, a.tr)]).filter(([h, v]) => h && v !== h).reverse());
+  return t.replace(/[\u0600-\u06FF]+/g, w => by.get(w) || w);
+};
 // A scrolling panel fades at the bottom while there is more below.
 function fadeMore(el) {
   if (!el) return;
@@ -374,7 +379,7 @@ const shown = q => {
 };
 // The next useful step on an empty screen depends on whether there is anything to read.
 const readBtn = (label = 'Open a text') => (db.texts.length ? `<a class="btn primary" href="${curText ? `#/text/${curText.id}` : '#/texts'}">${label}</a>` : newTextBtn);
-const sampleLink = '<p class="state-aside">Nothing to hand? <button type="button" class="link" data-act="open-sample">Open a sample text</button></p>';
+const sampleLink = '<p class="state-aside">No text ready? <button type="button" class="link" data-act="open-sample">Open a sample text</button></p>';
 const newTextBtn = '<button type="button" class="btn primary" data-act="new-text">New text <kbd>⌘N</kbd></button>';
 const importPdfBtn = () => (native() ? '<button type="button" class="btn" data-act="import-book">Import PDF <kbd>⌘O</kbd></button>' : '');
 function toast(msg, action) {
@@ -1436,7 +1441,7 @@ function renderGrammarTray() {
   if (a && a.error) {
     const off = /11434|ollama|econnrefused|could not connect|offline/i.test(a.error);
     return show(
-      bar({ note: shut ? (off ? 'Grammar help is off' : 'Grammar help couldn’t run') : '', right: shut ? '<button type="button" class="btn sm" data-act="analyze">Try again</button>' : '' }),
+      bar({ note: shut ? (!off ? 'Grammar help couldn’t run' : /11434|ollama/i.test(a.error) ? 'Grammar help needs Ollama, and it isn’t open' : 'The grammar model isn’t answering') : '', right: shut ? '<button type="button" class="btn sm" data-act="analyze">Try again</button>' : '' }),
       `<div class="gt-error" role="alert"><p>${!off ? 'Grammar help couldn’t run this time.' : /11434|ollama/i.test(a.error) ? 'Grammar help needs Ollama, the app that runs the model on your Mac. Open Ollama, then try again.' : 'Grammar help needs its model, and it isn’t answering. Wait a moment, then try again.'} Dictionary lookups still work.</p><div class="toolbar"><button type="button" class="btn sm" data-act="analyze">Try again</button>${native() ? '<button type="button" class="btn ghost sm" data-act="choose-engine">Choose another model</button>' : ''}</div><details><summary>${ICON.next}Details</summary><p class="muted small">${esc(a.error)}</p></details></div>`,
     );
   }
@@ -1460,7 +1465,7 @@ function renderGrammarTray() {
       </div>` : ''}
       <div class="gt-grid">
         ${sec('Role in the sentence', a.syntaxRole ? roleHtml(a.syntaxRole) : a.partial ? wait : '')}
-        ${sec('Why this meaning', a.contextNote ? `<p>${mixAr(smart(a.contextNote))}</p>` : '')}
+        ${sec('Why this meaning', a.contextNote ? `<p>${mixAr(knownVowels(smart(a.contextNote)))}</p>` : '')}
         ${sec('Acting on it', acting && `<ul class="gt-rels">${acting}</ul>`)}
         ${sec('Goes with', args && `<ul class="gt-rels">${args}</ul>`)}
       </div>
@@ -1548,7 +1553,8 @@ function phraseHtml(x, tr, head) {
     if (!asHead || /</.test(tr)) return [first.length > 1 ? `<span class="ar" lang="ar">${vowelSmall(first).join(' ')}</span>` : ar.trim(), rest];
     if (first.length === 1 && first[0] === `ال${head}`) { const sun = /^[tṯdḏrzsšṣḍṭẓnl]/.test(tr), t = `a${sun ? tr[0] : 'l'}-${tr}`; return [`<span class="ar" lang="ar">${vowelPhrase(first, [t])}</span> <span class="tr">${t}</span>`, rest]; }
     if (first[0] === head) first[0] = asHead;
-    return [`<span class="ar" lang="ar">${vowelSmall(first).join(' ')}</span>`, rest];
+    const said = vowelSmall(first), tr2 = sayPhrase(said);
+    return [`<span class="ar" lang="ar">${said.join(' ')}</span>${tr2 ? ` <span class="tr">${tr2}</span>` : ''}`, rest];
   }
   let own = false;
   const say = words.slice(0, n).map(w => { if (!tr || w.replace(/^al-/, '') !== `${tr[0]}.`) return w; own = true; return w.replace(/\S\.$/, tr); });
@@ -1562,7 +1568,7 @@ function phraseHtml(x, tr, head) {
     if (tail && list[0] === head && asHead) list[0] = asHead;
     ar = `<span class="ar" lang="ar">${vowelPhrase(list, say) || (tail ? [...vowelSmall(list.slice(0, -say.length)), tail].join(' ') : vowelSmall(list).join(' '))}</span>`;
     // A reading of the last words alone would be matched to the wrong ones; their vowels are on the Arabic now.
-    if (tail && say.length < list.length) return [ar, words.slice(n).join(' ')];
+    if (say.length < list.length) return [ar, words.slice(n).join(' ')];
   }
   return [`${ar} <span class="tr">${say.join(' ')}</span>`, words.slice(n).join(' ')];
 }
@@ -1596,7 +1602,7 @@ function splitAnswer(a) {
     .replace(/([\u0600-\u06FF]+)((?:<[^>]*>)*\s+(?:<[^>]*>)*)([a-zʿ‘’\u0100-\u017F\u1E00-\u1EFF]+)(2?)/g, (m, w, gap, t) => `${withVowels(w, t)}${gap}${t}`)
     .replace(/([a-z\u0100-\u017F\u1E00-\u1EFF’])2(?=[\s,;)<]|$)/g, '$1')
     .replace(/,\s+(?=(?:<[^>]*>)*[\u0600-\u06FF])/g, ' ') // the gap between pairs separates them
-    .replace(/(<span class="ar"[^>]*>[^<]*<\/span>) ([a-zʿ‘’\u0100-\u017F\u1E00-\u1EFF]+)/g, '<span class="pr">$1 $2</span>');
+    .replace(/(<(span|bdi) class="ar[^>]*>[^<]*<\/\2>) ([a-zʿ‘’\u0100-\u017F\u1E00-\u1EFF]+)/g, '<span class="pr">$1 $3</span>');
   return [h, html.slice(i).replace(/^[\s,;]+/, '')];
 }
 function answerHtml(a, { lead, full, sameHead, hasSave }) {
@@ -1654,7 +1660,7 @@ function entryHtml(m, { full, highlightForm = '' }) {
     if (m.tr && !isRoot) facts.push(`<span class="hw-tr">${esc(m.tr)}</span>`);
     const lead0 = m.answers[0], leadKind = full && !isRoot && lead0?.head === m.word ? wordKind(lead0) || lead0.label : '';
     if (leadKind) facts.push(`<span${lead0.label ? ` title="${esc(lead0.label)}"` : ''}>${esc(leadKind)}</span>`);
-    if (!isRoot) for (const r of m.roots) facts.push(`<button type="button" class="fact-root" data-q="${esc(r.letters)}" title="Open the root">Root <span class="ar" lang="ar">${esc(r.letters)}</span>${r.quran ? `, ${r.quran}× in the Qur’an` : ''}${ICON.next}</button>`);
+    if (!isRoot) for (const r of m.roots) facts.push(`<button type="button" class="fact-root" data-q="${esc(r.letters)}" title="Open the root">Root <span class="ar" lang="ar">${esc(r.letters)}</span>${r.quran ? `<span class="fact-n">${r.quran}× in the Qur’an</span>` : ''}${ICON.next}</button>`);
     // The first answer below already says "Verb, Form IV"; saying it twice costs the header a line.
     const formSaid = !full && rf?.formInfo && m.answers[0] && wordKind(m.answers[0]) === `Verb, Form ${rf.formInfo.roman}`;
     if (rf?.formInfo && !isGated && !formSaid) facts.push(`<span title="${esc(rf.formInfo.sense || '')}">Form ${esc(rf.formInfo.roman)} <span class="ar" lang="ar">${esc(rf.formInfo.wazn)}</span></span>`);
@@ -1686,7 +1692,7 @@ function entryHtml(m, { full, highlightForm = '' }) {
     const raw = cur.analysis, waiting = raw === 'pending' || (raw?.partial && !raw.meaningHere);
     if (a?.meaningHere) parts.push(`<section class="hw-here"><h3>In this sentence</h3><p>${mixAr(smart(a.meaningHere))}</p></section>`);
     else if (waiting) parts.push('<section class="hw-here wait" aria-busy="true"><h3>In this sentence</h3><p><span class="skel skel-md"></span></p></section>');
-    else if (raw?.error) parts.push('<p class="hw-note apart">Dictionary meanings only.</p>');
+    else if (raw?.error) parts.push('<section class="hw-here off"><h3>In this sentence</h3><p>Dictionary meanings only for now</p></section>');
   }
 
   if (m.answers.length && open) {
@@ -1971,7 +1977,7 @@ function studyStepHtml(m, step, rf) {
     return `<section class="gate" data-step="1">${stepBar(1)}${head(1, 'What is its root?')}
       ${st.showChoices
     ? `<div class="choices two" role="group" aria-label="Choose the root">${ch.rootChoices.map((c, i) => choice('study-root-pick', `data-root="${esc(c.key)}"`, `<span class="ar" lang="ar">${esc(c.label)}</span>`, i)).join('')}</div>`
-    : `<form class="root-form" data-study-root><input id="study-root-inp" class="field root-inp" dir="rtl" lang="ar" type="text" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Root letters" value="${esc(st.rootInput || '')}" placeholder="ك ت ب"><button type="button" class="btn primary" data-act="study-root-check" ${norm(st.rootInput || '').replace(/\s/g, '').length > 1 ? '' : 'disabled'}>Check</button></form>`}
+    : `<form class="root-form" data-study-root><input id="study-root-inp" class="field root-inp" dir="rtl" lang="ar" type="text" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Root letters" value="${esc(st.rootInput || '')}" placeholder="مثل ك ت ب"><button type="button" class="btn primary" data-act="study-root-check" ${norm(st.rootInput || '').replace(/\s/g, '').length > 1 ? '' : 'disabled'}>Check</button></form>`}
       ${st.rootFeedback ? `<p class="fb miss" role="status">${esc(st.rootFeedback)}</p>` : ''}
       ${st.hintShown ? `<p class="fb"><span dir="auto">${esc(ch.peelHint)}</span>${ch.rtLabel ? ` <span class="muted">${esc(ch.rtLabel)}</span>` : ''}</p>` : ''}
       ${actions(`${st.hintShown ? '' : '<button type="button" class="btn sm help" data-act="study-peel">Hint</button>'}
@@ -2019,11 +2025,11 @@ function entryFormsMapHtml(m, highlightForm = '') {
   if (!rows.length) return '';
   // Form I is the one every other form is measured against, so the table starts there.
   const r = state.byId.get(rid);
-  if (r && !rows.some(f => f.roman === 'I')) rows.unshift({ roman: 'I', arabic: r[1], show: vowelFormI(r[1], r[6]), wazn: VERB_PATTERNS.I?.wazn || '', sense: VERB_PATTERNS.I?.sense || '', gloss: cleanGloss(plain(formICut(r)), r[6]), active: highlightForm.toUpperCase() === 'I' });
+  if (r && !rows.some(f => f.roman === 'I')) rows.unshift({ roman: 'I', arabic: r[1], show: vowelFormI(r[1], r[6]), wazn: VERB_PATTERNS.I?.wazn || '', sense: VERB_PATTERNS.I?.sense || '', gloss: plain(formICut(r)), tr: r[6], active: highlightForm.toUpperCase() === 'I' });
   return `<section class="block"><h3 class="block-title">Verb forms</h3><div class="list forms-list">
     <div class="list-head form-row" aria-hidden="true"><span></span><span>Verb</span><span>Meaning</span><span>Pattern</span></div>
     ${rows.map(f => `<button type="button" class="row form-row${f.active ? ' picked' : ''}" data-q="${esc(f.arabic || m.word)}">
-      <span class="rom">${esc(f.roman)}</span><span class="row-ar" lang="ar">${esc(f.show || f.arabic)}</span><span class="row-main">${mixAr(firstSenses(cleanGloss(f.gloss || ''), 46) || f.sense)}</span><span class="row-meta"><span class="ar" lang="ar">${esc(f.wazn)}</span></span>
+      <span class="rom">${esc(f.roman)}</span><span class="row-ar" lang="ar">${esc(f.show || f.arabic)}</span><span class="row-main">${mixAr(senseLine(f.html ? plain(f.html) : f.gloss || '', f.tr || '', 46) || f.sense)}</span><span class="row-meta"><span class="ar" lang="ar">${esc(f.wazn)}</span></span>
     </button>`).join('')}</div></section>`;
 }
 
@@ -2252,7 +2258,7 @@ function renderTextList() {
   // Reading an older text keeps it visible in the sidebar while it's open.
   const open = r.name === 'text' && all.find(t => t.id === r.arg);
   if (open && !shown.includes(open)) shown.push(open);
-  $('#text-list').innerHTML = shown.map(t => `<li><a href="#/text/${t.id}"${isAr(t.title) ? ' lang="ar"' : ''} title="${esc(t.title)} (${esc(textStamp(t))})"${r.name === 'text' && r.arg === t.id ? ' aria-current="page"' : ''}>${esc(t.title)}</a></li>`).join('')
+  $('#text-list').innerHTML = shown.map(t => `<li><a dir="auto" href="#/text/${t.id}"${isAr(t.title) ? ' lang="ar"' : ''} title="${esc(t.title)} (${esc(textStamp(t))})"${r.name === 'text' && r.arg === t.id ? ' aria-current="page"' : ''}>${esc(t.title)}</a></li>`).join('')
     || '<li class="t-none">No texts yet</li>';
   const tc = $('#texts-count');
   if (tc) { tc.hidden = !all.length; tc.textContent = all.length; }
@@ -2264,7 +2270,7 @@ function renderStyleguide() {
   const roles = [
     ['Surfaces', [['--bg', 'Page'], ['--bg-side', 'Sidebar'], ['--bg-panel', 'Inspector'], ['--bg-raised', 'Dialogs']]],
     ['Ink', [['--ink-1', 'Text'], ['--ink-2', 'Secondary text'], ['--ink-3', 'Labels'], ['--ink-4', 'Disabled']]],
-    ['Fills and lines', [['--fill-1', 'Button fill'], ['--fill-2', 'Selected'], ['--fill-3', 'Strong press'], ['--line', 'Dividers'], ['--line-2', 'Field edges']]],
+    ['Fills and lines', [['--fill-1', 'Button fill'], ['--fill-2', 'Selected'], ['--fill-3', 'Pressed'], ['--line', 'Dividers'], ['--line-2', 'Field edges']]],
     ['Meaning', [['--mark', 'Current word'], ['--mark-soft', 'Its meaning'], ['--known', 'Known'], ['--due', 'Due'], ['--miss', 'Wrong']]],
     ['Controls', [['--solid', 'Main button'], ['--focus', 'Focus ring']]],
   ];
@@ -2278,7 +2284,7 @@ function renderStyleguide() {
   const seg = (label, attr, cur, opts) => `<div class="sg-pick"><span class="sg-note">${label}</span><div class="seg" role="group" aria-label="${label}">${opts.map(([v, l]) => `<button type="button" aria-pressed="${cur === v}" data-sg="${attr}" data-v="${v}">${l}</button>`).join('')}</div></div>`;
 
   view.innerHTML = `<div class="col sg">
-    ${pageHead('Style guide', 'Every token and component, in the theme you are using.')}
+    ${pageHead('Style guide', 'The main tokens and components, in the theme you are using.')}
     <div class="toolbar">
       ${seg('Theme', 'theme', db.settings.theme || 'system', [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark'], ['sepia', 'Sepia']])}
       ${seg('Arabic typeface', 'arFont', db.settings.arFont || 'amiri', [['amiri', 'Classical'], ['naskh', 'Clean'], ['system', 'System']])}
@@ -2374,7 +2380,7 @@ function renderDesk() {
   const today = [
     cards.length ? `<a class="row today" href="#/review">${ICON.review}<span class="row-main">${due ? `${plural(due, 'card')} to review` : 'Reviews are done for now'}</span>${due ? '<span class="btn sm">Review</span>' : `<span class="row-meta">${plural(cards.length, 'saved word')}</span>`}</a>` : '',
     toLearn ? `<a class="row today has-mid" href="#/learn">${ICON.learn}<span class="row-main">${toLearn === 1 ? '1 root or form to practise' : `${toLearn} roots and forms to practise`}</span>${weekly.on ? `<span class="row-meta">${weekly.met ? 'Weekly goal met' : `${weekly.done} of ${weekly.size} sessions this week`}</span>` : '<span></span>'}<span class="btn sm">Practise</span></a>` : '',
-    known ? `<a class="row today" href="#/learn">${ICON.text}<span class="row-main">You know about ${known.pct}% of the words ${known.label && !/^book:/.test(known.key) ? `in <bdi${isAr(known.label) ? ' class="ar" lang="ar"' : ''}>${esc(known.label)}</bdi>` : 'on your next page'}</span><span class="row-meta">Reading feels easy at 98%</span></a>` : '',
+    known ? `<a class="row today" href="#/learn">${ICON.text}<span class="row-main">You know about ${known.pct}% of the words ${known.label && !/^book:/.test(known.key) ? `in <bdi${isAr(known.label) ? ' class="ar" lang="ar"' : ''}>${esc(known.label)}</bdi>` : 'on your next page'}</span><span class="row-meta">Reading feels easy at 98%${ICON.next}</span></a>` : '',
   ].filter(Boolean).join('');
 
   const savedGloss = new Map(cards.flatMap(c => [[norm(c.w), c.gloss], [norm(c.head), c.gloss]]));
@@ -2392,7 +2398,7 @@ function renderDesk() {
   view.innerHTML = `<div class="col desk-page">
     ${pageHead('Desk')}
     ${resume}
-    ${today ? `<section class="sec"><h3 class="sec-title">Today</h3><div class="list">${today}</div></section>` : ''}
+    ${today ? `<section class="sec"><div class="sec-head"><h3 class="sec-title">Today</h3></div><div class="list">${today}</div></section>` : ''}
     ${older.length || recent.length || many ? `<div class="desk-cols">
       ${older.length ? block('Recent texts', '#/texts', older.map(t => `<a class="row tx-mini" href="#/text/${t.id}"><span class="${isAr(t.title) ? 'row-ar" lang="ar' : 'row-main'}">${esc(t.title)}</span><span class="row-meta">${t.opened ? ago(t.opened) : ''}</span></a>`).join('')) : ''}
       ${recent.length ? block('Recent lookups', '#/history', recent.map(h => { return wordRow(h.q, rowGloss(h, savedGloss), ago(h.t), many ? 0 : times.get(norm(h.q))); }).join('')) : ''}
@@ -2798,6 +2804,7 @@ function applyPdfSheetAppearance() {
   const z = currentPdfZoom();
   const px = Math.round(PDF_W * z / 100);
   const stage = $('.pdf-stage', view);
+  const fromRight = stage ? stage.scrollWidth - stage.clientWidth - stage.scrollLeft : 0;
   if (stage) stage.classList.toggle('pdf-zoomed', z > 100);
   if (z > 100) {
     sheet.style.width = `${px}px`;
@@ -2808,12 +2815,16 @@ function applyPdfSheetAppearance() {
     sheet.style.maxWidth = `min(100%, ${px}px)`;
     sheet.style.flex = `0 1 ${px}px`;
   }
+  if (stage) stage.scrollLeft = stage.scrollWidth - stage.clientWidth - fromRight; // Arabic lines begin at the right, so that edge holds still
   const foot = $('.pdf-foot-bar', view);
   $$('[data-act="pdf-fit"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === (db.settings.pdfFit || ''))));
   $$('[data-act="pdf-filter"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === f)));
   const zl = $('#pdf-zoom-lbl');
   if (zl) zl.textContent = `${z}%`;
 }
+
+// A page wider than the window opens at its right edge, where Arabic lines begin.
+const toLineStart = () => { const st = $('.pdf-stage', view); if (st) st.scrollLeft = st.scrollWidth; };
 
 const booksUi = { renaming: '' };
 
@@ -2861,7 +2872,9 @@ function renderBookBarCrumbs() {
   crumbs.innerHTML = `<h1${ar ? ' lang="ar"' : ''}>${esc(book.title)}</h1><button type="button" class="icon-btn sm book-bar-edit" data-act="rename-cur-book" title="Rename book" aria-label="Rename ${esc(book.title)}">${ICON.edit}</button>`;
 }
 
-const bookCoverHtml = b => `<span class="book-cover">${b.hasCover ? `<img src="/api/books/${encodeURIComponent(b.id)}/cover" alt="" loading="lazy">` : `<span class="book-blank"><span${isAr(b.title) ? ' lang="ar"' : ''}>${esc(b.title)}</span></span>`}</span>`;
+// A stand-in cover carries the short name, since the whole title is printed right beside it: "مختصر القدوري في الفقه…" → "مختصر القدوري".
+const shortTitle = t => { const s = String(t || '').split(/\s+(?:في|على|من|إلى|شرح)\s+|\s*[:(—–-]\s+|\s*[(:]/)[0].trim(); return s.split(/\s+/).length > 1 ? s.split(/\s+/).slice(0, 4).join(' ') : t; };
+const bookCoverHtml = b => `<span class="book-cover">${b.hasCover ? `<img src="/api/books/${encodeURIComponent(b.id)}/cover" alt="" loading="lazy">` : `<span class="book-blank"><span${isAr(b.title) ? ' lang="ar"' : ''}>${esc(shortTitle(b.title))}</span></span>`}</span>`;
 
 async function renderBooks() {
   curText = null;
@@ -2884,10 +2897,10 @@ async function renderBooks() {
         <button type="button" class="icon-btn sm" data-act="rename-book" data-id="${esc(b.id)}" title="Rename${v ? ` (${plural(v, 'page')} verified)` : ''}" aria-label="Rename ${esc(b.title)}">${ICON.edit}</button>
         <button type="button" class="icon-btn sm danger" data-act="delete-book" data-id="${esc(b.id)}" title="Remove from library" aria-label="Remove ${esc(b.title)}">${ICON.trash}</button>
       </div></div>
+      <span class="track" aria-hidden="true"><i style="width:${page > 1 ? Math.max(2, pct) : 0}%"></i></span>
       ${booksUi.renaming === b.id
     ? `<input type="text" class="field book-rename-input" id="bk-rename" value="${esc(b.title)}" dir="auto" maxlength="140" aria-label="Book title">`
     : `<h3 class="book-title"${ar ? ' lang="ar"' : ''} title="${esc(b.title)}">${esc(b.title)}</h3>`}
-      <span class="track" aria-hidden="true"><i style="width:${page > 1 ? Math.max(2, pct) : 0}%"></i></span>
       <p class="book-meta">${page > 1 ? `Page ${page} of ${b.pageCount}` : plural(b.pageCount, 'page')}${b.lastOpenedAt ? `, ${ago(b.lastOpenedAt)}` : ''}</p>
     </article>`;
   }).join('')}</div></div>`;
@@ -3013,7 +3026,8 @@ async function renderBookReader(arg) {
     };
   }
   applyPdfSheetAppearance();
-  $('.pdf-img', view).onload = () => { if (db.settings.pdfFit) applyPdfSheetAppearance(); };
+  $('.pdf-img', view).onload = () => { if (db.settings.pdfFit) applyPdfSheetAppearance(); toLineStart(); };
+  toLineStart();
   renderReadingContextBar(bookCtxKey);
   loadReadingContext(bookCtxKey);
 
@@ -3141,7 +3155,7 @@ function renderComposer(editing = null) {
     <input type="text" id="c-title" aria-label="Title" placeholder="Title (optional)" value="${esc(val.title || '')}" dir="auto">
     <div class="paste"><textarea id="c-body" rows="1" aria-label="Arabic text" placeholder="الصق النص العربي هنا" lang="ar" dir="rtl" spellcheck="false">${esc(val.body || '')}</textarea>
       <p class="paste-tip">Every word becomes clickable.</p></div>
-    <div class="composer-tips" id="c-tips">${native() ? '<p><span>Have a picture of the page? Copy it, and Qamus reads the text from it.</span><button type="button" class="btn sm" data-act="paste-scan">Paste picture <kbd>⇧⌘V</kbd></button></p><p><span>Have the whole book?</span><button type="button" class="btn sm" data-act="import-book">Import PDF <kbd>⌘O</kbd></button></p>' : ''}</div>
+    <div class="composer-tips" id="c-tips">${native() ? '<p><span>Have a picture of the page? Copy it, and Qamus reads the text from it.</span><button type="button" class="btn sm" data-act="paste-scan">Paste picture <kbd>⇧⌘V</kbd></button></p><p><span>Have the whole book as a PDF? Import it and read it page by page.</span><button type="button" class="btn sm" data-act="import-book">Import PDF <kbd>⌘O</kbd></button></p>' : ''}</div>
     <p class="composer-note" id="c-count"></p>
   </div>`;
   const body = $('#c-body'), title = $('#c-title'), btn = $('#c-submit');
@@ -3424,15 +3438,15 @@ function renderReview() {
         : `${readBtn('Go and read')}${pool.length ? '<a class="btn" href="#/browse">Open flashcards</a>' : db.texts.length ? '' : importPdfBtn()}`, { centered: ended })}</div>`;
     return;
   }
-  const pct = session.total ? (session.reviewed / session.total) * 100 : 0;
+  const pct = session.total ? Math.min(1, (session.reviewed + 1) / session.total) * 100 : 0;
   view.innerHTML = `<div class="col narrow drill">
     ${drillTop(pct, `${Math.min(session.reviewed + 1, session.total)} of ${session.total}`)}
     ${cardFaceHtml(card, session.flipped)}
     <div class="drill-foot">${session.flipped ? `<div class="grades">${[[1, 'Again'], [2, 'Hard'], [3, 'Good'], [4, 'Easy']].map(([g, l]) =>
-      `<button type="button" class="grade${g === 3 ? ' primary' : ''}" data-grade="${g}"><b>${l}</b><span>${whenLabel(preview(card, g))}</span><kbd>${g}</kbd></button>`).join('')}</div>` : flipBtn}</div>
+      `<button type="button" class="grade${g === 3 ? ' primary' : ''}" data-grade="${g}"><b>${l}</b><span>${whenLabel(preview(card, g))}</span><kbd>${g}${g === 3 ? ` ${ICON.ret}` : ''}</kbd></button>`).join('')}</div>` : flipBtn}</div>
   </div>`;
 }
-const drillTop = (pct, note, extra = '') => `<div class="drill-top"><span class="track" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="muted small num">${note}</span>${extra}</div>`;
+const drillTop = (pct, note, extra = '') => `<div class="drill-top"><span class="track" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="muted small num" style="min-width:${(note.split(' of ')[1] || '').length * 2 + 3}ch">${note}</span>${extra}</div>`;
 
 // ---------- Learn (Weak-Spot Training: Root Essence, Ṣarf Patterns, Tashkīl in Context) ----------
 let learnUi = { mode: 'mixed', atlasFilter: 'all' };
@@ -3577,7 +3591,7 @@ const pickList = (choices, correct, { ar = false } = {}) => {
 const cap = t => String(t || '').replace(/^\p{Ll}/u, c => c.toUpperCase()).replace(/\.$/, '');
 // Guessing teaches the scheduler the wrong thing, so there is always a way to say "I don't know".
 const unsureBtn = '<button type="button" class="btn lg" data-act="drill-pick" data-choice="" data-unsure>Not sure, show me <kbd>0</kbd></button>';
-const flagBtn = enc => (enc ? `<button type="button" class="btn ghost sm" data-act="drill-flag" data-enc="${esc(enc)}" title="The app got this example wrong. Leave it out of Learn">${ICON.flag}Wrong example</button>` : '');
+const flagBtn = enc => (enc ? `<button type="button" class="btn ghost sm" data-act="drill-flag" data-enc="${esc(enc)}" title="The app got this example wrong. Leave it out of Learn">${ICON.flag}Report example</button>` : '');
 const arSpan = w => `<span class="ar" lang="ar">${esc(w)}</span>`;
 
 function decodeBody(it) {
@@ -3747,17 +3761,17 @@ function sparkline(points, w = 132, h = 32) {
   if (points.length < 4) return ''; // two or three days make a dash, not a trend
   const lo = Math.min(...points, 90) - 2, y = v => (h - 2) - ((v - lo) / (100 - lo)) * (h - 4);
   const d = points.map((v, i) => `${i ? 'L' : 'M'}${((i / (points.length - 1)) * w).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="How this estimate has moved over 30 days; the dashed line is 98%"><line x1="0" x2="${w}" y1="${y(98).toFixed(1)}" y2="${y(98).toFixed(1)}"/><path d="${d}"/></svg>`;
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="How this estimate has moved over 30 days; the dashed line is 98%"><line x1="0" x2="${w}" y1="${y(98).toFixed(1)}" y2="${y(98).toFixed(1)}"/><path d="${d}"/></svg><span class="spark-note"><span>Last 30 days</span><span><i></i>98%</span></span>`;
 }
 
 function coverageHeroHtml() {
-  const pct = coverageState.pct, goal = weeklyProgress();
+  const pct = coverageState.pct;
   return `<header class="page-head learn-head">
     <div><h2 class="page-title">${pct == null ? 'Learn' : `You know about ${pct}% of your next page`}</h2>
       <p class="page-sub">${pct == null
         ? (coverageState.loading ? 'Working out how much of your next page you can read.' : (db.texts || []).length ? 'Practise the roots and forms that stop you, in words from your own reading.' : 'Practise the roots of words you saved. Add a text and the examples come from your own reading.')
         : `An estimate for <bdi${isAr(coverageState.label) ? ' class="ar" lang="ar"' : ''}>${esc(coverageState.label)}</bdi>. At 98% a page reads without help; what you practise here raises it.`}</p></div>
-    <div class="learn-side">${sparkline(coverageTrend(30).map(x => x.pct))}${goal.on ? `<span class="muted small" title="Resets on Monday. Missing a day costs nothing">${goal.met ? 'Weekly goal met' : `${Math.min(goal.done, goal.size)} of ${goal.size} sessions this week`}</span>` : ''}</div>
+    <div class="learn-side">${sparkline(coverageTrend(30).map(x => x.pct))}</div>
   </header>`;
 }
 function renderLearn() {
@@ -3777,7 +3791,7 @@ function renderLearn() {
     setBar('Learn', '', '<button type="button" class="btn ghost" data-act="learn-exit" title="What you answered is kept (esc)">End session</button>');
     const y = view.scrollTop;
     view.innerHTML = `<div class="col narrow drill learn-page ${it.type === 'decode' ? 'is-decode' : ''}">
-      ${drillTop(Math.round((learnSession.idx / total) * 100), `${learnSession.idx + 1} of ${total}`)}
+      ${drillTop(Math.round(((learnSession.idx + 1) / total) * 100), `${learnSession.idx + 1} of ${total}`)}
       <div class="d-head"><span>${esc(d.label)}</span>${d.flag || ''}</div>
       <div class="d-body">${d.body}</div>
       <div class="drill-foot">${d.foot || ''}</div>
@@ -3820,9 +3834,10 @@ function renderLearn() {
   const modes = [['mixed', 'Mixed'], ['decode', 'New words'], ['root', 'Roots'], ['sarf', 'Forms'], ['tashkil', 'Vowels']];
   if (feed.missed.length) modes.push(['missed', 'Missed']);
   const n = previewSess.items.length;
+  const goal = weeklyProgress();
   const start = `<section class="learn-start">
     <div class="seg" role="group" aria-label="What to practise">${modes.map(([m, l]) => `<button type="button" aria-pressed="${learnUi.mode === m}" data-act="learn-mode" data-mode="${m}">${l}</button>`).join('')}</div>
-    <div class="learn-go">${n ? `<button type="button" class="btn primary lg" data-act="learn-start">Start <kbd aria-label="Return">${ICON.ret}</kbd></button><span class="muted small">${plural(n, 'item')}${dueN && learnUi.mode === 'mixed' ? `, ${Math.min(dueN, n)} due today` : ''}</span>` : `<span class="muted">${learnUi.mode === 'mixed' ? 'Nothing to practise yet. Look up a few more words as you read.' : 'Nothing of this kind yet. Try Mixed.'}</span>`}</div>
+    <div class="learn-go">${n ? `<button type="button" class="btn primary lg" data-act="learn-start">Start <kbd aria-label="Return">${ICON.ret}</kbd></button><span class="muted small">${plural(n, 'item')}${dueN && learnUi.mode === 'mixed' ? `, ${Math.min(dueN, n)} due today` : ''}</span>${goal.on ? `<span class="muted small learn-goal" title="Resets on Monday. Missing a day costs nothing">${goal.met ? 'Weekly goal met' : `${Math.min(goal.done, goal.size)} of ${goal.size} sessions this week`}</span>` : ''}` : `<span class="muted">${learnUi.mode === 'mixed' ? 'Nothing to practise yet. Look up a few more words as you read.' : 'Nothing of this kind yet. Try Mixed.'}</span>`}</div>
   </section>`;
 
   const sec = (title, note, body, extra = '') => `<section class="sec"><div class="sec-head"><h3 class="sec-title">${title}</h3>${extra}</div>${note ? `<p class="sec-note">${note}</p>` : ''}<div class="list">${body}</div></section>`;
@@ -3831,7 +3846,7 @@ function renderLearn() {
   const eqRow = (d, tag, cls) => `<button type="button" class="row spot-row" data-q="${esc(d.headword || d.word)}" data-full="1">
       <span class="row-ar" lang="ar">${esc(d.word)}</span>
       <span class="row-main">${mixAr(eqGloss(d))}<span class="spot-ev">Root ${arSpan(d.rootLetters)}${d.form ? `, Form ${esc(d.form)}` : ''}</span></span>
-      <span class="tag ${cls}">${tag}</span></button>`;
+      <span class="tag ${cls}">${tag}${ICON.next}</span></button>`;
   const slip = d => (!d.rootOk ? 'root' : d.formOk === false ? 'form' : d.conjOk === false ? 'pronoun' : '');
   const missedWords = new Set(feed.missed.map(m => norm(m.word)));
   const decoded = feed.recent.filter(d => !missedWords.has(norm(d.word))).slice(0, 6);
@@ -3993,7 +4008,7 @@ function renderTexts() {
   const was = document.activeElement?.id, caret = document.activeElement?.selectionStart;
   setBar('Texts', '', all.length ? `<button type="button" class="btn primary" data-act="new-text">${ICON.plus}<span class="lbl">New text</span></button>` : '');
   if (!all.length) {
-    view.innerHTML = `<div class="col">${pageHead('Texts')}${emptyState(ICON.text, 'Add your first text', 'Paste an Arabic passage and every word in it becomes clickable. PDFs open in Books.', `${newTextBtn}${importPdfBtn()}`)}${sampleLink}</div>`;
+    view.innerHTML = `<div class="col">${pageHead('Texts')}${emptyState(ICON.text, 'Add your first text', 'Paste an Arabic passage, or a picture of one, and every word becomes clickable. PDFs open in Books.', `${newTextBtn}${importPdfBtn()}`)}${sampleLink}</div>`;
     return;
   }
   const groups = [];
@@ -4100,7 +4115,7 @@ function renderHistory() {
     <div class="toolbar">${searchHtml('h-filter', 'Search words and meanings', historyUi.q)}
       <div class="seg" role="group" aria-label="Show"><button type="button" data-hist="all" aria-pressed="${!historyUi.unsaved}">All</button><button type="button" data-hist="unsaved" aria-pressed="${historyUi.unsaved}">Not saved</button></div></div>
     ${groups.map(({ g, items }) => `<section class="sec date-group"><h2 class="sec-title">${esc(g)}</h2><div class="list">${items.map(({ h, card, root, gl }) =>
-    `<div class="row h-row" data-go="#/entry/${encodeURIComponent(h.q)}" role="link" tabindex="0"><span class="${isAr(h.q) ? 'row-ar" lang="ar' : 'h-en'}">${esc(shown(h.q))}</span><span class="row-main">${gl ? mixAr(cleanGloss(gl)) + (times.get(norm(h.q)) > 1 ? `<span class="times">${times.get(norm(h.q))} times</span>` : '') : gl === '' && atLeast('morph') ? `<span class="muted">${isAr(h.q) ? 'Not in the dictionaries' : 'English search'}</span>` : ''}</span>${card ? `<span class="tag" title="Saved" role="img" aria-label="Saved">${ICON.saved}</span>` : gl ? `<button type="button" class="icon-btn sm h-save" data-act="save-hist" data-w="${esc(h.q)}" title="Save to vocabulary" aria-label="Save ${esc(h.q)}">${ICON.save}</button>` : '<span></span>'}<span class="row-meta">${clock(h.t)}</span></div>`).join('')}</div></section>`).join('') || '<p class="none">Nothing matches.</p>'}
+    `<div class="row h-row" data-go="#/entry/${encodeURIComponent(h.q)}" role="link" tabindex="0"><span class="${isAr(h.q) ? 'row-ar" lang="ar' : 'h-en'}">${esc(shown(h.q))}</span><span class="row-main">${gl ? mixAr(card?.gloss ? card.gloss : cleanGloss(gl)) + (times.get(norm(h.q)) > 1 ? `<span class="times">${times.get(norm(h.q))} times</span>` : '') : gl === '' && atLeast('morph') ? `<span class="muted">${isAr(h.q) ? 'Not in the dictionaries' : 'English search'}</span>` : ''}</span>${card ? `<span class="tag" title="Saved" role="img" aria-label="Saved">${ICON.saved}</span>` : gl ? `<button type="button" class="icon-btn sm h-save" data-act="save-hist" data-w="${esc(h.q)}" title="Save to vocabulary" aria-label="Save ${esc(h.q)}">${ICON.save}</button>` : '<span></span>'}<span class="row-meta">${clock(h.t)}</span></div>`).join('')}</div></section>`).join('') || '<p class="none">Nothing matches.</p>'}
     <button type="button" class="btn ghost clear-hist" data-act="clear-history">Clear history</button></div>`;
   const fi = $('#h-filter');
   fi.oninput = () => { historyUi.q = fi.value; renderHistory(); };
@@ -4108,7 +4123,7 @@ function renderHistory() {
   $$('[data-hist]', view).forEach(b => { b.onclick = () => { historyUi.unsaved = b.dataset.hist === 'unsaved'; renderHistory(); }; });
 }
 // The meaning you saved, then the one you saw, then the dictionary's: cut to whole senses for a one-line row.
-const rowGloss = (h, saved) => firstSenses(cleanGloss(saved.get(norm(h.q)) || h.g || '') || wordGloss(h.q) || '', 48);
+const rowGloss = (h, saved) => { const mine = saved.get(norm(h.q)); return firstSenses(mine || cleanGloss(h.g || '') || wordGloss(h.q) || '', mine ? 60 : 48); };
 // A short meaning for a word you never saved, from whatever dictionary data is already loaded.
 const glossCache = new Map();
 function wordGloss(q) {
@@ -4163,6 +4178,10 @@ const COMMANDS = [
   { id: 'go-history', label: 'History', icon: ICON.history },
   { id: 'settings', label: 'Settings', icon: ICON.settings },
 ];
+// A switch says what choosing it will do now.
+const cmdLabel = c => (c.id === 'study' ? `Turn ${getStudyMode() ? 'off' : 'on'} study mode`
+  : c.id !== 'focus' ? c.label
+  : /^(text|book)$/.test(route().name) ? (db.settings.focusMode ? 'Leave focus mode' : 'Enter focus mode') : db.settings.focusMode ? 'Show sidebar' : 'Hide sidebar');
 const cmdSec = c => (/^(new-text|import-book|study|focus|toggle-theme)$/.test(c.id) ? 'Actions' : 'Go to');
 let palItems = [], palSel = 0;
 let palStudyBypass = '';
@@ -4228,7 +4247,7 @@ function updatePalette() {
     const seen = new Set(), saved = new Map(liveCards().flatMap(c => [[norm(c.w), c.gloss], [norm(c.head), c.gloss]]));
     liveHistory().filter(h => !seen.has(norm(h.q)) && seen.add(norm(h.q))).slice(0, innerHeight < 800 ? 3 : 5)
       .forEach(h => items.push({ type: 'word', sec: 'Recent', q: h.q, ar: shown(h.q), g: rowGloss(h, saved), k: ago(h.t) }));
-    COMMANDS.filter(c => !c.native || native()).forEach(c => items.push({ type: 'cmd', sec: cmdSec(c), ...c }));
+    COMMANDS.filter(c => !c.native || native()).forEach(c => items.push({ type: 'cmd', sec: cmdSec(c), ...c, label: cmdLabel(c) }));
   } else {
     const rfQuery = parseRootFormQuery(q);
     // Study mode search interception: ask for the 3-letter root when searching an inflected surface form
@@ -4316,7 +4335,7 @@ function updatePalette() {
       .forEach(t => items.push({ type: 'go', sec: 'Texts', label: t.title, href: `#/text/${t.id}`, icon: ICON.text, when: t.opened ? ago(t.opened) : '' }));
     pdfBooks.filter(b => b.title.toLowerCase().includes(ql) || (nq.length > 1 && norm(b.title).includes(nq))).slice(0, 3)
       .forEach(b => items.push({ type: 'go', sec: 'Texts', label: b.title, href: `#/book/${encodeURIComponent(b.id)}/${b.lastPage || 1}`, icon: ICON.book, when: `Page ${b.lastPage || 1}` }));
-    COMMANDS.filter(c => (!c.native || native()) && c.label.toLowerCase().includes(ql)).forEach(c => items.push({ type: 'cmd', sec: cmdSec(c), ...c }));
+    COMMANDS.filter(c => (!c.native || native()) && `${c.label} ${cmdLabel(c)}`.toLowerCase().includes(ql)).forEach(c => items.push({ type: 'cmd', sec: cmdSec(c), ...c, label: cmdLabel(c) }));
   }
   palItems = items;
   palSel = 0;
@@ -4334,7 +4353,7 @@ function updatePalette() {
   const box = $('#palette-list');
   box.style.maxHeight = '';
   let cut = box.scrollHeight > box.clientHeight + 6 && [...box.children].find(li => li.offsetTop + li.offsetHeight > box.clientHeight - 14);
-  while (cut && cut.matches('.p-head')) cut = cut.nextElementSibling || cut.previousElementSibling; // a heading with nothing under it looks like an empty section
+  while (cut && (cut.matches('.p-head') || cut.previousElementSibling?.matches('.p-head')) && cut.previousElementSibling) cut = cut.previousElementSibling; // a heading with nothing under it looks like an empty section
   if (cut) box.style.maxHeight = `${cut.offsetTop + Math.round(cut.offsetHeight * 0.55)}px`;
   fadeMore(box);
 }

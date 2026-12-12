@@ -20,7 +20,7 @@
 .drill { min-height: 100%; display: flex; flex-direction: column; padding-bottom: 0; }
 .drill-top { display: flex; align-items: center; gap: var(--sp-4); }
 .drill-top .track { flex: 1; }
-.drill-top .num { min-width: 56px; text-align: right; }
+.drill-top .num { text-align: right; }
 .drill-top .track > i { transition: none; }
 .drill-foot { position: sticky; bottom: 0; margin-top: auto; min-height: 112px; padding: var(--sp-5) 0 var(--sp-8); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); background: linear-gradient(transparent, var(--bg) var(--sp-4)); }
 .drill-foot:empty { display: none; }
@@ -39,9 +39,10 @@
 
 .grades { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); width: 100%; max-width: 560px; }
 .grade { display: grid; align-items: baseline; grid-template-columns: 1fr auto; padding: 8px 12px; border-radius: var(--r-md); background: var(--fill-1); text-align: left; transition: background-color var(--dur-fast) var(--ease-out); }
-.grade b { font-weight: 510; }
+.grade b { font-weight: 500; }
 .grade span { grid-row: 2; font-size: var(--text-sm); color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.grade kbd { background: none; padding: 0; min-width: 0; text-align: right; color: var(--ink-3); }
+.grade kbd svg { width: 12px; height: 12px; margin-left: 2px; vertical-align: -2px; }
+.grade kbd { white-space: nowrap; background: none; padding: 0; min-width: 0; text-align: right; color: var(--ink-3); }
 .grade:hover { background: var(--fill-2); }
 .grade:active { background: var(--fill-3); }
 .grade.primary { background: var(--solid); color: var(--solid-ink); }
@@ -61,12 +62,14 @@
 .d-head { position: relative; min-height: 26px; display: flex; align-items: center; justify-content: center; gap: var(--sp-4); margin: clamp(20px, 12vh - 56px, 72px) 0 var(--sp-5); font-size: var(--text-sm); color: var(--ink-3); }
 /* On a tall window the answer stays near the question instead of at the far edge */
 .d-body { min-height: min(52vh, 400px); padding-bottom: var(--sp-3); }
+.d-body:has(.choices):not(:has(.d-after)) { min-height: min(40vh, 300px); }
 .d-head .btn.ghost { margin-right: -9px; font-weight: 400; color: var(--ink-3); }
 .d-head .btn.ghost:hover { color: var(--ink-1); }
 .learn-page .drill-foot, .card + .drill-foot { margin-top: 0; }
 .is-decode .pairs > div { grid-template-columns: 148px minmax(0, 1fr); gap: 0; }
-.eg { display: flex; flex-wrap: wrap; gap: 0 var(--sp-6); color: var(--ink-2); }
-.eg > span { display: inline-flex; align-items: baseline; gap: 8px; }
+.eg { display: flex; flex-wrap: wrap; gap: 0 var(--sp-8); color: var(--ink-2); }
+.eg > span { display: inline-flex; align-items: baseline; gap: var(--sp-4); }
+.eg > span:first-child > .ar:first-child { min-width: 76px; }
 .eg .ar { color: var(--ink-1); }
 .is-decode .d-after { margin-top: 0; }
 .is-decode .pairs { gap: 0; }
@@ -127,6 +130,8 @@
 .learn-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .spark { width: 132px; height: 32px; }
 .spark path { stroke: var(--ink-1); stroke-width: 1.5; }
+.spark-note { display: flex; justify-content: space-between; width: 132px; font-size: var(--text-xs); color: var(--ink-3); }
+.spark-note i { display: inline-block; width: 12px; margin-right: 5px; border-top: 1px dashed var(--ink-4); vertical-align: 3px; }
 .spark line { stroke: var(--line-2); stroke-dasharray: 3 3; }
 .learn-start { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-4) var(--sp-5); margin: 0 calc(-1 * var(--sp-5)); border-radius: var(--r-lg); background: var(--fill-1); }
 .learn-go { margin-left: auto; display: flex; flex-direction: row-reverse; align-items: center; gap: var(--sp-4); }
@@ -134,10 +139,10 @@
 .spot-row .row-main, .root-row .row-main { white-space: nowrap; }
 .spot-row .tag .ar { font-size: 19px; }
 .spot-row { grid-template-columns: 148px minmax(0, 1fr) auto; min-height: 74px; }
-.spot-row > :is(.row-ar, .row-main) { align-self: baseline; }
+.spot-row > :is(.row-ar, .row-main, .tag) { align-self: baseline; }
 .spot-row.one { min-height: 52px; }
 .spot-row.one > :is(.row-ar, .row-main) { align-self: center; }
-.spot-row > .tag svg { width: 12px; height: 12px; }
+.spot-row > .tag svg { width: 12px; height: 12px; align-self: center; color: var(--ink-3); }
 .spot-ev .ar { font-size: 18px; line-height: 1; }
 .spot-ev { display: block; margin-top: 7px; line-height: 26px; font-size: var(--text-sm); color: var(--ink-3); overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; }
 .root-row { grid-template-columns: 92px minmax(0, 1fr) 252px 92px; }

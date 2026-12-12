@@ -45,12 +45,15 @@ export function splitHead(text, tr = '') {
   return rest ? [s.slice(0, at).trim(), rest] : ['', s.trim()];
 }
 
+// "to make (هـ s.o.) write": without the person it is not English.
+const CAUSES = /\b(make|have|cause|let|enable|allow)\s*\([^()]*\bs\.o\.[^()]*\)\s+(?=[a-z])/g;
 // One short meaning for a list row: no transliteration, object markers or idioms.
 export function cleanGloss(text, tr = '') {
   // "he/it + trade" is the analyser gluing a word's parts together.
   const body = splitHead(tidy(text).trim(), tr)[1].replace(/^(?:he|she|they|you|we|it|I)(?:\/(?:he|she|they|it))*\s\+\s/, 'to ').replace(/\bo\.s\.(?=\W|$)/g, 'oneself');
   const first = body.split(' │ ').map(x => x.trim()).find(Boolean) || '';
   const out = first.split(/;\s+/)[0].replace(/^[\s,;]+/, '')
+    .replace(CAUSES, '$1 someone ')
     .replace(/\s*\((?=(?:[^()]|\([^()]*\))*(?:s\.th\.|s\.o\.|[؀-ۿ]))(?:[^()]|\([^()]*\))*\)?/g, '')
     .replace(/\s+([,;.])/g, '$1').replace(/[\s,;:]+$/, '').trim();
   return out || first;
@@ -193,6 +196,18 @@ export function translit(word) {
   return out;
 }
 
+// كَتَبَ كِتَابَهُ → kataba kitābahū, only when every letter has its vowel; '' rather than a guess.
+export function sayPhrase(words) {
+  const out = words.map(w => {
+    const art = w.match(/^ال([ء-ي])([ً-ْ]*)(.*)$/), rest = art ? art[1] + art[2].replace('ّ', '') + art[3] : w;
+    if (/[^ًٌٍَُِّْاويىةآ][ء-ي]/.test(rest) || /[ًٌٍ]/.test(rest)) return '';
+    const t = translit(rest).replace(/([aiu])h([ui])$/, (m, a, b) => `${a}h${b === 'u' ? 'ū' : 'ī'}`);
+    if (!t) return '';
+    return art ? `a${art[2].includes('ّ') ? t[0] : 'l'}-${t}` : t;
+  });
+  return out.every(Boolean) ? out.join(' ') : '';
+}
+
 // ---------- Small readings of an entry ----------
 const bare = html => String(html || '').replace(/<[^>]*>/g, '').trim();
 
@@ -202,7 +217,7 @@ const bare = html => String(html || '').replace(/<[^>]*>/g, '').trim();
 export function senseLine(text, tr = '', max = 48) {
   const plainLine = firstSenses(cleanGloss(text, tr), max);
   const body = splitHead(tidy(text).trim(), tr)[1].split(' │ ').map(x => x.trim()).find(Boolean) || '';
-  const senses = body.replace(/\s*\((?:[^()]|\([^()]*\))*\)?/g, '').split(/;\s+/);
+  const senses = body.replace(CAUSES, '$1 someone ').replace(/\s*\((?:[^()]|\([^()]*\))*\)?/g, '').split(/;\s+/);
   const leads = [];
   for (const s of senses) {
     const lead = s.split(/,\s+/)[0].replace(/[.,;:]+$/, '').trim();
