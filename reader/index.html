@@ -15,8 +15,50 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="reader/style.css">
+  <style>
+    /* Testing-site banner, the same one the Qamus testing site shows: only on GitHub Pages (or with ?testbanner=1). */
+    .test-banner {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      min-height: 36px; box-sizing: border-box;
+      padding: calc(6px + env(safe-area-inset-top, 0px)) 44px 6px 16px;
+      position: relative;
+      background: #fdf0c8; color: #5c4307; border-bottom: 1px solid #e9cf83;
+      font: 500 13px/1.4 system-ui, -apple-system, sans-serif; text-align: center;
+    }
+    .test-banner[hidden] { display: none; }
+    .test-banner a { color: #3f2d00; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
+    .test-banner button {
+      position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+      width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent;
+      color: inherit; font-size: 18px; line-height: 1; cursor: pointer;
+    }
+    .test-banner button:hover { background: rgba(92, 67, 7, 0.1); }
+    @media (prefers-color-scheme: dark) {
+      .test-banner { background: #3a2f12; color: #f2dc9e; border-bottom-color: #5a4a1d; }
+      .test-banner a { color: #ffe7a3; }
+      .test-banner button:hover { background: rgba(242, 220, 158, 0.12); }
+    }
+  </style>
 </head>
 <body>
+  <div class="test-banner" id="test-banner" role="note" hidden>
+    <span>You're on the Qamus <strong>testing site</strong>: things here may be unfinished or change without notice. The main site is <a href="https://alqamus.pages.dev/">alqamus.pages.dev</a>.</span>
+    <button type="button" id="test-banner-close" aria-label="Hide this notice">×</button>
+  </div>
+  <script>
+    (function () {
+      var banner = document.getElementById('test-banner');
+      var onPages = /\.github\.io$/.test(location.hostname) || /[?&]testbanner=1\b/.test(location.search);
+      var dismissed = false;
+      try { dismissed = sessionStorage.getItem('qamus.testBanner.hidden') === '1'; } catch (e) {}
+      if (!onPages || dismissed) return;
+      banner.hidden = false;
+      document.getElementById('test-banner-close').addEventListener('click', function () {
+        banner.hidden = true;
+        try { sessionStorage.setItem('qamus.testBanner.hidden', '1'); } catch (e) {}
+      });
+    })();
+  </script>
   <header class="top">
     <div class="brand"><span class="ar" lang="ar">قارئ</span> <span>Qāriʾ</span></div>
     <nav class="modes" role="tablist" aria-label="Mode">
