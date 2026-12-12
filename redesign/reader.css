@@ -16,15 +16,17 @@
 /* Words: nothing until you hover. The selected word is marked like a highlighter, not a button. */
 .w { cursor: pointer; border-radius: var(--r-xs); padding: 0.06em 0.05em 0.1em; margin: 0 -0.05em; text-decoration-skip-ink: none; }
 .passage .w:hover { background: var(--fill-2); }
-.w.known { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--known) 45%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 0.42em; }
-.w.sticky { text-decoration: underline; text-decoration-color: var(--mark-line); text-decoration-thickness: 2.5px; text-underline-offset: 0.42em; }
+.w.known { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--known) 45%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 0.55em; }
+.w.sticky { text-decoration: underline; text-decoration-color: var(--mark-line); text-decoration-thickness: 2.5px; text-underline-offset: 0.55em; }
 .passage .w.on, .passage .w.on:hover { background: var(--mark); }
 
 /* ---------- After the passage ---------- */
-.page-foot { margin-top: var(--sp-12); padding-top: var(--sp-5); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-8); align-items: flex-end; justify-content: space-between; }
-.facts { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-8); }
-.facts dt { font-size: var(--text-sm); color: var(--ink-3); }
-.facts dd { font-size: var(--text-md); font-weight: 510; font-variant-numeric: tabular-nums; }
+.page-foot { margin-top: var(--sp-12); padding-top: var(--sp-5); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-8); align-items: baseline; justify-content: space-between; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px var(--sp-5); font-size: var(--text-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.read-hint { display: none; margin-top: var(--sp-5); font-size: var(--text-sm); color: var(--ink-3); }
+.insp-off .read-hint { display: block; }
+/* In focus, a short text sits in the middle of the page */
+.focus-mode .reader { min-height: 100%; display: flex; flex-direction: column; justify-content: center; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px var(--sp-5); font-size: var(--text-sm); color: var(--ink-3); }
 .legend .w { cursor: default; }
 .legend .w.known, .legend .w.sticky { text-underline-offset: 4px; }
@@ -64,7 +66,7 @@
 .gt-note { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: var(--text-sm); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gt-note i { width: 3px; height: 3px; border-radius: 50%; background: var(--ink-4); }
 .gt-body { min-height: 0; overflow-y: auto; padding: var(--sp-1) var(--sp-6) var(--sp-5); }
-.grammar-tray[aria-busy="true"] .gt-body { min-height: 132px; }
+.grammar-tray.settled .gt-body { min-height: 150px; } /* same height while it thinks and once it answers */
 .gt-clause { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-6); align-items: baseline; padding-bottom: var(--sp-3); margin-bottom: var(--sp-3); border-bottom: 1px solid var(--line); }
 .gt-clause p { font-size: var(--text-md); line-height: var(--lh-read); color: var(--ink-2); text-wrap: pretty; }
 .gt-clause .gt-diac { font-family: var(--ar); font-size: 23px; line-height: var(--ar-lh); color: var(--ink-1); direction: rtl; }
@@ -72,11 +74,16 @@
 .gt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4) var(--sp-6); }
 .gt-sec h3 { font-size: var(--text-sm); font-weight: 400; color: var(--ink-3); margin-bottom: 1px; }
 .gt-sec p { line-height: var(--lh-read); }
-.gt-meaning { font-size: var(--text-md); font-weight: 600; }
-.gt-role[lang="ar"] { font-size: 20px; line-height: var(--ar-lh-row); text-align: left; }
+.gt-role-en { font-size: var(--text-md); font-weight: 600; }
+.gt-role[lang="ar"] { color: var(--ink-2); font-size: 20px; line-height: var(--ar-lh-row); text-align: left; }
 .gt-rels li { display: flex; align-items: baseline; gap: 10px; }
 .gt-rels .ar { font-size: 20px; line-height: 1.7; flex: none; }
-.gt-error { max-width: 60ch; display: grid; gap: 4px; }
+.gt-error { max-width: 64ch; display: grid; gap: 6px; }
+.gt-error summary { width: fit-content; display: flex; align-items: center; gap: 4px; list-style: none; color: var(--ink-3); font-size: var(--text-sm); border-radius: var(--r-xs); }
+.gt-error summary::-webkit-details-marker { display: none; }
+.gt-error summary svg { width: 12px; height: 12px; }
+.gt-error [open] > summary svg { transform: rotate(90deg); }
+.gt-error details p { margin-top: 4px; font-family: var(--font-mono); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .gt-warn { display: flex; gap: 8px; margin-top: var(--sp-3); font-size: var(--text-sm); color: var(--ink-2); }
 .gt-warn svg { color: var(--due); margin-top: 2px; }
 
@@ -89,7 +96,7 @@
 .book-bar-edit { opacity: 0; align-self: center; }
 .crumbs:hover .book-bar-edit, .book-bar-edit:focus-visible { opacity: 1; }
 .book-bar-rename { width: min(420px, 100%); }
-.book-mode .study-toggle span { display: none; }
+.pager .icon-btn { display: none; } /* the arrows beside the page do this, when there is room for them */
 
 .pdf-reader-shell { flex: 1; min-height: 0; height: 100%; display: flex; }
 .pdf-toc { width: 260px; flex: none; overflow-y: auto; background: var(--bg-panel); box-shadow: inset -1px 0 0 var(--line); padding: var(--sp-2); }
@@ -119,8 +126,10 @@
 .pdf-word:hover { background: rgba(120, 120, 120, 0.2); }
 .pdf-word.known { box-shadow: inset 0 -1.5px 0 rgba(29, 115, 72, 0.42); }
 .pdf-word.sticky { box-shadow: inset 0 -2.5px 0 rgba(190, 128, 0, 0.7); }
-.pdf-word.on, .pdf-word.on:hover { background: rgba(255, 196, 0, 0.36); box-shadow: 0 0 0 1.5px rgba(178, 122, 0, 0.85); }
-.pdf-filter-night .pdf-word.on { background: rgba(255, 196, 0, 0.26); box-shadow: 0 0 0 1.5px rgba(232, 180, 60, 0.95); }
+.pdf-word.on, .pdf-word.on:hover { background: #ffe49a; mix-blend-mode: multiply; }
+.pdf-filter-night .pdf-word.known { box-shadow: inset 0 -1.5px 0 rgba(105, 197, 150, 0.6); }
+.pdf-filter-night .pdf-word.sticky { box-shadow: inset 0 -2.5px 0 rgba(217, 165, 58, 0.85); }
+.pdf-filter-night .pdf-word.on, .pdf-filter-night .pdf-word.on:hover { background: #5c4710; mix-blend-mode: screen; }
 .pdf-foot-bar { max-width: 760px; margin: 0 auto; padding: 0 var(--sp-2); }
 .pdf-foot-bar .page-foot { margin-top: var(--sp-8); border-top: 0; padding-top: 0; }
 
@@ -129,13 +138,21 @@
 #c-title { width: 100%; border: 0; background: none; outline: none; padding: 0; font-size: var(--text-xl); font-weight: 600; line-height: 1.6; letter-spacing: -0.018em; }
 #c-title:lang(ar), #c-title:dir(rtl) { font-family: var(--ar); font-weight: 400; letter-spacing: 0; }
 #c-body { flex: 1; width: 100%; min-height: 46vh; margin-top: var(--sp-4); padding: 0; border: 0; background: none; outline: none; resize: none; overflow: hidden; font-family: var(--ar); font-size: var(--ar-read); line-height: var(--ar-lh); }
-#c-title::placeholder, #c-body::placeholder { color: var(--ink-4); }
-.composer-note { display: flex; justify-content: space-between; gap: var(--sp-4); padding-top: var(--sp-5); font-size: var(--text-sm); color: var(--ink-3); }
+#c-title:placeholder-shown { text-align: right; }
+/* Until there is text, the help sits right under the prompt */
+.composer.blank #c-body { flex: none; min-height: 0; }
+.composer-tips { display: grid; justify-items: end; gap: var(--sp-1); margin-top: var(--sp-4); color: var(--ink-2); text-align: right; }
+.composer-tips .btn { margin-top: var(--sp-3); }
+#c-title::placeholder { font-weight: 500; }
+.composer-note { padding-top: var(--sp-5); font-size: var(--text-sm); color: var(--ink-3); }
 
+@media (max-width: 1240px) {
+  .pager .icon-btn { display: inline-grid; }
+  .pdf-edge-btn, .book-mode .study-toggle span { display: none; }
+}
 @media (max-width: 760px) {
   .gt-clause, .gt-grid { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
   .gt-clause .gt-diac { order: -1; }
   .gt-bar, .gt-body { padding-left: var(--sp-5); }
-  .pdf-edge-btn { display: none; }
   .recall { flex-direction: column; align-items: flex-start; }
 }

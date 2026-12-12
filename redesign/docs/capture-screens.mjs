@@ -5,6 +5,7 @@
 //   node redesign/docs/capture-screens.mjs --phase after [--only desk,text-reader] [--perf]
 // Faster loops: [--out DIR] [--themes light,dark,sepia] [--vps 1600x1000,1100x700] [--scale 1] [--jpg] [--rich]
 // --mac draws what the Swift shell adds (traffic lights, toolbar buttons, safe area), so layouts can be judged as installed.
+// --check runs every route, shortcut and button through check-behaviour.mjs on the same sample data, instead of taking shots.
 // --rich seeds a realistic library (9 texts, 34 cards, 6 folders, 3 weeks of history) and adds the extra states.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -125,7 +126,7 @@ function startServer() {
 
       if (pathname === '/api/books') {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify(req.__empty ? [] : MOCK_BOOKS));
+        res.end(JSON.stringify(noData ? [] : MOCK_BOOKS));
         return;
       }
       if (pathname.endsWith('/cover')) {
@@ -157,7 +158,7 @@ function startServer() {
           res.end('{"ok":true}');
         } else {
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify(req.__emptyLearn ? null : SAMPLE_LEARN_DATA));
+          res.end(JSON.stringify(noData ? null : SAMPLE_LEARN_DATA));
         }
         return;
       }
@@ -339,6 +340,7 @@ const SAMPLE_ANALYSIS = {
   camelAlternative: null,
 };
 
+let noData = false;
 async function seedAppState(page, theme, empty = false) {
   await page.evaluate(async ({ theme, empty, deskSeed, learnSeed, richTexts, richCards }) => {
     if (!empty && richTexts) {
@@ -483,6 +485,17 @@ async function run() {
         await seedAppState(page, theme, false);
         await page.reload({ waitUntil: 'networkidle' });
         await page.waitForFunction(() => !!document.querySelector('#desk') && !document.querySelector('#engine-status')?.textContent?.includes('Loading'));
+
+        if (args.includes('--check')) {
+          const { checkBehaviour } = await import('./check-behaviour.mjs');
+          const results = await checkBehaviour(page, () => seedAppState(page, theme, false));
+          const failed = results.filter(r => !r.ok);
+          console.log(results.map(r => `${r.ok ? 'ok  ' : 'FAIL'} ${r.name}${r.ok ? '' : `: ${r.detail}`}`).join('\n'));
+          console.log(`${results.length - failed.length} of ${results.length} checks pass (${theme}, ${vp.label})`);
+          failed.forEach(f => errors.push(`check failed: ${f.name}`));
+          await context.close();
+          continue;
+        }
 
         const dir = path.join(outBase, theme, vp.label);
         fs.mkdirSync(dir, { recursive: true });
@@ -727,6 +740,8 @@ async function run() {
           if (!onlySet || onlySet.has('focus-mode')) await page.keyboard.press('Meta+\\');
           // Seed from a page that isn't the app, or the running app writes its old texts back on the way out.
           const emptyAt = async hash => {
+            noData = true;
+            if (await page.evaluate(() => !!window.QamusStore)) await seedAppState(page, theme, true); // empties saved words and history
             await page.goto(new URL('tokens.css', baseURL).href);
             await seedAppState(page, theme, true);
             await page.goto(baseURL + hash, { waitUntil: 'networkidle' });
@@ -737,18 +752,20 @@ async function run() {
           await snap('vocab-empty', () => emptyAt('#/vocab'));
           await snap('review-empty', () => emptyAt('#/review'));
           await snap('history-empty', () => emptyAt('#/history'));
+          await snap('books-empty', () => emptyAt('#/books'));
         }
 
         await snap('states-empty', async () => {
+          noData = true;
           await seedAppState(page, theme, true);
           await page.evaluate(() => {
-            window.__FORCE_EMPTY_BOOKS = true;
             location.hash = '#/texts';
           });
           await page.reload({ waitUntil: 'networkidle' });
           await page.evaluate(() => { location.hash = '#/vocab/f_inbox'; });
         });
 
+        noData = false;
         await context.close();
       }
     }

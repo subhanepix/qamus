@@ -263,6 +263,10 @@ struct ContentView: View {
         .onChange(of: webBridge.importBookTrigger) { _, _ in
             importPDFBookWithPanel()
         }
+        // Desk: grammar help is off and the reader wants to pick another engine, so open the panel that holds the choice.
+        .onChange(of: webBridge.chooseEngineTrigger) { _, _ in
+            showInspector = true
+        }
         // Desk: verify a PDF book page with Gemma 4 Hybrid Visual OCR and cache permanently.
         .onChange(of: webBridge.bookVerifyRequest) { _, req in
             guard let req else { return }

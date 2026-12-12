@@ -20,8 +20,11 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .hw-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-4); font-size: var(--text-sm); color: var(--ink-3); }
 .hw-facts .ar { font-size: 18px; line-height: 1.5; }
 .hw-tr { color: var(--ink-2); }
-.fact-root { color: var(--ink-2); border-radius: var(--r-xs); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 4px; }
-.fact-root:hover { color: var(--ink-1); text-decoration-color: currentColor; }
+.fact-root { color: var(--ink-2); border-radius: var(--r-xs); }
+.fact-root u { text-decoration-color: var(--line-2); text-underline-offset: 4px; }
+.fact-root:hover { color: var(--ink-1); }
+.fact-root:hover u { text-decoration-color: currentColor; }
+.fact-line { flex-basis: 100%; }
 .hw-note { margin-top: var(--sp-2); font-size: var(--text-sm); color: var(--ink-3); }
 .hw-none { margin-top: var(--sp-4); display: grid; gap: var(--sp-4); justify-items: start; }
 
@@ -29,18 +32,26 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .hw-here { margin-top: var(--sp-5); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--mark-soft); }
 .hw-here h3 { font-size: var(--text-sm); font-weight: 400; color: var(--ink-2); }
 .hw-here p { font-size: var(--text-md); font-weight: 600; line-height: var(--lh-ui); }
+.hw-here.wait { background: var(--fill-1); }
+.hw-here.wait .skel { margin: 5px 0 4px; }
+.hw-here.off { background: var(--fill-1); }
+.hw-here.off p { font-size: var(--text-sm); font-weight: 400; color: var(--ink-2); }
 .hw-answers { margin-top: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-5); }
 .answer-head, .entry-h { display: flex; align-items: baseline; gap: 8px; min-height: 26px; }
 .answer-head .ar, .entry-h > .ar { font-size: 23px; line-height: 1.6; }
 .answer-head .save-mini, .entry-h .save-mini { margin: 0 -5px 0 auto; align-self: center; }
 .answer-src { font-size: var(--text-sm); color: var(--ink-3); }
 .tr { font-size: var(--text-sm); color: var(--ink-3); }
+.answer-head .tr { font-size: var(--text-base); color: var(--ink-2); }
+.answer-head .answer-src:empty { display: none; }
+.answer-head > .answer-src:first-child { margin-left: 0; }
 .save-mini { color: var(--ink-3); }
 .save-mini.on { color: var(--known); }
 .save-mini.on svg path { fill: currentColor; }
 .def { font-size: var(--text-md); line-height: var(--lh-read); color: var(--ink-1); overflow-wrap: anywhere; }
 .def .ar, .def [lang="ar"] { font-size: 1.28em; line-height: 1.3; }
 .def i { color: var(--ink-2); }
+.def.answer-forms { margin-bottom: 4px; font-size: var(--text-sm); color: var(--ink-3); }
 .senses li { position: relative; padding: 2px 0 2px 14px; text-wrap: pretty; }
 .senses li::before { content: ""; position: absolute; left: 1px; top: 0.82em; width: 4px; height: 4px; border-radius: 50%; background: var(--ink-4); }
 .answer.clamp:not(.open) .senses li:nth-child(n + 5) { display: none; }
@@ -59,9 +70,9 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .mseg.stem .ar { color: var(--ink-1); }
 .mseg .gl { font-size: var(--text-sm); color: var(--ink-3); max-width: 170px; text-align: center; line-height: 1.35; }
 .mseg.stem .gl { color: var(--ink-2); }
-.parse-alt { margin-top: var(--sp-3); }
-.parse-alt li { display: flex; align-items: baseline; gap: 10px; font-size: var(--text-sm); color: var(--ink-3); }
-.parse-alt .ar { font-size: 18px; }
+.parse-alt-h { margin: var(--sp-4) 0 2px; font-size: var(--text-sm); font-weight: 400; color: var(--ink-3); }
+.parse-alt li { display: flex; align-items: baseline; gap: 10px; font-size: var(--text-sm); color: var(--ink-2); }
+.parse-alt .ar { font-size: 20px; line-height: 1.8; }
 .word-btn[aria-current="true"] { background: var(--fill-2); }
 .context-quote { font-family: var(--ar); font-size: 24px; line-height: var(--ar-lh); direction: rtl; text-align: right; }
 .trip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--ink-3); }
@@ -104,10 +115,14 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .entry-view .hw-answers { margin-top: var(--sp-6); gap: var(--sp-6); }
 .entry-view .block { margin-top: var(--sp-10); }
 .entry-view .block-title { font-size: var(--text-base); }
-.form-row { grid-template-columns: 30px minmax(84px, auto) minmax(0, 1fr) auto; }
+.form-row { grid-template-columns: 30px 120px minmax(0, 1fr) 96px; }
+.form-row > :last-child { text-align: right; }
 .form-row .row-meta .ar { font-size: 19px; }
 .form-row .row-main { white-space: nowrap; color: var(--ink-2); }
-.en-row { grid-template-columns: 150px minmax(0, 1fr) auto; min-height: 52px; }
+.en-row { grid-template-columns: 168px minmax(0, 1fr); align-items: start; padding-top: 10px; padding-bottom: 12px; }
+.en-head { min-width: 0; display: flex; flex-direction: column; }
+.en-row .row-main { padding-top: 8px; }
+.en-row .def b { font-weight: 600; }
 .en-row .def { font-size: var(--text-base); line-height: var(--lh-ui); }
 .entry-view .hw-head + .hw-facts + .list { margin-top: var(--sp-5); }
 
@@ -119,9 +134,9 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .gate .ar { font-size: 22px; line-height: 1.5; }
 .gate-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .study-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
-.steps { display: inline-flex; gap: 4px; }
-.steps i { width: 16px; height: 3px; border-radius: var(--r-pill); background: var(--fill-3); }
-.steps i.on { background: var(--ink-1); }
+/* Where you are: root, then form, then meaning */
+.steps { display: flex; gap: var(--sp-4); font-size: var(--text-sm); color: var(--ink-3); }
+.steps [aria-current] { color: var(--ink-1); font-weight: 600; }
 .root-form { display: flex; gap: var(--sp-2); }
 .root-inp { flex: 1; min-width: 0; width: 100%; height: 44px; font-family: var(--ar); font-size: 24px; text-align: center; letter-spacing: 0.12em; }
 .root-form .btn { height: 44px; padding: 0 16px; }

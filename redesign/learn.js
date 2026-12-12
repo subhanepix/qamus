@@ -2856,6 +2856,7 @@ export function buildRootAtlas({ cards = null, texts = [], filter = 'all' } = {}
       rootType: m.rootType,
       rtLabel: ROOT_TYPE_META[m.rootType]?.label || 'Sound',
       core,
+      rid,
       quran,
       encounters: m.encounters,
       savedWords: m.savedWords.slice(0, 3),

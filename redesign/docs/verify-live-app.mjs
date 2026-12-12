@@ -36,14 +36,14 @@ try {
 
   const routes = [
     ['desk', '#/desk', '.desk-page'],
-    ['texts', '#/texts', '.lib-page'],
-    ['books', '#/books', '.lib-page'],
-    ['vocab', '#/vocab', '.lib-page'],
-    ['review', '#/review', '.review-page, .review'],
+    ['texts', '#/texts', '.tx-row, .state-empty'],
+    ['books', '#/books', '.book-grid, .state-empty'],
+    ['vocab', '#/vocab', '.folder-list, .state-empty'],
+    ['review', '#/review', '.drill, .state-empty'],
     ['learn', '#/learn', '.learn-page'],
     ['history', '#/history', '.history-page'],
-    ['new-text', '#/new', '.composer-page'],
-    ['styleguide', '#/styleguide', '.sg-page'],
+    ['new-text', '#/new', '.composer'],
+    ['styleguide', '#/styleguide', '.sg'],
   ];
 
   const routeResults = [];
@@ -68,10 +68,10 @@ try {
   await page.waitForSelector('#palette:not([hidden])', { timeout: 3000 });
   await page.keyboard.press('Escape');
 
-  // Toggle Settings popover & close it
+  // Open Settings & close it
   await page.locator('#open-settings').click();
   await page.waitForSelector('#settings:not([hidden])', { timeout: 3000 });
-  await page.locator('#open-settings').click();
+  await page.locator('#close-settings').click();
 
   console.log(JSON.stringify({
     liveServer: BASE,

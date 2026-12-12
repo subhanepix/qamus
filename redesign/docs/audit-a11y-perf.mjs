@@ -86,11 +86,10 @@ try {
   const contrastResults = [];
   for (const theme of ['light', 'dark', 'sepia']) {
     for (const [fg, bg, min] of [
-      ['--ink-1', '--bg-surface', 4.5],
-      ['--ink-2', '--bg-surface', 4.5],
-      ['--ink-3', '--bg-surface', 4.5],
-      ['--accent', '--bg-surface', 4.5],
-      ['--accent-ink', '--accent', 4.5],
+      ...['--ink-1', '--ink-2', '--ink-3', '--known', '--due', '--miss'].flatMap(f => ['--bg', '--bg-side', '--bg-panel', '--bg-raised'].map(g => [f, g, 4.5])),
+      ['--solid-ink', '--solid', 4.5],
+      ['--ink-1', '--mark', 4.5],
+      ['--focus', '--bg', 3],
     ]) {
       const { fg: c1, bg: c2 } = await parseRgb(theme, fg, bg);
       const ratio = +contrastRatio(c1, c2).toFixed(2);

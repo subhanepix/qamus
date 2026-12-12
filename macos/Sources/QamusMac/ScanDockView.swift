@@ -480,6 +480,7 @@ private struct WordTokenButton: View {
     let isSelected: Bool
     let action: () -> Void
 
+    @Environment(\.nativeTheme) private var theme
     @State private var isHovered = false
 
     var body: some View {

@@ -173,6 +173,7 @@ final class WebBridgeController {
     var decodeBridgeRequest: DecodeBridgeRequest?
     var bookVerifyRequest: BookVerifyRequest?
     var importBookTrigger = 0
+    var chooseEngineTrigger = 0
     var baseURL: URL?
     weak var webView: WKWebView?
 
@@ -440,6 +441,10 @@ struct QamusWebView: NSViewRepresentable {
                     let urls = dict["imageUrls"] as? [String] ?? []
                     Task.detached(priority: .utility) {
                         LocalWebServer.sweepOrphanedScans(keepingUrls: urls)
+                    }
+                case "chooseEngine":
+                    Task { @MainActor in
+                        self.controller.chooseEngineTrigger += 1
                     }
                 case "importBook":
                     Task { @MainActor in
