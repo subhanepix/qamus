@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f5c4d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Qāriʾ">
+  <title>Qāriʾ: Arabic reader and iʿrāb checker</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-512.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    /* Testing-site banner, the same one the Qamus testing site shows: only on GitHub Pages (or with ?testbanner=1). */
+    .test-banner {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      min-height: 36px; box-sizing: border-box;
+      padding: calc(6px + env(safe-area-inset-top, 0px)) 44px 6px 16px;
+      position: relative;
+      background: #fdf0c8; color: #5c4307; border-bottom: 1px solid #e9cf83;
+      font: 500 13px/1.4 system-ui, -apple-system, sans-serif; text-align: center;
+    }
+    .test-banner[hidden] { display: none; }
+    .test-banner a { color: #3f2d00; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
+    .test-banner button {
+      position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+      width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent;
+      color: inherit; font-size: 18px; line-height: 1; cursor: pointer;
+    }
+    .test-banner button:hover { background: rgba(92, 67, 7, 0.1); }
+    @media (prefers-color-scheme: dark) {
+      .test-banner { background: #3a2f12; color: #f2dc9e; border-bottom-color: #5a4a1d; }
+      .test-banner a { color: #ffe7a3; }
+      .test-banner button:hover { background: rgba(242, 220, 158, 0.12); }
+    }
+  </style>
+</head>
+<body>
+  <div class="test-banner" id="test-banner" role="note" hidden>
+    <span>You're on the Qamus <strong>testing site</strong>: things here may be unfinished or change without notice. The main site is <a href="https://alqamus.pages.dev/">alqamus.pages.dev</a>.</span>
+    <button type="button" id="test-banner-close" aria-label="Hide this notice">×</button>
+  </div>
+  <script>
+    (function () {
+      var banner = document.getElementById('test-banner');
+      var onPages = /\.github\.io$/.test(location.hostname) || /[?&]testbanner=1\b/.test(location.search);
+      var dismissed = false;
+      try { dismissed = sessionStorage.getItem('qamus.testBanner.hidden') === '1'; } catch (e) {}
+      if (!onPages || dismissed) return;
+      banner.hidden = false;
+      document.getElementById('test-banner-close').addEventListener('click', function () {
+        banner.hidden = true;
+        try { sessionStorage.setItem('qamus.testBanner.hidden', '1'); } catch (e) {}
+      });
+    })();
+  </script>
+  <header class="top">
+    <div class="brand"><span class="ar" lang="ar">قارئ</span> <span>Qāriʾ</span></div>
+    <nav class="modes" role="tablist" aria-label="Mode">
+      <button role="tab" data-mode="read" aria-selected="true">Read</button>
+      <button role="tab" data-mode="check" aria-selected="false">Check my Arabic</button>
+      <button role="tab" data-mode="vocab" aria-selected="false">Saved</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="input" class="card">
+      <p class="hint" id="modeHint">Paste Arabic, use Live Text on a photo, or take a photo here. Tap any word to see its meaning in this sentence and its iʿrāb.</p>
+      <textarea id="text" lang="ar" dir="rtl" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="اكتب أو الصق نصًا عربيًا هنا"></textarea>
+      <div class="row">
+        <label class="btn" for="photo">Photo</label>
+        <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+        <button class="btn" id="paste" type="button">Paste</button>
+        <button class="btn" id="sample" type="button">Sample</button>
+        <button class="btn ghost" id="clear" type="button">Clear</button>
+        <button class="btn primary" id="go" type="button">Read</button>
+      </div>
+      <div id="ocr" class="ocr" hidden></div>
+    </section>
+
+    <section id="status" class="status" aria-live="polite"></section>
+    <section id="out" class="out"></section>
+    <section id="vocab" class="out" hidden></section>
+
+    <footer class="foot">
+      <p>Works offline once loaded. No AI: every reading, meaning and iʿrāb comes from fixed rules and the Buckwalter and Hans Wehr data, and the same text always gets the same answer.</p>
+      <button class="btn ghost small" id="offline" type="button">Save everything for offline use</button>
+      <a href="../">Open Qamus</a>
+    </footer>
+  </main>
+
+  <div id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetWord" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel">
+      <div class="grab" data-close aria-hidden="true"></div>
+      <button class="close" data-close aria-label="Close">×</button>
+      <div id="sheetBody"></div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
