@@ -4,262 +4,126 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Qamus</title>
-  <meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#111215" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#181818" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="../icon-512.png">
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="reader.css">
+  <link rel="stylesheet" href="inspector.css">
+  <link rel="stylesheet" href="library.css">
+  <link rel="stylesheet" href="study.css">
 </head>
 <body>
   <div class="desk" id="desk">
-    <!-- Native macOS Vibrancy Sidebar -->
-    <aside class="side" id="side" aria-label="Library">
+    <aside class="side" id="side" aria-label="Sidebar">
       <div class="side-top-row">
-        <a href="#/desk" class="side-head" id="home-link" title="Home (Desk)" aria-label="Qamus, go to the Desk">
-          <span class="mark" lang="ar" aria-hidden="true">ق</span>
-          <span class="side-brand">
-            <span class="side-title">Qamus</span>
-          </span>
-        </a>
-        <button type="button" class="icon-btn focus-btn" data-act="toggle-focus" title="Toggle Focus Mode (⌘\)" aria-label="Toggle Focus Mode">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/></svg>
-        </button>
+        <a href="#/desk" class="side-head" id="home-link" title="Desk">Qamus</a>
+        <button type="button" class="icon-btn focus-btn" data-act="toggle-focus" title="Hide sidebar (⌘\)" aria-label="Hide sidebar"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M7.5 4v12"/></svg></button>
       </div>
 
-      <button type="button" class="search-trigger" id="open-palette">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
-        <span>Look up…</span>
-        <kbd>⌘K</kbd>
-      </button>
-
-      <nav class="side-nav" aria-label="Sections">
-        <span class="nav-group-lbl">Workspace</span>
-        <a href="#/desk" class="nav-item" data-route="desk">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z"/></svg>
-          <span>Desk</span>
-        </a>
-        <a href="#/texts" class="nav-item" data-route="texts">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.5h7l3 3v10H5z"/><path d="M8 9.5h5M8 12.5h5"/></svg>
-          <span>Texts</span>
-          <span class="count muted-count" id="texts-count" hidden></span>
-        </a>
-        <a href="#/books" class="nav-item" data-route="books">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 4.5A2 2 0 0 1 6.5 3H16v13.5H6.5a2 2 0 0 0-2 1.5z"/><path d="M4.5 16a2 2 0 0 1 2-1.5H16"/></svg>
-          <span>Books</span>
-          <span class="count muted-count" id="books-count" hidden></span>
-        </a>
-
-        <span class="nav-group-lbl">Study</span>
-        <a href="#/review" class="nav-item" data-route="review">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="5" width="13" height="10" rx="1.5"/><path d="M6.5 3h7"/></svg>
-          <span>Review</span>
-          <span class="count" id="due-count" hidden></span>
-        </a>
-        <a href="#/learn" class="nav-item" data-route="learn">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5 17 7l-7 3.5L3 7z"/><path d="M5.5 8.5v4.5c0 1.4 2 2.5 4.5 2.5s4.5-1.1 4.5-2.5V8.5"/></svg>
-          <span>Learn</span>
-          <span class="count" id="learn-count" hidden></span>
-        </a>
-        <a href="#/vocab" class="nav-item" data-route="vocab">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 3h9a.5.5 0 0 1 .5.5v13.3a.3.3 0 0 1-.47.25L10 14l-4.53 3.05a.3.3 0 0 1-.47-.25V3.5a.5.5 0 0 1 .5-.5z"/></svg>
-          <span>Vocabulary</span>
-          <span class="count muted-count" id="vocab-count" hidden></span>
-        </a>
-        <a href="#/history" class="nav-item" data-route="history">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.5"/></svg>
-          <span>History</span>
-        </a>
+      <nav class="side-nav" aria-label="Library">
+        <button type="button" class="nav-item" id="open-palette"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13 13 3.5 3.5"/></svg><span>Look up</span><kbd>⌘K</kbd></button>
+        <a href="#/desk" class="nav-item" data-route="desk"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 9.2 10 3.8l6.5 5.4v6.3a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M8 16.5v-4.7h4v4.7"/></svg><span>Desk</span></a>
+        <a href="#/texts" class="nav-item" data-route="texts"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 3h6l3.5 3.5V16a1 1 0 0 1-1 1h-8.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M11.5 3v3.5H15M7.5 10h5M7.5 13h5"/></svg><span>Texts</span><span class="count" id="texts-count" hidden></span></a>
+        <a href="#/books" class="nav-item" data-route="books"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 15.5V5A2 2 0 0 1 6.5 3h9v11h-9.5a1.5 1.5 0 0 0 0 3h9.5"/></svg><span>Books</span><span class="count" id="books-count" hidden></span></a>
+      </nav>
+      <nav class="side-nav" aria-label="Study">
+        <a href="#/review" class="nav-item" data-route="review"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="6.5" width="14" height="10" rx="1.5"/><path d="M5 4h10"/></svg><span>Review</span><span class="count" id="due-count" hidden></span></a>
+        <a href="#/learn" class="nav-item" data-route="learn"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4 18 7.8 10 11.6 2 7.8z"/><path d="M5.5 9.7v3.6c0 1.2 2 2.2 4.5 2.2s4.5-1 4.5-2.2V9.7"/></svg><span>Learn</span><span class="count" id="learn-count" hidden></span></a>
+        <a href="#/vocab" class="nav-item" data-route="vocab"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3h8a1 1 0 0 1 1 1v13l-5-3.4L5 17V4a1 1 0 0 1 1-1z"/></svg><span>Vocabulary</span><span class="count" id="vocab-count" hidden></span></a>
+        <a href="#/history" class="nav-item" data-route="history"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.7 1.6"/></svg><span>History</span></a>
       </nav>
 
       <div class="side-section">
         <div class="side-label">
-          <span>Recent texts</span>
-          <button type="button" class="icon-btn" id="new-text" title="New text (⌘N)" aria-label="New text">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
-          </button>
+          <span class="grow">Recent texts</span>
+          <button type="button" class="icon-btn sm" id="new-text" title="New text (⌘N)" aria-label="New text"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg></button>
         </div>
         <ul class="text-list" id="text-list"></ul>
       </div>
 
+      <span class="engine-status" id="engine-status" role="status"><span class="dot"></span><span>Loading dictionaries</span></span>
       <div class="side-foot">
-        <div class="foot-stack">
-          <button type="button" class="sync-pill" id="sync-status" title="Sync saved words with your phone & alqamus.pages.dev">
-            <span class="dot"></span><span class="sync-lbl">Sync: Local only</span>
-          </button>
-          <span class="engine-status" id="engine-status"><span class="dot"></span><span>Loading lexicons…</span></span>
+        <button type="button" class="sync-pill" id="sync-status" title="Sync saved words with your phone"><span class="dot"></span><span class="sync-lbl">Sync off</span></button>
+        <div class="quick-themes" role="group" aria-label="Theme">
+          <button type="button" class="qt-dot qt-light" data-quick-theme="light" title="Light" aria-label="Light theme"></button>
+          <button type="button" class="qt-dot qt-dark" data-quick-theme="dark" title="Dark" aria-label="Dark theme"></button>
+          <button type="button" class="qt-dot qt-sepia" data-quick-theme="sepia" title="Sepia" aria-label="Sepia theme"></button>
         </div>
-        <div class="foot-actions">
-          <div class="quick-themes" role="group" aria-label="Quick Theme">
-            <button type="button" class="qt-dot qt-light" data-quick-theme="light" title="Light (Warm Alabaster)" aria-label="Light theme"></button>
-            <button type="button" class="qt-dot qt-dark" data-quick-theme="dark" title="Dark (Obsidian Studio)" aria-label="Dark theme"></button>
-            <button type="button" class="qt-dot qt-sepia" data-quick-theme="sepia" title="Sepia (Warm Paper)" aria-label="Manuscript theme"></button>
-          </div>
-          <button type="button" class="icon-btn" id="open-settings" title="Appearance & Sync" aria-label="Appearance and sync settings">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.5"/><path d="M10 2.5v2m0 11v2m7.5-7.5h-2m-11 0h-2m12.8-5.3-1.4 1.4m-7.8 7.8-1.4 1.4m10.6 0-1.4-1.4M6.1 6.1 4.7 4.7"/></svg>
-          </button>
-        </div>
+        <button type="button" class="icon-btn" id="open-settings" title="Settings" aria-label="Settings" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5h7.5M14.5 6.5H17M3 13.5h2.5M9.5 13.5H17"/><circle cx="12.5" cy="6.5" r="2"/><circle cx="7.5" cy="13.5" r="2"/></svg></button>
       </div>
     </aside>
 
-    <!-- Centre Stage -->
     <main class="stage" id="stage" tabindex="-1">
       <header class="stage-bar" id="stage-bar">
-        <button type="button" class="icon-btn only-narrow" id="toggle-side" aria-label="Show library">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13"/></svg>
-        </button>
-        <button type="button" class="icon-btn focus-restore-btn" data-act="toggle-focus" title="Show Sidebar (⌘\)" aria-label="Show Sidebar">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/></svg>
-        </button>
+        <button type="button" class="icon-btn only-narrow" id="toggle-side" aria-label="Show sidebar"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13"/></svg></button>
+        <button type="button" class="icon-btn focus-restore-btn" data-act="show-side" title="Show sidebar" aria-label="Show sidebar"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M7.5 4v12"/></svg></button>
         <div class="crumbs" id="crumbs"></div>
-        <button type="button" class="study-toggle" id="study-toggle" data-act="toggle-study" aria-pressed="false" title="Study mode (⌘⇧S): reveal the root, then the form, then the meaning">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5 10 3l7 3.5-7 3.5z"/><path d="M6 8.2v4.1c0 1.2 1.8 2.2 4 2.2s4-1 4-2.2V8.2"/></svg>
-          <span>Study</span>
-        </button>
+        <button type="button" class="study-toggle" id="study-toggle" data-act="toggle-study" aria-pressed="false" title="Study mode (⌘⇧S): a clicked word shows its root first, then its form, then its meaning"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4 18 7.8 10 11.6 2 7.8z"/><path d="M5.5 9.7v3.6c0 1.2 2 2.2 4.5 2.2s4.5-1 4.5-2.2V9.7"/></svg><span>Study mode</span></button>
         <div class="stage-actions" id="stage-actions"></div>
       </header>
       <div class="stage-body" id="view"></div>
       <section class="grammar-tray" id="grammar-tray" hidden aria-label="Grammar in context"></section>
     </main>
 
-    <!-- Floating Lookup Inspector -->
-    <aside class="inspector" id="inspector" aria-label="Lookup" aria-live="polite">
+    <aside class="inspector" id="inspector" aria-label="Word" aria-live="polite">
       <div class="insp-grip" aria-hidden="true"></div>
       <div class="insp-body" id="insp"></div>
     </aside>
     <div class="scrim" id="scrim" hidden></div>
   </div>
 
-  <!-- Phone tab bar (web / PWA) -->
   <nav class="tabbar" id="tabbar" aria-label="Sections">
-    <a href="#/desk" class="tab-item" data-route="desk">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z"/></svg>
-      <span>Desk</span>
-    </a>
-    <button type="button" class="tab-item" data-act="palette">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
-      <span>Look up</span>
-    </button>
-    <a href="#/review" class="tab-item" data-route="review">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="5" width="13" height="10" rx="1.5"/><path d="M6.5 3h7"/></svg>
-      <span>Review</span>
-      <span class="count tab-badge" id="tab-due" hidden></span>
-    </a>
-    <a href="#/learn" class="tab-item" data-route="learn">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5 17 7l-7 3.5L3 7z"/><path d="M5.5 8.5v4.5c0 1.4 2 2.5 4.5 2.5s4.5-1.1 4.5-2.5V8.5"/></svg>
-      <span>Learn</span>
-    </a>
-    <a href="#/vocab" class="tab-item" data-route="vocab">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 3h9a.5.5 0 0 1 .5.5v13.3a.3.3 0 0 1-.47.25L10 14l-4.53 3.05a.3.3 0 0 1-.47-.25V3.5a.5.5 0 0 1 .5-.5z"/></svg>
-      <span>Vocab</span>
-    </a>
-    <a href="#/history" class="tab-item" data-route="history">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.5"/></svg>
-      <span>History</span>
-    </a>
+    <a href="#/desk" class="tab-item" data-route="desk"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 9.2 10 3.8l6.5 5.4v6.3a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M8 16.5v-4.7h4v4.7"/></svg><span>Desk</span></a>
+    <button type="button" class="tab-item" data-act="palette"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13 13 3.5 3.5"/></svg><span>Look up</span></button>
+    <a href="#/review" class="tab-item" data-route="review"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="6.5" width="14" height="10" rx="1.5"/><path d="M5 4h10"/></svg><span>Review</span><span class="count tab-badge" id="tab-due" hidden></span></a>
+    <a href="#/learn" class="tab-item" data-route="learn"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4 18 7.8 10 11.6 2 7.8z"/><path d="M5.5 9.7v3.6c0 1.2 2 2.2 4.5 2.2s4.5-1 4.5-2.2V9.7"/></svg><span>Learn</span></a>
+    <a href="#/vocab" class="tab-item" data-route="vocab"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3h8a1 1 0 0 1 1 1v13l-5-3.4L5 17V4a1 1 0 0 1 1-1z"/></svg><span>Vocab</span></a>
+    <a href="#/history" class="tab-item" data-route="history"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.7 1.6"/></svg><span>History</span></a>
   </nav>
 
-  <!-- Command palette -->
   <div class="palette-wrap" id="palette" hidden>
     <div class="palette" role="dialog" aria-modal="true" aria-label="Look up">
       <div class="palette-input">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
-        <input id="palette-q" type="search" dir="auto" autocomplete="off" spellcheck="false"
-               placeholder="Arabic word, root (ك ت ب), English, or a command" aria-label="Look up">
-        <kbd>esc</kbd>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13 13 3.5 3.5"/></svg>
+        <input id="palette-q" type="search" dir="auto" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list"
+               placeholder="Arabic word, root, English meaning or command" aria-label="Look up">
       </div>
-      <ul class="palette-list" id="palette-list" role="listbox"></ul>
+      <ul class="palette-list" id="palette-list" role="listbox" aria-label="Results"></ul>
       <div class="palette-foot">
-        <span><kbd>↵</kbd> open</span>
-        <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
-        <span><kbd>esc</kbd> close</span>
+        <span><kbd>↑</kbd><kbd>↓</kbd> Move</span>
+        <span><kbd>↵</kbd> Open</span>
+        <span><kbd>esc</kbd> Close</span>
       </div>
     </div>
   </div>
 
-  <!-- Settings popover -->
-  <div class="pop" id="settings" hidden role="dialog" aria-label="Appearance">
-    <div class="pop-row">
-      <span class="pop-label">Appearance</span>
-      <div class="seg" data-setting="theme">
-        <button type="button" data-v="system">Auto</button>
-        <button type="button" data-v="light">Light</button>
-        <button type="button" data-v="dark">Dark</button>
-        <button type="button" data-v="sepia">Sepia</button>
-      </div>
+  <div class="pop" id="settings" hidden role="dialog" aria-label="Settings">
+    <div class="pop-head"><h2>Settings</h2><button type="button" class="icon-btn" id="close-settings" aria-label="Close settings" title="Close (esc)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/></svg></button></div>
+    <div class="pop-group">
+      <div class="pop-row"><span class="pop-label">Theme</span><div class="seg" role="group" data-setting="theme" aria-label="Theme"><button type="button" data-v="system">Auto</button><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button><button type="button" data-v="sepia">Sepia</button></div></div>
+      <div class="pop-row"><span class="pop-label">Arabic typeface</span><div class="seg" role="group" data-setting="arFont" aria-label="Arabic typeface"><button type="button" data-v="amiri" title="Amiri, a traditional Naskh">Classical</button><button type="button" data-v="naskh" title="Noto Naskh Arabic, a modern Naskh">Clean</button><button type="button" data-v="system" title="Geeza Pro, the macOS face">System</button></div></div>
+      <div class="pop-row"><span class="pop-label">Reading size</span><div class="seg" role="group" data-setting="size" aria-label="Reading size"><button type="button" data-v="s">S</button><button type="button" data-v="m">M</button><button type="button" data-v="l">L</button><button type="button" data-v="xl">XL</button></div></div>
+      <p class="pop-sample" lang="ar" dir="rtl" aria-hidden="true">وَلَا يُنَبِّئُكَ مِثْلُ خَبِيرٍ</p>
     </div>
-    <div class="pop-row">
-      <span class="pop-label">Arabic Naskh font</span>
-      <div class="seg" data-setting="arFont">
-        <button type="button" data-v="amiri" class="ar-sample amiri" title="Classical traditional Naskh (Amiri)">Classical</button>
-        <button type="button" data-v="naskh" class="ar-sample naskh" title="Clean modern Naskh (Noto Naskh Arabic)">Clean</button>
-        <button type="button" data-v="system" class="ar-sample sys" title="macOS Geeza Pro">System</button>
-      </div>
+    <div class="pop-group">
+      <div class="pop-row"><span class="pop-label">Hints before answers<span class="pop-hint">Try to recall a word before its meaning appears</span></span><div class="seg" role="group" data-learn-setting="scaffold" aria-label="Hints before answers"><button type="button" data-v="smart" title="Only for saved words, repeat lookups and roots you know">Smart</button><button type="button" data-v="always" title="For every word">Always</button><button type="button" data-v="off" title="Show meanings straight away">Off</button></div></div>
+      <div class="pop-row"><span class="pop-label">Study mode<span class="pop-hint">Work out the root and form before you see the meaning</span></span><div class="seg" role="group" data-learn-setting="study" aria-label="Study mode"><button type="button" data-v="off">Off</button><button type="button" data-v="on">On</button></div></div>
+      <div class="pop-row"><span class="pop-label">Weekly Learn goal<span class="pop-hint">Sessions per week</span></span><div class="seg" role="group" data-learn-setting="goal" aria-label="Weekly Learn goal"><button type="button" data-v="off">Off</button><button type="button" data-v="3">3</button><button type="button" data-v="5">5</button><button type="button" data-v="7">7</button></div></div>
     </div>
-    <div class="pop-row">
-      <span class="pop-label">Reading size</span>
-      <div class="seg" data-setting="size">
-        <button type="button" data-v="s">S</button>
-        <button type="button" data-v="m">M</button>
-        <button type="button" data-v="l">L</button>
-        <button type="button" data-v="xl">XL</button>
-      </div>
+    <div class="pop-group">
+      <div class="pop-row"><span class="pop-label">Review scheduler<span class="pop-hint">FSRS adapts to your memory; SM-2 is the classic</span></span><div class="seg" role="group" data-srs-setting="algo" aria-label="Review scheduler"><button type="button" data-v="fsrs">FSRS-5</button><button type="button" data-v="sm2">SM-2</button></div></div>
+      <div class="pop-row" id="srs-retention-row"><span class="pop-label">Target retention<span class="pop-hint">Higher means more frequent reviews</span></span><div class="seg" role="group" data-srs-setting="retention" aria-label="Target retention"><button type="button" data-v="0.85">85%</button><button type="button" data-v="0.9">90%</button><button type="button" data-v="0.95">95%</button></div></div>
+      <div class="pop-row"><span class="pop-label">Lisān al-ʿArab<span class="pop-hint">Ibn Manẓūr’s 15-volume dictionary, in lookups</span></span><div class="seg" role="group" data-dict-setting="lisan" aria-label="Lisān al-ʿArab"><button type="button" data-v="off">Off</button><button type="button" data-v="on">On</button></div></div>
     </div>
-    <div class="pop-row">
-      <span class="pop-label">Learning hints <span class="muted" style="font-weight:400">(anti-crutch)</span></span>
-      <div class="seg" data-learn-setting="scaffold">
-        <button type="button" data-v="smart" title="Hint on saved words, repeat lookups, and roots you already know">Smart</button>
-        <button type="button" data-v="always" title="Show root/pattern clue before revealing any word">Always</button>
-        <button type="button" data-v="off" title="Show definitions immediately with no recall gate">Off</button>
-      </div>
-    </div>
-    <div class="pop-row">
-      <span class="pop-label">Study mode <span class="muted" style="font-weight:400">(⌘⇧S)</span></span>
-      <div class="seg" data-learn-setting="study">
-        <button type="button" data-v="on" title="Reveal a clicked word's root first, then its form, then its meaning">On</button>
-        <button type="button" data-v="off" title="Show everything at once">Off</button>
-      </div>
-    </div>
-    <div class="pop-row">
-      <span class="pop-label">Weekly Learn goal</span>
-      <div class="seg" data-learn-setting="goal">
-        <button type="button" data-v="off">Off</button>
-        <button type="button" data-v="3">3</button>
-        <button type="button" data-v="5">5</button>
-        <button type="button" data-v="7">7</button>
-      </div>
-    </div>
-    <div class="pop-sep"></div>
-    <div class="pop-row">
-      <span class="pop-label">Scheduler</span>
-      <div class="seg" data-srs-setting="algo">
-        <button type="button" data-v="fsrs" title="FSRS-5 adaptive memory model (auto-migrates SM-2 cards)">FSRS-5</button>
-        <button type="button" data-v="sm2" title="Classic SM-2 fixed ease multipliers">SM-2</button>
-      </div>
-    </div>
-    <div class="pop-row" id="srs-retention-row">
-      <span class="pop-label">Target retention</span>
-      <div class="seg" data-srs-setting="retention">
-        <button type="button" data-v="0.85">85%</button>
-        <button type="button" data-v="0.9">90%</button>
-        <button type="button" data-v="0.95">95%</button>
-      </div>
-    </div>
-    <div class="pop-row">
-      <span class="pop-label">Lisān al-ʿArab <span class="muted" style="font-weight:400">(15 vols)</span></span>
-      <div class="seg" data-dict-setting="lisan">
-        <button type="button" data-v="off" title="Keep hidden until needed">Off</button>
-        <button type="button" data-v="on" title="Include Ibn Manẓūr’s Lisān al-ʿArab in lookups">On</button>
-      </div>
-    </div>
-    <div class="pop-sep"></div>
-    <div class="pop-row" id="sync-settings-box"></div>
+    <div class="pop-group" id="sync-settings-box"></div>
   </div>
 
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="../merge.js"></script>
   <script src="../sync.js"></script>
-  <script type="module" src="motion.js"></script>
   <script type="module" src="app.js"></script>
 </body>
 </html>

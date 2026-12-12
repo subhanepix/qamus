@@ -1281,7 +1281,7 @@ export function rankWeakSpots({ texts = [], cards = [], limit = 4 } = {}) {
       score,
       evidence: status === 'confirmed'
         ? `Confirmed by a check · ${hits.length} slip${hits.length === 1 ? '' : 's'}${recentWeek ? ` (${recentWeek} this week)` : ''}`
-        : `Checking: ${hits.length} possible slip${hits.length === 1 ? '' : 's'} on words whose root you knew`,
+        : `${hits.length} possible slip${hits.length === 1 ? '' : 's'} on words whose root you knew`,
       encounters: hits.map(x => x.e).sort((x, y) => y.at - x.at),
     };
   }).filter(Boolean).sort((a, b) => (a.status === b.status ? 0 : a.status === 'confirmed' ? -1 : 1) || b.score - a.score || b.total - a.total);
