@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tidy, splitHead, cleanGloss, vowelFormI, roleEnglish } from './gloss.js';
+import { tidy, splitHead, cleanGloss, vowelFormI, roleEnglish, vowelWord, translit, firstSenses, wordKind, spellOut } from './gloss.js';
 
 test('splits the apparatus from the meaning', () => {
   assert.deepEqual(splitHead('kitāb pl. كتب kutub piece of writing, record', 'kitāb'), ['kitāb pl. كتب kutub', 'piece of writing, record']);
@@ -31,4 +31,23 @@ test('names the role in English', () => {
   assert.equal(roleEnglish('مفعول به منصوب'), 'Object');
   assert.equal(roleEnglish('فعل مضارع مرفوع'), 'Present-tense verb');
   assert.equal(roleEnglish('something else'), '');
+});
+
+test('vowels come from the transliteration, or not at all', () => {
+  assert.equal(vowelWord('كتاب', 'kitāb'), 'كِتَاب');
+  assert.equal(vowelWord('كتاب', 'kuttāb').normalize('NFC'), 'كُتَّاب'.normalize('NFC'));
+  assert.equal(vowelWord('صبر', 'ṣabr'), 'صَبْر');
+  assert.equal(vowelWord('مدرسة', 'madrasa'), 'مَدْرَسَة');
+  assert.equal(vowelWord('كتب', 'ḏahab'), '');
+  assert.equal(translit('أَذْهَبَ'), 'aḏhaba');
+  assert.equal(translit('كَتَّبَ'), 'kattaba');
+});
+
+test('short readings of an entry', () => {
+  assert.equal(firstSenses('to write, pen, write down, put down in writing, note down', 46), 'to write, pen, write down');
+  assert.equal(firstSenses('letter'), 'letter');
+  assert.equal(wordKind({ source: 'hw', head: 'كتب', tr: 'kataba', html: 'kataba u (katb) to write' }), 'Verb, Form I');
+  assert.equal(wordKind({ source: 'hw', head: 'مدرسة', tr: 'madrasa', html: 'madrasa school' }), 'Noun');
+  assert.equal(wordKind({ source: 'form', label: 'Form IV' }), 'Verb, Form IV');
+  assert.match(spellOut('to write (هـ s.th.)'), /<span class="obj">\(هـ something\)<\/span>/);
 });

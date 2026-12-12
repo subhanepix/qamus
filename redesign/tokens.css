@@ -55,6 +55,7 @@
   --insp-w: 380px;
   --measure-read: 720px;
   --measure-page: 880px;
+  --word-col: 148px;    /* the Arabic column every word list shares */
   --control: 30px;
   --control-sm: 26px;
   --mac-safe-top: 0px;
@@ -97,7 +98,7 @@
   /* Colour says something about your knowledge, or it isn't used */
   --mark: #ffe49a;            /* the word you are on */
   --mark-soft: #fff5d6;       /* the same word quoted elsewhere */
-  --mark-line: #b27a00;       /* words you keep looking up */
+  --mark-line: var(--due);   /* words you keep looking up: the same amber as due, told apart by its line */
   --known: #1d7348;           /* words you know, right answers */
   --known-soft: #e6f3ec;
   --due: #8a5800;             /* ready for review */
@@ -142,7 +143,7 @@
 
     --mark: #5c4710;
     --mark-soft: #37301d;
-    --mark-line: #d9a53a;
+    --mark-line: var(--due);   /* words you keep looking up: the same amber as due, told apart by its line */
     --known: #69c596;
     --known-soft: #1d3327;
     --due: #e0b056;
@@ -181,7 +182,7 @@
 
   --mark: #5c4710;
   --mark-soft: #37301d;
-  --mark-line: #d9a53a;
+  --mark-line: var(--due);   /* words you keep looking up: the same amber as due, told apart by its line */
   --known: #69c596;
   --known-soft: #1d3327;
   --due: #e0b056;
@@ -221,7 +222,7 @@
 
   --mark: #f5d98c;
   --mark-soft: #f3e4bd;
-  --mark-line: #97650a;
+  --mark-line: var(--due);   /* words you keep looking up: the same amber as due, told apart by its line */
   --known: #22683f;
   --known-soft: #e0e8d0;
   --due: #7d4f00;

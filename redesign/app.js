@@ -24,8 +24,8 @@ import {
   buildHomeworkFeed, buildRootAtlas, getRootFormsSummary,
 } from './learn.js';
 import { ROOT_TYPE_META } from './sarf.js';
-import { arrive } from './motion.js';
-import { tidy, splitHead, cleanGloss, vowelFormI, roleEnglish } from './gloss.js';
+import { arrive, glideFrom } from './motion.js';
+import { tidy, splitHead, cleanGloss, vowelFormI, roleEnglish, vowelWord, translit, firstSenses, wordKind, spellOut } from './gloss.js';
 
 // engine.js fetches `data/…` relative to the page. This page lives one folder down,
 // so resolve those requests against engine.js's own folder instead.
@@ -362,6 +362,14 @@ function fadeMore(el) {
   set();
 }
 const spaced = w => [...norm(w)].join(' ');
+// Straight quotes in explanations become curly ones, like the rest of the interface.
+const smart = t => String(t || '').replace(/(^|[\s(\[])"/g, '$1“').replace(/"/g, '”').replace(/(^|[\s(\[])'/g, '$1‘').replace(/'/g, '’');
+// The dictionary prints headwords bare; show them with the vowels its transliteration gives.
+const withVowels = (ar, tr) => vowelWord(ar, tr) || ar;
+// The next useful step on an empty screen depends on whether there is anything to read.
+const readBtn = (label = 'Open a text') => (db.texts.length ? `<a class="btn primary" href="${curText ? `#/text/${curText.id}` : '#/texts'}">${label}</a>` : newTextBtn);
+const newTextBtn = '<button type="button" class="btn primary" data-act="new-text">New text <kbd>⌘N</kbd></button>';
+const importPdfBtn = () => (native() ? '<button type="button" class="btn" data-act="import-book">Import PDF <kbd>⌘O</kbd></button>' : '');
 function toast(msg, action) {
   const t = $('#toast');
   t.innerHTML = `<span>${esc(msg)}</span>${action ? `<button type="button">${esc(action.label)}</button>` : ''}`;
@@ -374,6 +382,8 @@ function toast(msg, action) {
 // One icon set: 20 px grid, round joins, weight set in CSS. Directional arrows describe the interface, not the script.
 const svgIcon = d => `<svg viewBox="0 0 20 20" aria-hidden="true">${d}</svg>`;
 const ICON = Object.fromEntries(Object.entries({
+  arrowL: '<path d="M16 10H4M8.5 5.5 4 10l4.5 4.5"/>',
+  arrowR: '<path d="M4 10h12M11.5 5.5 16 10l-4.5 4.5"/>',
   desk: '<path d="M3.5 9.2 10 3.8l6.5 5.4v6.3a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M8 16.5v-4.7h4v4.7"/>',
   text: '<path d="M5.5 3h6l3.5 3.5V16a1 1 0 0 1-1 1h-8.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M11.5 3v3.5H15M7.5 10h5M7.5 13h5"/>',
   book: '<path d="M4.5 15.5V5A2 2 0 0 1 6.5 3h9v11h-9.5a1.5 1.5 0 0 0 0 3h9.5"/>',
@@ -558,7 +568,7 @@ function toggleStudyMode() {
     renderGrammarTray();
   }
   // The question itself says the mode is on; only say so when there is none on screen.
-  if (on && studyLayered()) $('#toast').hidden = true;
+  if (on && (studyLayered() || cur?.loading)) $('#toast').hidden = true;
   else toast(on ? 'Study mode on. Work out the root, then see the meaning' : 'Study mode off');
 }
 
@@ -568,6 +578,7 @@ function toggleFocus() {
   persist();
   applySettings();
   if (db.settings.focusMode) toast('Press Esc to leave focus');
+  if (route().name === 'desk') renderDesk();
 }
 
 // ---------- Engine readiness ----------
@@ -908,7 +919,7 @@ function startPageRead() {
   const el = $('#page-cov-stat');
   if (el && pct != null) {
     el.parentElement.hidden = false;
-    el.textContent = `about ${pct}%`;
+    el.textContent = `${curBook ? 'about ' : ''}${pct}%`;
   }
   if (curBook) renderNextPagePreview();
 }
@@ -1347,12 +1358,13 @@ function renderInspector() {
     return;
   }
   insp.innerHTML = entryHtml(cur.model, { full: false });
+  if (studyLayered() && /^Study mode on/.test($('#toast').textContent)) $('#toast').hidden = true; // the question says it better
   openDefaultSources(insp);
   renderGrammarTray();
 }
 
-let trayCollapsed = null; // null until you choose: open, except over a book page in a short window
-const trayShut = () => trayCollapsed ?? (route().name === 'book' && innerHeight < 800);
+let trayCollapsed = null; // null until you choose: open, except in a short window, where the page needs the room
+const trayShut = () => trayCollapsed ?? innerHeight < 800;
 function analysisBadgeHtml(a) {
   if (!a || typeof a !== 'object') return '';
   const pct = typeof a.camelConfidence === 'number' ? ` (${Math.round(a.camelConfidence * 100)}%)` : '';
@@ -1364,7 +1376,7 @@ function analysisBadgeHtml(a) {
 }
 
 // The role in English first, with the Arabic term a student will meet in grammar books beside it.
-const roleHtml = r => { const en = isAr(r) ? roleEnglish(r) : ''; return `${en ? `<p class="gt-role-en">${en}</p>` : ''}<p class="gt-role"${isAr(r) ? ' lang="ar"' : ''}>${esc(r)}</p>`; };
+const roleHtml = full => { const r = String(full).replace(/^فعل\s+(?:مضارع|ماض[يٍ]?|أمر)(?:\s+(?:مجزوم|مرفوع|منصوب|مبني))?[\s،,]+(?=\S)/, ''); const en = isAr(r) ? roleEnglish(r) : ''; return `${en ? `<p class="gt-role-en">${en}</p>` : ''}<p class="gt-role"${isAr(r) ? ' lang="ar"' : ''}>${esc(r)}</p>`; };
 function renderGrammarTray() {
   if (!grammarTray) return;
   const shut = trayShut();
@@ -1405,38 +1417,41 @@ function renderGrammarTray() {
   if (a && a.error) {
     const off = /11434|ollama|econnrefused|could not connect|offline/i.test(a.error);
     return show(
-      bar({ right: `${native() ? '<button type="button" class="btn sm" data-act="choose-engine">Choose engine</button>' : ''}<button type="button" class="btn ghost sm" data-act="analyze">Try again</button>` }),
-      `<div class="gt-error" role="alert"><p>${off ? 'The local model isn’t running, so grammar help is off.' : 'Grammar help couldn’t run this time.'} Dictionary lookups still work.</p><details><summary>${ICON.next}Details</summary><p class="muted small">${esc(a.error)}</p></details></div>`,
+      bar({ note: shut ? 'Couldn’t run' : '' }),
+      `<div class="gt-error" role="alert"><p>${off ? 'The local model isn’t running, so grammar help is off.' : 'Grammar help couldn’t run this time.'} Dictionary lookups still work.</p><div class="toolbar"><button type="button" class="btn sm" data-act="analyze">Try again</button>${native() ? '<button type="button" class="btn ghost sm" data-act="choose-engine">Choose another model</button>' : ''}</div><details><summary>${ICON.next}Details</summary><p class="muted small">${esc(a.error)}</p></details></div>`,
     );
   }
 
   if (a && typeof a === 'object') {
-    const rel = (ar, text, sub) => `<li>${ar ? `<span class="ar" lang="ar">${esc(ar)}</span>` : ''}<span>${mixAr(text)}${sub ? ` <span class="muted">${mixAr(sub)}</span>` : ''}</span></li>`;
-    const acting = (a.actingOnIt || []).map(g => rel(g.particle, g.effect, g.role)).join('');
+    // Every entry reads the same way: the word, what it is, what it does.
+    const rel = (ar, what, more) => `<li>${ar ? `<span class="ar" lang="ar">${esc(ar)}</span>` : ''}<span>${mixAr(smart(what || more))}${what && more ? ` <span class="muted">${mixAr(smart(more))}</span>` : ''}</span></li>`;
+    // The sentence is repeated only where it adds something: over a scan, or when the passage has no vowels.
+    const quote = a.diacritizedLine && (route().name === 'book' || !hasTashkeel(ctx.sentence));
+    const acting = (a.actingOnIt || []).map(g => rel(g.particle, g.role, g.effect)).join('');
     const args = (a.arguments || []).map(g => rel(g.arabic, g.relation, g.note)).join('');
     const wait = '<span class="skel skel-lg"></span><span class="skel skel-sm"></span>';
     const note = a.partial ? 'Working out the iʿrāb' : [a.partOfSpeech && esc(a.partOfSpeech), a.arabicTag && `<span class="ar" lang="ar">${esc(a.arabicTag)}</span>`].filter(Boolean).join('<i></i>');
     return show(
       bar({ note, right: done ? `${analysisBadgeHtml(a)}<button type="button" class="icon-btn sm" data-act="analyze" title="Explain again" aria-label="Explain again">${ICON.refresh}</button>` : '' }),
-      `${a.diacritizedLine || a.clauseTranslation ? `<div class="gt-clause">
-        ${a.clauseTranslation ? `<p>${mixAr(a.clauseTranslation)}</p>` : ''}
-        ${a.diacritizedLine ? `<p class="gt-diac" lang="ar">${markWord(a.diacritizedLine, word)}</p>` : ''}
+      `${quote || a.clauseTranslation ? `<div class="gt-clause">
+        ${a.clauseTranslation ? `<p>${mixAr(smart(a.clauseTranslation))}</p>` : ''}
+        ${quote ? `<p class="gt-diac" lang="ar">${markWord(a.diacritizedLine, word)}</p>` : ''}
       </div>` : ''}
       <div class="gt-grid">
         ${sec('Role in the sentence', a.syntaxRole ? roleHtml(a.syntaxRole) : a.partial ? wait : '')}
-        ${sec('Why this meaning', a.contextNote ? `<p>${mixAr(a.contextNote)}</p>` : '')}
+        ${sec('Why this meaning', a.contextNote ? `<p>${mixAr(smart(a.contextNote))}</p>` : '')}
         ${sec('Acting on it', acting && `<ul class="gt-rels">${acting}</ul>`)}
         ${sec('Goes with', args && `<ul class="gt-rels">${args}</ul>`)}
       </div>
-      ${a.camelAlternative ? `<p class="gt-warn">${ICON.warn}<span>${mixAr(a.camelAlternative)}</span></p>` : ''}
-      ${a.ambiguityNote ? `<p class="muted small">${mixAr(a.ambiguityNote)}</p>` : ''}`,
+      ${a.camelAlternative ? `<p class="gt-warn">${ICON.warn}<span>${mixAr(smart(a.camelAlternative))}</span></p>` : ''}
+      ${a.ambiguityNote ? `<p class="muted small">${mixAr(smart(a.ambiguityNote))}</p>` : ''}`,
     );
   }
 
   if (a === 'pending') {
     renderGrammarTray.slow = setTimeout(() => { const n = $('.gt-note', grammarTray); if (n && cur?.analysis === 'pending') n.textContent = 'Still working. The dictionary meanings are ready beside the text'; }, 6000);
     const sk = (...w) => w.map(x => `<span class="skel skel-${x}"></span>`).join('');
-    return show(bar({ note: 'Reading the sentence' }), `<div class="gt-clause" aria-hidden="true"><p>${sk('lg')}</p><p class="gt-diac">${sk('ar')}</p></div><div class="gt-grid" aria-label="Working out the grammar">${sec('Role in the sentence', sk('lg', 'sm'))}${sec('Why this meaning', sk('lg', 'md'))}</div>`);
+    return show(bar({ note: 'Reading the sentence' }), `<div class="gt-clause" aria-hidden="true"><p>${sk('lg')}</p></div><div class="gt-grid" aria-label="Working out the grammar">${sec('Role in the sentence', sk('lg', 'sm'))}${sec('Why this meaning', sk('lg', 'md'))}</div>`);
   }
   show(bar({ toggle: false, note: native() ? '' : 'Explained on-device in the Mac app', right: native() ? `<button type="button" class="btn sm" data-act="analyze">Explain this word</button>` : '' }));
 }
@@ -1450,7 +1465,7 @@ function keepWordVisible() {
 }
 
 // Hans Wehr runs its senses together with semicolons. One sense per line is far easier to scan.
-function sensesHtml(html) {
+function sensesHtml(html, { tr = '', full = false } = {}) {
   if (/<(?:ol|ul|li|table|p|div)\b/i.test(html)) return html;
   const parts = [];
   let depth = 0, tag = false, start = 0;
@@ -1476,20 +1491,45 @@ function sensesHtml(html) {
   }
   // ○ in print marks a technical term; the scan left a bare capital O.
   const senses = out.map(x => x.trim().replace(/^O\s+(?=<|[a-z(])/, '').trim()).filter(x => x && x !== 'O');
-  return senses.length < 2 ? senses[0] || html : `<ul class="senses">${senses.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  if (senses.length < 2) return senses[0] || html;
+  // Meanings of the word first, then the set phrases it appears in. "الكتاب the Koran; the Bible" stays one phrase.
+  const plainOnes = [], phrases = [];
+  const isPhrase = x => /^[\s\u0600-\u06FF]{2}/.test(plain(x).trim());
+  for (const x of senses) {
+    if (isPhrase(x)) phrases.push(phraseHtml(x, tr));
+    else if (phrases.length && !/^to\s/.test(plain(x).trim())) phrases[phrases.length - 1] += `; ${x}`;
+    else plainOnes.push(x);
+  }
+  const ul = list => `<ul class="senses">${list.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  if (!plainOnes.length || phrases.length < 2) return ul([...plainOnes, ...phrases]);
+  const top = full && phrases.length > 6 ? 4 : phrases.length;
+  return `${ul(plainOnes)}<div class="phrases"><h4>Phrases</h4>${ul(phrases.slice(0, top))}${top < phrases.length ? `<details><summary class="link">Show ${phrases.length - top} more</summary>${ul(phrases.slice(top))}</details>` : ''}</div>`;
+}
+// "اهل الكتب ahl al-k. the people of the Book": the pronunciation steps back, and the short form is spelled out.
+function phraseHtml(x, tr) {
+  return x.replace(/^((?:<[^>]*>)*[\u0600-\u06FF][\u0600-\u06FF\s]*(?:<[^>]*>)*\s*)([\s\S]*)$/, (m, ar, rest) => {
+    const words = rest.split(' ');
+    let n = 0;
+    // Marked letters, "al-…" and "k." can only be transliteration; a plain word counts only just before one of those.
+    const marked = w => /[ʿ‘’\u0100-\u017F\u1E00-\u1EFF]|-/.test(w.replace(/’s\b.*/, '')) && !/[<(]/.test(w) || /^[a-zʿ‘\u0100-\u1EFF]\.$/.test(w);
+    for (let i = 0; i < Math.min(words.length, 7); i++) if (marked(words[i])) n = i + 1; else if (i > n) break;
+    if (!n) return m;
+    const say = words.slice(0, n).map(w => (tr && w.replace(/^al-/, '') === `${tr[0]}.` ? w.replace(/\S\.$/, tr) : w)).join(' ');
+    return `${ar}<span class="tr">${say}</span> ${words.slice(n).join(' ')}`;
+  });
 }
 const SENSES_SHOWN = 4;
 // Plurals and verbal nouns go on a quiet line of their own, so the first thing read is a meaning.
 function splitAnswer(a) {
-  const html = tidy(a.html).replace(/([Ā-ſḀ-ỿa-z])2(?=[\s,;)<]|$)/g, '$1<sup title="Takes no tanwīn">2</sup>');
+  const html = tidy(a.html);
   if (a.source !== 'hw' && a.source !== 'form') return ['', html];
-  const text = plain(html.replace(/<sup.*?<\/sup>/g, '2'));
+  const text = plain(html);
   const [head] = splitHead(text, a.tr);
   if (!head) return ['', html];
   // Walk the markup to the same character.
   let n = text.indexOf(head) + head.length, i = 0;
   while (i < html.length && n > 0) {
-    if (html[i] === '<') { const tag = html.slice(i).match(/^<sup.*?<\/sup>|^<[^>]*>/)[0]; if (tag.startsWith('<sup')) n--; i += tag.length; continue; }
+    if (html[i] === '<') { i = html.indexOf('>', i) + 1; continue; }
     const ent = html.slice(i).match(/^&[#\w]+;/);
     i += ent ? ent[0].length : 1; n--;
   }
@@ -1499,15 +1539,21 @@ function splitAnswer(a) {
   if (a.tr && h.startsWith(a.tr)) h = h.slice(a.tr.length).trim();
   // "u (katb, kitba)" is the present-tense vowel, then the verbal nouns.
   h = h.replace(/^([aiu])((?:\s*,\s*[aiu])*)(?:\s*\(([\s\S]*)\))?/, (_, v, more, nouns) => `Present vowel ${v}${more}${nouns ? `, verbal noun ${nouns}` : ''}`);
+  // Every form as a pair: Arabic with its vowels, then the transliteration. A bare "katb" gets its Arabic from the root.
+  const root = (a.root || '').replace(/\s/g, '');
+  h = h.replace(/(verbal noun |, )([a-zʿ‘’\u0100-\u017F\u1E00-\u1EFF]{3,})(?=,|$)/g, (m, pre, t) => { const v = vowelWord(root, t); return v ? `${pre}${v} ${t}` : m; })
+    .replace(/([\u0600-\u06FF]+)((?:<[^>]*>)*\s+(?:<[^>]*>)*)([a-zʿ‘’\u0100-\u017F\u1E00-\u1EFF]+)(2?)/g, (m, w, gap, t) => `${withVowels(w, t)}${gap}${t}`)
+    .replace(/([a-z\u0100-\u017F\u1E00-\u1EFF’])2(?=[\s,;)<]|$)/g, '$1');
   return [h, html.slice(i).replace(/^[\s,;]+/, '')];
 }
 function answerHtml(a, { lead, full, sameHead, hasSave }) {
   const [forms, html] = splitAnswer(a);
-  const body = sensesHtml(html);
+  const body = sensesHtml(spellOut(html), { tr: a.tr, full });
   const n = (body.match(/<li>/g) || []).length;
+  const tr = a.tr || (a.source === 'form' ? translit(a.head) : '');
   const long = !full && (n > SENSES_SHOWN || (!n && plain(a.html).length > 320));
   return `<article class="answer${lead ? ' lead' : ''}${full ? '' : ' clamp'}">
-    ${lead && sameHead && !a.label ? '' : `<header class="answer-head">${lead && sameHead ? '' : `<span class="ar" lang="ar">${esc(a.head)}</span>${a.tr ? `<span class="tr">${esc(a.tr)}</span>` : ''}`}<span class="answer-src">${esc(a.label || '')}</span>${hasSave ? '' : saveBtn(a)}</header>`}
+    ${lead && sameHead && !a.label ? '' : `<header class="answer-head">${lead && sameHead ? '' : `<span class="ar" lang="ar">${esc(withVowels(a.head, a.tr))}</span>${tr ? `<span class="tr">${esc(tr)}</span>` : ''}`}<span class="answer-src"${a.label ? ` title="${esc(a.label)}"` : ''}>${esc(wordKind(a) || a.label || '')}</span>${hasSave ? '' : saveBtn(a)}</header>`}
     ${forms ? `<p class="def answer-forms">${forms}</p>` : ''}
     <div class="def">${body}</div>
     ${long ? `<button type="button" class="link more-senses" data-act="more-senses">${n > SENSES_SHOWN ? `Show all ${n} senses` : 'Show all'}</button>` : ''}
@@ -1521,7 +1567,7 @@ function entryHtml(m, { full, highlightForm = '' }) {
   const closeBtn = !full ? `<button type="button" class="icon-btn insp-close" data-act="close-inspector" title="Close (esc)" aria-label="Close">${ICON.close}</button>` : '';
   const plainHead = `${back}<header class="hw-head"><h2 class="hw-word"${isAr(m.query) ? ' lang="ar"' : ''}>${esc(m.query)}</h2><div class="hw-actions">${closeBtn}</div></header>`;
 
-  if (m.kind === 'english') return back + englishHtml(m);
+  if (m.kind === 'english') { if (full) desk.classList.add('no-study'); return back + englishHtml(m); }
   if (m.kind === 'fallback') {
     return `${plainHead}<div class="hw-none"><p>No dictionary has this spelling.</p>${m.near.length ? `<h3 class="sec-title">Closest words</h3><div class="words">${m.near.map(r => `<button type="button" class="word-btn" data-q="${esc(r[1])}" lang="ar">${esc(r[1])}</button>`).join('')}</div>` : '<p class="muted">Nothing close was found either. Check for a typo, or try the root letters.</p>'}</div>`;
   }
@@ -1550,7 +1596,7 @@ function entryHtml(m, { full, highlightForm = '' }) {
   if (!layered) {
     if (isRoot) facts.push('<span>Root</span>');
     if (m.tr) facts.push(`<span class="hw-tr">${esc(m.tr)}</span>`);
-    if (!isRoot) for (const r of m.roots) facts.push(`<button type="button" class="fact-root" data-q="${esc(r.letters)}" title="Open the root"><u>Root</u> <span class="ar" lang="ar">${esc(r.letters)}</span></button>`);
+    if (!isRoot) for (const r of m.roots) facts.push(`<button type="button" class="fact-root" data-q="${esc(r.letters)}" title="Open the root">Root <span class="ar" lang="ar">${esc(r.letters)}</span>${ICON.next}</button>`);
     if (rf?.formInfo && !isGated) facts.push(`<span title="${esc(rf.formInfo.sense || '')}">Form ${esc(rf.formInfo.roman)} <span class="ar" lang="ar">${esc(rf.formInfo.wazn)}</span></span>`);
     if (m.roots[0]?.quran) facts.push(`<span>${m.roots[0].quran}× in the Qur’an</span>`);
     if (m.sources.particles?.[0]) facts.push(`<span class="ar" lang="ar">${esc(m.sources.particles[0].arCat)}</span>`);
@@ -1560,11 +1606,11 @@ function entryHtml(m, { full, highlightForm = '' }) {
   }
 
   parts.push(`${back}<header class="hw-head">
-    <h2 class="hw-word" lang="ar">${esc(isRoot ? m.roots[0].letters : layered && ctx.word ? ctx.word : m.word)}</h2>
+    <h2 class="hw-word" lang="ar">${esc(isRoot ? m.roots[0].letters : layered && ctx.word ? ctx.word : hasTashkeel(m.word) ? m.word : withVowels(m.word, m.tr))}</h2>
     <div class="hw-actions">
-      ${primaryTarget ? `<button type="button" class="btn${primarySaved ? ' saved' : ''}" data-act="save-primary" title="${esc(primaryTip)}">${ICON.save}<span class="lbl">${primarySaved ? 'Saved' : 'Save'}</span></button>` : ''}
+      ${layered ? closeBtn : `${primaryTarget ? `<button type="button" class="btn${primarySaved ? ' saved' : ''}" data-act="save-primary" title="${esc(primaryTip)}">${ICON.save}<span class="lbl">${primarySaved ? 'Saved' : 'Save'}</span></button>` : ''}
       ${full ? `<button type="button" class="icon-btn" data-copy="${esc(m.word)}" title="Copy the word" aria-label="Copy the word">${ICON.copy}</button>`
-    : `<button type="button" class="icon-btn" data-act="open-entry" title="Full entry (↵)" aria-label="Open the full entry">${ICON.link}</button>${closeBtn}`}
+    : `<button type="button" class="icon-btn" data-act="open-entry" title="Full entry (↵)" aria-label="Open the full entry">${ICON.link}</button>${closeBtn}`}`}
     </div>
   </header>
   ${facts.length ? `<p class="hw-facts">${facts.join('')}</p>` : ''}
@@ -1578,9 +1624,9 @@ function entryHtml(m, { full, highlightForm = '' }) {
   const a = cur?.model === m && cur?.analysis && typeof cur.analysis === 'object' && !cur.analysis.error ? cur.analysis : null;
   if (open && !full && cur?.model === m && ctx.sentence) {
     const raw = cur.analysis, waiting = raw === 'pending' || (raw?.partial && !raw.meaningHere);
-    if (a?.meaningHere) parts.push(`<section class="hw-here"><h3>In this sentence</h3><p>${mixAr(a.meaningHere)}</p></section>`);
+    if (a?.meaningHere) parts.push(`<section class="hw-here"><h3>In this sentence</h3><p>${mixAr(smart(a.meaningHere))}</p></section>`);
     else if (waiting) parts.push('<section class="hw-here wait" aria-busy="true"><h3>In this sentence</h3><p><span class="skel skel-md"></span></p></section>');
-    else if (raw?.error) parts.push('<section class="hw-here off"><h3>In this sentence</h3><p>Needs grammar help, which is off right now. The meanings below are general.</p></section>');
+    else if (raw?.error) parts.push('<p class="hw-note">General meanings, not this sentence’s.</p>');
   }
 
   if (m.answers.length && open) {
@@ -1655,11 +1701,13 @@ function englishHtml(m) {
     const hit = (all.find(has) || all[0] || '').replace(/^(?:I{1,3}|IV|VI{0,3}|IX|X)\s*\([^)]*\)\s*/, '').replace(/^[^\s(]*\)\s*/, '').replace(/^[-\s]+|[\s,]+$/g, '');
     const at = hit.search(re);
     const cut = at > 90 ? '… ' + hit.slice(hit.lastIndexOf(',', at - 10) + 1).trim() : hit;
-    return mixAr(cut.length > 150 ? cut.slice(0, 147).replace(/[\s,]+\S*$/, '') + '…' : cut).replace(re, '<b>$1</b>');
+    return mixAr(spellOut(cut.length > 150 ? cut.slice(0, 147).replace(/[\s,]+\S*$/, '') + '…' : cut)).replace(re, '<b>$1</b>');
   };
+  // The engine ranks by meaning. Among equals the plain three-letter word is the one you want, not اصطبار.
+  const list = m.english.map((e, i) => [i + 3 * Math.max(0, [...norm(e[1])].length - 4), e]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   return `<header class="hw-head"><h2 class="hw-word">${esc(m.query)}</h2></header>
     <p class="hw-facts"><span>${m.total ? `${plural(m.total, 'match')} in Hans Wehr` : 'No matches in Hans Wehr'}</span></p>
-    ${m.english.length ? `<div class="list">${m.english.map(e => `<button type="button" class="row en-row" data-q="${esc(e[1])}"><span class="en-head"><span class="row-ar" lang="ar">${esc(e[1])}</span><span class="tr">${esc(e[6] || '')}</span></span><span class="row-main"><span class="def">${sense(e)}</span></span></button>`).join('')}</div>` : '<p class="muted">Try a simpler or broader word.</p>'}`;
+    ${list.length ? `<div class="list">${list.map(e => `<button type="button" class="row en-row" data-q="${esc(e[1])}"><span class="row-ar" lang="ar">${esc(withVowels(e[1], e[6]))}</span><span class="tr">${esc(e[6] || '')}</span><span class="row-main"><span class="def">${sense(e)}</span></span><span class="row-meta">${wordKind({ source: 'hw', head: e[1], tr: e[6], html: stripHead(e) })}</span></button>`).join('')}</div>` : '<p class="muted">Try a simpler or broader word.</p>'}`;
 }
 
 function freshStudyState(ch) {
@@ -1825,8 +1873,9 @@ function studyStepHtml(m, step, rf) {
   const st = cur?.studyState || freshStudyState(ch);
   const key = i => `<kbd class="key-hint">${i + 1}</kbd>`;
   const choice = (act, attrs, html, i, cls = '') => `<button type="button" class="choice${cls}" data-act="${act}" ${attrs}>${key(i)}${html}</button>`;
-  const head = (n, title) => `<header class="study-head"><h3>${title}</h3></header>`; const stepBar = n => `<span class="steps" aria-label="Step ${n} of 3">${['Root', 'Form', 'Meaning'].map((l, i) => `<span${i === n - 1 ? ' aria-current="step"' : ''}>${l}</span>`).join('')}</span>`;
+  const head = (n, title) => `<header class="study-head"><h3>${title}</h3></header>`; const stepBar = n => `<ol class="steps" aria-label="Step ${n} of 3">${['Root', 'Form', 'Meaning'].map((l, i) => `<li${i === n - 1 ? ' aria-current="step"' : i < n - 1 ? ' class="past"' : ''}><i>${i + 1}</i>${l}</li>`).join(ICON.next)}</ol>`;
   const actions = html => `<div class="gate-actions">${html}</div>`;
+  const exits = html => `<div class="gate-actions exits">${html}</div>`;
   if (!ch?.active) {
     const r0 = m.roots?.[0];
     return `<section class="gate" data-step="${step}">${stepBar(3)}${head(1, r0 ? `It comes from <span class="ar" lang="ar">${esc(r0.letters)}</span>` : 'What does it mean?')}
@@ -1841,9 +1890,9 @@ function studyStepHtml(m, step, rf) {
     : `<form class="root-form" data-study-root><input id="study-root-inp" class="field root-inp" dir="rtl" lang="ar" type="text" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Root letters" value="${esc(st.rootInput || '')}" placeholder="Three letters"><button type="button" class="btn primary" data-act="study-root-check" ${norm(st.rootInput || '').replace(/\s/g, '').length > 1 ? '' : 'disabled'}>Check</button></form>`}
       ${st.rootFeedback ? `<p class="fb miss" role="status">${esc(st.rootFeedback)}</p>` : ''}
       ${st.hintShown ? `<p class="fb"><span dir="auto">${esc(ch.peelHint)}</span>${ch.rtLabel ? ` <span class="muted">${esc(ch.rtLabel)}</span>` : ''}</p>` : ''}
-      ${actions(`${st.hintShown ? '' : '<button type="button" class="btn ghost sm" data-act="study-peel">Hint</button>'}
-        <button type="button" class="btn ghost sm" data-act="study-toggle-choices">${st.showChoices ? 'Type it instead' : 'Give me choices'}</button>
-        <button type="button" class="btn ghost sm" data-act="study-form">${st.misses >= 2 ? 'Show the root' : 'Skip to the form'} <kbd class="key-hint">${st.showChoices ? 'Space' : '⇧↵'}</kbd></button>
+      ${actions(`${st.hintShown ? '' : '<button type="button" class="btn sm" data-act="study-peel">Hint</button>'}
+        <button type="button" class="btn sm" data-act="study-toggle-choices">${st.showChoices ? 'Type it instead' : 'Give me choices'}</button>`)}
+      ${exits(`<button type="button" class="btn ghost sm" data-act="study-form">${st.misses >= 2 ? 'Show the root' : 'Skip to the form'} <kbd class="key-hint">⇧↵</kbd></button>
         <button type="button" class="btn ghost sm" data-act="study-meaning">Show the meaning</button>`)}
     </section>`;
   }
@@ -1862,7 +1911,7 @@ function studyStepHtml(m, step, rf) {
   return `<section class="gate" data-step="2">${stepBar(2)}${head(2, `Root <span class="ar" lang="ar">${esc(ch.rootLetters)}</span>`)}
     ${ch.rootCore ? `<p class="muted">${esc(ch.rootCore)}</p>` : ''}
     ${formHtml}${conjHtml}
-    ${actions('<button type="button" class="btn ghost sm" data-act="study-meaning">Show the meaning <kbd class="key-hint">Space</kbd></button>')}
+    ${exits('<button type="button" class="btn ghost sm" data-act="study-meaning">Show the meaning <kbd class="key-hint">Space</kbd></button>')}
   </section>`;
 }
 
@@ -1890,7 +1939,7 @@ function entryFormsMapHtml(m, highlightForm = '') {
   return `<section class="block"><h3 class="block-title">Verb forms</h3><div class="list forms-list">
     <div class="list-head form-row" aria-hidden="true"><span></span><span>Verb</span><span>Meaning</span><span>Pattern</span></div>
     ${rows.map(f => `<button type="button" class="row form-row${f.active ? ' picked' : ''}" data-q="${esc(f.arabic || m.word)}">
-      <span class="rom">${esc(f.roman)}</span><span class="row-ar" lang="ar">${esc(f.show || f.arabic)}</span><span class="row-main">${mixAr(cleanGloss(f.gloss || '') || f.sense)}</span><span class="row-meta"><span class="ar" lang="ar">${esc(f.wazn)}</span></span>
+      <span class="rom">${esc(f.roman)}</span><span class="row-ar" lang="ar">${esc(f.show || f.arabic)}</span><span class="row-main">${mixAr(firstSenses(cleanGloss(f.gloss || ''), 46) || f.sense)}</span><span class="row-meta"><span class="ar" lang="ar">${esc(f.wazn)}</span></span>
     </button>`).join('')}</div></section>`;
 }
 
@@ -1968,7 +2017,8 @@ async function fillSource(d) {
       const LIMIT = 14;
       const row = e => {
         const html = e === r ? formICut(e) : stripHead(e);
-        return `<div class="entry${hit(e) ? ' hit' : ''}"><div class="entry-h"><span class="ar lk" lang="ar" role="link" tabindex="0" data-q="${esc(e[1])}">${esc(e[1])}</span>${e[6] ? `<span class="tr">${esc(e[6])}</span>` : ''}${e === r ? '<span class="answer-src">root</span>' : ''}
+        const kind = wordKind({ source: 'hw', head: e[1], tr: e[6], html });
+        return `<div class="entry${hit(e) ? ' hit' : ''}"><div class="entry-h"><span class="ar lk" lang="ar" role="link" tabindex="0" data-q="${esc(e[1])}">${esc(withVowels(e[1], e[6]))}</span>${e[6] ? `<span class="tr">${esc(e[6])}</span>` : ''}${kind && e !== r ? `<span class="answer-src">${kind}</span>` : ''}${e === r ? '<span class="answer-src">root</span>' : ''}
           ${saveBtnInline({ source: 'hw', key: 'hw:' + e[0], head: e[1], tr: e[6] || '', gloss: shortGloss(html, 140), root: [...r[1]].join(' ') })}</div>
           <div class="def">${sensesHtml(defHtml(html))}</div></div>`;
       };
@@ -2062,6 +2112,7 @@ function render() {
   render.last = r.name;
   render.at = location.hash;
   desk.dataset.route = r.name;
+  desk.classList.remove('no-study'); // the switch hides where it would change nothing
   const navName = { browse: 'vocab', book: 'books' }[r.name] || r.name;
   $$('.nav-item, .tab-item[data-route]').forEach(a => { if (a.dataset.route === navName) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   // Three panes only while reading a text or (on demand) inside a PDF book; elsewhere the full entry lives in the centre.
@@ -2118,7 +2169,7 @@ function renderTextList() {
   const open = r.name === 'text' && all.find(t => t.id === r.arg);
   if (open && !shown.includes(open)) shown.push(open);
   $('#text-list').innerHTML = shown.map(t => `<li><a href="#/text/${t.id}"${isAr(t.title) ? ' lang="ar"' : ''} title="${esc(t.title)} (${esc(textStamp(t))})"${r.name === 'text' && r.arg === t.id ? ' aria-current="page"' : ''}>${esc(t.title)}</a></li>`).join('')
-    || `<li><button type="button" class="t-none" data-act="new-text">New text</button></li>`;
+    || '<li class="t-none">No texts yet</li>';
   const tc = $('#texts-count');
   if (tc) { tc.hidden = !all.length; tc.textContent = all.length; }
 }
@@ -2129,13 +2180,14 @@ function renderStyleguide() {
   const roles = [
     ['Surfaces', [['--bg', 'Page'], ['--bg-side', 'Sidebar'], ['--bg-panel', 'Inspector, grammar'], ['--bg-raised', 'Menus, dialogs']]],
     ['Ink', [['--ink-1', 'Text'], ['--ink-2', 'Secondary text'], ['--ink-3', 'Labels, metadata'], ['--ink-4', 'Disabled, decoration']]],
-    ['Fills and lines', [['--fill-1', 'Controls, hover'], ['--fill-2', 'Pressed, selected'], ['--fill-3', 'Strong press'], ['--line', 'Dividers'], ['--solid', 'The one main button']]],
-    ['Meaning', [['--mark', 'The word you are on'], ['--mark-line', 'Looked up often'], ['--known', 'Saved, right'], ['--due', 'Ready to review'], ['--miss', 'Wrong, error']]],
-    ['System', [['--focus', 'Keyboard focus, in your Mac’s accent colour']]],
+    ['Fills and lines', [['--fill-1', 'Controls, hover'], ['--fill-2', 'Pressed, selected'], ['--fill-3', 'Strong press'], ['--line', 'Dividers'], ['--line-2', 'Field edges']]],
+    ['Meaning', [['--mark', 'The word you are on'], ['--mark-soft', 'The same, quoted'], ['--known', 'Saved, right'], ['--due', 'To review, looked up often'], ['--miss', 'Wrong, error']]],
+    ['Controls', [['--solid', 'The one main button'], ['--focus', 'Keyboard focus']]],
   ];
   const latin = [['--text-xl', 'Page title', 600], ['--text-lg', 'Answer on a card', 600], ['--text-md', 'Definitions', 400], ['--text-base', 'Interface', 400], ['--text-sm', 'Labels', 400], ['--text-xs', 'Keys, counts', 400]];
   const arabic = [['--ar-hero', 'Headword'], ['--ar-read', 'Reading'], ['--ar-head', 'Title'], ['--ar-row', 'List row'], ['--ar-ui', 'Inline']];
   const size = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const shade = v => { const m = v.match(/^rgba\((\d+), \d+, \d+, ([\d.]+)\)$/); return m ? `${m[1] === '0' ? 'Black' : m[1] === '255' ? 'White' : 'Ink'} ${+(m[2] * 100).toFixed(1)}%` : v.startsWith('-apple') ? 'Your Mac’s accent' : v; };
   const states = ['', 'hover', 'active', 'focus', 'disabled'];
   const demo = (name, html) => `<tr><th scope="row">${name}</th>${states.map(st => `<td>${html(st === 'disabled' ? 'disabled' : st ? `data-force="${st}"` : '')}</td>`).join('')}</tr>`;
   const sec = (title, note, body) => `<section class="sec"><h3 class="sec-title">${title}</h3>${note ? `<p class="sec-note">${note}</p>` : ''}${body}</section>`;
@@ -2149,7 +2201,7 @@ function renderStyleguide() {
       ${seg('Reading size', 'size', db.settings.size || 'm', [['s', 'S'], ['m', 'M'], ['l', 'L'], ['xl', 'XL']])}
     </div>
     ${sec('Colour', 'Surfaces and controls are neutral. Colour only ever says something about a word: the one you are on, the ones you know, the ones that are due, the ones you missed.',
-      roles.map(([t, list]) => `<h4 class="sg-sub">${t}</h4><div class="sg-grid">${list.map(([v, l]) => `<div class="sg-swatch"><i style="background:var(${v})"></i><span>${l}</span><small>${v} ${size(v)}</small></div>`).join('')}</div>`).join(''))}
+      roles.map(([t, list]) => `<h4 class="sg-sub">${t}</h4><div class="sg-grid">${list.map(([v, l]) => `<div class="sg-swatch"><i style="background:var(${v})"></i><span>${l}</span><small>${v}<br>${shade(size(v))}</small></div>`).join('')}</div>`).join(''))}
     ${sec('Type', 'Latin and Arabic have their own scales, paired so that Arabic always reads larger. Vowelled Arabic gets a line height of about two, so no mark is ever cut off.',
       `<div class="sg-type">${latin.map(([v, l, w]) => `<span class="sg-note">${l}<br>${v} ${size(v)}</span><span style="font-size:var(${v});font-weight:${w}">Click a word to see its root</span>`).join('')}
       ${arabic.map(([v, l]) => `<span class="sg-note">${l}<br>${v} ${size(v)}</span><span lang="ar" style="font-size:var(${v});line-height:var(--ar-lh)">وَلَا يُنَبِّئُكَ مِثْلُ خَبِيرٍ</span>`).join('')}</div>`)}
@@ -2206,8 +2258,8 @@ function forceStates() {
 
 // ---------- Desk (Workspace) ----------
 function renderDesk() {
-  setBar('Desk', '', `<button type="button" class="btn ghost" data-act="new-text">${ICON.plus}<span class="lbl">New text</span></button>`);
   const texts = textsByOpened();
+  setBar('Desk', '', texts.length || pdfBooks.length ? `<button type="button" class="btn ghost" data-act="new-text">${ICON.plus}<span class="lbl">New text</span></button>` : '');
   const book = [...pdfBooks].sort((a, b) => (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0))[0];
   const last = texts[0];
   const bookFirst = !!book?.lastOpenedAt && book.lastOpenedAt > (last?.opened || 0);
@@ -2231,7 +2283,7 @@ function renderDesk() {
       ${title('h2', last.title, 'desk-title')}
       <p class="desk-excerpt" lang="ar" dir="rtl">${esc(stripMarks(last.body))}</p>
       <span class="desk-resume-foot"><span class="btn primary lg">Continue</span><span class="muted small">${plural((last.body.match(WORD_RE) || []).length, 'word')}${(last.looked || []).length ? `, ${last.looked.length} looked up` : ''}</span></span>
-    </a>` : `${pageHead('Desk')}${emptyState(ICON.text, 'Start with something to read', 'Paste an Arabic passage or open a PDF. Click any word for its root, its form and what it means in that sentence.', `<button type="button" class="btn primary" data-act="new-text">New text</button>${native() ? '<button type="button" class="btn" data-act="import-book">Import PDF</button>' : ''}`)}`;
+    </a>` : `${emptyState(ICON.text, 'Start with something to read', 'Paste an Arabic passage or open a PDF. Click any word for its root, its form and what it means in that sentence.', `${newTextBtn}${importPdfBtn()}`)}`;
 
   // What's waiting: one line each, only the ones with something in them.
   const today = [
@@ -2240,22 +2292,26 @@ function renderDesk() {
     coverageState.pct != null ? `<a class="row today" href="#/learn">${ICON.text}<span class="row-main">You know about ${coverageState.pct}% of the words on ${esc(coverageState.label)}</span><span class="row-meta">98% reads freely</span></a>` : '',
   ].filter(Boolean).join('');
 
-  const sticky = indep.stickyWords.slice(0, 5);
   const savedGloss = new Map(cards.flatMap(c => [[norm(c.w), c.gloss], [norm(c.head), c.gloss]]));
+  const times = new Map(indep.stickyWords.map(x => [norm(x.w), x.lookups]));
+  const sticky = indep.stickyWords.slice(0, 5);
   const seen = new Set();
   const recent = liveHistory().filter(h => { const k = norm(h.q); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
   const wordRow = (w, g, meta) => `<button type="button" class="row wd" data-q="${esc(w)}" data-full="1"><span class="row-ar" lang="ar">${esc(w)}</span><span class="row-main muted">${mixAr(g)}</span><span class="row-meta">${meta}</span></button>`;
+  const block = (head, href, rows) => `<section class="sec"><div class="sec-head"><h3 class="sec-title">${head}</h3>${href ? `<a class="link more" href="${href}">Show all ${ICON.next}</a>` : ''}</div><div class="list">${rows}</div></section>`;
+  // The sidebar already lists recent texts, so they appear here only while it is hidden.
+  const noSide = !!db.settings.focusMode || matchMedia('(max-width: 760px)').matches;
+  const older = noSide ? texts.slice(bookFirst ? 0 : 1, bookFirst ? 5 : 6) : [];
+  const many = sticky.length > 2;
 
   view.innerHTML = `<div class="col desk-page">
+    ${pageHead('Desk')}
     ${resume}
     ${today ? `<section class="sec"><h3 class="sec-title">Today</h3><div class="list">${today}</div></section>` : ''}
-    ${texts.length > 1 || recent.length ? `<div class="desk-cols">
-      ${texts.length > 1 ? `<section class="sec"><div class="sec-head"><h3 class="sec-title">Recent texts</h3><a class="link more" href="#/texts">Show all ${ICON.next}</a></div>
-        <div class="list">${texts.slice(bookFirst ? 0 : 1, bookFirst ? 5 : 6).map(t => `<a class="row tx-mini" href="#/text/${t.id}"><span class="${isAr(t.title) ? 'row-ar" lang="ar' : 'row-main'}">${esc(t.title)}</span><span class="row-meta">${(t.looked || []).length ? `${t.looked.length} looked up, ` : ''}${t.opened ? ago(t.opened) : ''}</span></a>`).join('')}</div></section>` : ''}
-      ${sticky.length ? `<section class="sec"><div class="sec-head"><h3 class="sec-title">Words you keep looking up</h3></div>
-        <div class="list">${sticky.map(x => wordRow(x.w, cleanGloss(x.gloss || savedGloss.get(norm(x.w)) || '') || wordGloss(x.w), `${x.lookups}×`)).join('')}</div></section>`
-      : recent.length ? `<section class="sec"><div class="sec-head"><h3 class="sec-title">Recent lookups</h3><a class="link more" href="#/history">Show all ${ICON.next}</a></div>
-        <div class="list">${recent.map(h => wordRow(h.q, h.g || wordGloss(h.q), clock(h.t))).join('')}</div></section>` : ''}
+    ${older.length || recent.length || many ? `<div class="desk-cols">
+      ${older.length ? block('Recent texts', '#/texts', older.map(t => `<a class="row tx-mini" href="#/text/${t.id}"><span class="${isAr(t.title) ? 'row-ar" lang="ar' : 'row-main'}">${esc(t.title)}</span><span class="row-meta">${t.opened ? ago(t.opened) : ''}</span></a>`).join('')) : ''}
+      ${recent.length ? block('Recent lookups', '#/history', recent.map(h => { const n = times.get(norm(h.q)); return wordRow(h.q, rowGloss(h, savedGloss), !many && n ? `Looked up ${n}×` : ago(h.t)); }).join('')) : ''}
+      ${many ? block('Words you keep looking up', '', sticky.map(x => wordRow(x.w, rowGloss({ q: x.w, g: x.gloss }, savedGloss), `${x.lookups}×`)).join('')) : ''}
     </div>` : ''}
   </div>`;
 }
@@ -2533,21 +2589,20 @@ function renderReader(id) {
   const showImg = hasImg && db.settings.showScanImage !== false;
   const arT = isAr(t.title);
   setBar(esc(t.title), '',
-    `<span class="bar-group"><button type="button" class="icon-btn" data-act="step-next" title="Next word (←)" aria-label="Next word">${ICON.back}</button><button type="button" class="icon-btn" data-act="step-prev" title="Previous word (→)" aria-label="Previous word">${ICON.next}</button></span>
+    `<span class="bar-group"><button type="button" class="icon-btn" data-act="step-next" title="Next word (←)" aria-label="Next word">${ICON.arrowL}</button><button type="button" class="icon-btn" data-act="step-prev" title="Previous word (→)" aria-label="Previous word">${ICON.arrowR}</button></span>
      ${hasImg ? `<button type="button" class="btn ghost${showImg ? ' on' : ''}" data-act="toggle-scan-img" aria-pressed="${showImg}" title="${showImg ? 'Hide' : 'Show'} the original page">Original</button>` : ''}
      <button type="button" class="icon-btn" data-act="toggle-focus" aria-pressed="${!!db.settings.focusMode}" title="Focus on the text (⌘\\)" aria-label="Focus on the text">${ICON.expand}${ICON.contract}</button>
      <button type="button" class="icon-btn quiet-focus" data-act="edit-text" title="Edit the text" aria-label="Edit the text">${ICON.edit}</button>
      <button type="button" class="icon-btn danger quiet-focus" data-act="delete-text" title="Delete the text" aria-label="Delete the text">${ICON.trash}</button>`, arT);
   view.innerHTML = `<div class="col narrow reader">
-    ${pageHead(esc(t.title), '', { ar: arT, extra: `<div class="reading-ctx-bar" id="reading-ctx-bar" data-page-key="${esc(t.id)}"></div>` })}
+    ${pageHead(esc(t.title), '', { ar: arT, extra: `<div class="reading-ctx-bar" id="reading-ctx-bar" data-page-key="${esc(t.id)}"></div>${t.looked.length ? '' : '<p class="read-hint">Click a word to look it up, or step through with <kbd>←</kbd> <kbd>→</kbd></p>'}` })}
     ${showImg ? `<figure class="source-scan"><img src="${esc(t.imageUrl)}" alt="The original page" data-act="zoom-scan-img" title="Enlarge"></figure>` : ''}
     <article class="passage" lang="ar" dir="rtl">${html}</article>
     <div id="page-recall-mount"></div>
     <footer class="page-foot">
-      <p class="facts"><span>${plural(toks.length, 'word')}</span><span id="looked-stat"></span><span hidden title="An estimate, from the roots and words you know">You know <span id="page-cov-stat"></span> of them</span></p>
+      <p class="facts"><span>${plural(toks.length, 'word')}</span><span id="looked-stat"></span><span hidden title="An estimate, from the roots and words you know">About <span id="page-cov-stat"></span> known</span></p>
       <p class="legend" id="legend"></p>
     </footer>
-    <p class="read-hint">Click a word to look it up, or step through with <kbd>←</kbd> <kbd>→</kbd></p>
   </div>`;
   $$('.passage .w', view).forEach(el => {
     const tk = tokens[+el.dataset.i];
@@ -2571,9 +2626,12 @@ function renderReader(id) {
   post({ type: 'pageOpened', textId: t.id, body: t.body });
 }
 
-function lookedStat(uniq = pageUniqueWords()) {
+let pageUniq = 0; // counted once per page, not per click
+function lookedStat(uniq = pageUniq) {
+  pageUniq = uniq;
   const el = $('#looked-stat'), n = curText?.looked?.length || 0;
-  if (el) el.textContent = n ? `${Math.min(n, uniq)} of ${uniq} different words looked up` : 'none looked up yet';
+  if (el) el.textContent = n ? `${Math.min(n, uniq)} looked up` : 'None looked up yet';
+  if (n) $('.read-hint', view)?.remove();
 }
 function selectToken(i, { scroll = false, stepped = false } = {}) {
   if (studyLayered()) $('#toast').hidden = true;
@@ -2629,7 +2687,18 @@ function currentPdfFilter() {
   const f = db.settings.pdfFilter || (dark ? 'night' : t === 'sepia' ? 'sepia' : 'original');
   return PDF_FILTERS.some(x => x.id === f) ? f : 'original';
 }
+const PDF_W = 760;
+// "Page" shows the whole sheet, "Width" fills the window; both follow the window as it changes.
+function fitZoom() {
+  const fit = db.settings.pdfFit, stage = $('.pdf-stage', view), img = $('.pdf-img', view);
+  if (!fit || !stage || !img?.naturalWidth) return 0;
+  const edge = [...$$('.pdf-edge-btn', stage)].reduce((n, b) => n + (b.offsetWidth ? b.offsetWidth + 8 : 0), 0);
+  const w = stage.clientWidth - 24 - edge, h = (stage.clientHeight - 48) * (img.naturalWidth / img.naturalHeight);
+  return Math.max(40, Math.min(240, Math.floor((fit === 'width' ? w : Math.min(w, h)) / PDF_W * 100)));
+}
 function currentPdfZoom() {
+  const fit = fitZoom();
+  if (fit) return fit;
   const z = Number(db.settings.pdfZoom);
   return (z >= 60 && z <= 240) ? z : 100;
 }
@@ -2641,8 +2710,7 @@ function applyPdfSheetAppearance() {
   if (f === 'sepia') sheet.classList.add('pdf-filter-sepia');
   else if (f === 'night') sheet.classList.add('pdf-filter-night');
   const z = currentPdfZoom();
-  const baseW = 760;
-  const px = Math.round(baseW * z / 100);
+  const px = Math.round(PDF_W * z / 100);
   const stage = $('.pdf-stage', view);
   if (stage) stage.classList.toggle('pdf-zoomed', z > 100);
   if (z > 100) {
@@ -2655,6 +2723,7 @@ function applyPdfSheetAppearance() {
     sheet.style.flex = `0 1 ${px}px`;
   }
   const foot = $('.pdf-foot-bar', view);
+  $$('[data-act="pdf-fit"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === (db.settings.pdfFit || ''))));
   $$('[data-act="pdf-filter"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === f)));
   const zl = $('#pdf-zoom-lbl');
   if (zl) zl.textContent = `${z}%`;
@@ -2706,12 +2775,12 @@ function renderBookBarCrumbs() {
   crumbs.innerHTML = `<h1${ar ? ' lang="ar"' : ''}>${esc(book.title)}</h1><button type="button" class="icon-btn sm book-bar-edit" data-act="rename-cur-book" title="Rename book" aria-label="Rename ${esc(book.title)}">${ICON.edit}</button>`;
 }
 
-const bookCoverHtml = b => `<span class="book-cover">${b.hasCover ? `<img src="/api/books/${encodeURIComponent(b.id)}/cover" alt="" loading="lazy">` : `<span class="book-blank">${ICON.book}</span>`}</span>`;
+const bookCoverHtml = b => `<span class="book-cover">${b.hasCover ? `<img src="/api/books/${encodeURIComponent(b.id)}/cover" alt="" loading="lazy">` : `<span class="book-blank"><span${isAr(b.title) ? ' lang="ar"' : ''}>${esc(b.title)}</span></span>`}</span>`;
 
 async function renderBooks() {
   curText = null;
   curBook = null;
-  const importBtn = `<button type="button" class="btn primary" data-act="import-book" title="Import a PDF (⌘O)">Import PDF</button>`;
+  const importBtn = `<button type="button" class="btn primary" data-act="import-book" title="Import a PDF (⌘O)">${ICON.plus}<span class="lbl">Import PDF</span></button>`;
   setBar('Books', '', importBtn);
   await refreshBooks();
   if (route().name !== 'books') return;
@@ -2730,10 +2799,10 @@ async function renderBooks() {
         <button type="button" class="icon-btn sm danger" data-act="delete-book" data-id="${esc(b.id)}" title="Remove from library" aria-label="Remove ${esc(b.title)}">${ICON.trash}</button>
       </div></div>
       <span class="track" aria-hidden="true"><i style="width:${page > 1 ? Math.max(2, pct) : 0}%"></i></span>
+      <p class="book-meta">${page > 1 ? `Page ${page} of ${b.pageCount}` : plural(b.pageCount, 'page')}${b.lastOpenedAt ? `, ${ago(b.lastOpenedAt)}` : ''}</p>
       ${booksUi.renaming === b.id
     ? `<input type="text" class="field book-rename-input" id="bk-rename" value="${esc(b.title)}" dir="auto" maxlength="140" aria-label="Book title">`
     : `<h3 class="book-title"${ar ? ' lang="ar"' : ''}>${esc(b.title)}</h3>`}
-      <p class="book-meta">${page > 1 ? `Page ${page} of ${b.pageCount}` : plural(b.pageCount, 'page')}${b.lastOpenedAt ? `, ${ago(b.lastOpenedAt)}` : ''}</p>
     </article>`;
   }).join('')}</div></div>`;
 
@@ -2807,6 +2876,7 @@ async function renderBookReader(arg) {
            <button type="button" class="icon-btn sm" data-act="pdf-zoom-out" title="Smaller page" aria-label="Smaller page">${ICON.zoomOut}</button>
            <button type="button" id="pdf-zoom-lbl" class="pdf-zoom-lbl num" data-act="pdf-zoom-reset" title="Back to 100%">${currentPdfZoom()}%</button>
            <button type="button" class="icon-btn sm" data-act="pdf-zoom-in" title="Larger page" aria-label="Larger page">${ICON.zoomIn}</button></span></div>
+         <div class="menu-row"><span>Fit</span><div class="seg" role="group" aria-label="Fit the page to the window"><button type="button" data-act="pdf-fit" data-v="page">Whole page</button><button type="button" data-act="pdf-fit" data-v="width">Width</button></div></div>
          <div class="menu-row"><span>Page colour</span><div class="seg" role="group" aria-label="Page colour">${PDF_FILTERS.map(f => `<button type="button" data-act="pdf-filter" data-v="${f.id}">${f.label}</button>`).join('')}</div></div>
          <div class="menu-row menu-foot"><span>Misread words<small>Reads the page again with the on-device model</small></span>${verifyBtnHtml(isVerifiedAlready)}</div>
        </div></span>
@@ -2856,6 +2926,7 @@ async function renderBookReader(arg) {
     };
   }
   applyPdfSheetAppearance();
+  $('.pdf-img', view).onload = () => { if (db.settings.pdfFit) applyPdfSheetAppearance(); };
   renderReadingContextBar(bookCtxKey);
   loadReadingContext(bookCtxKey);
 
@@ -2981,9 +3052,9 @@ function renderComposer(editing = null) {
     <button type="button" class="btn primary" id="c-submit" data-act="${editing ? 'save-edit' : 'create-text'}" ${editing ? `data-id="${editing.id}"` : ''} title="${editing ? 'Save' : 'Start reading'} (⌘↵)">${editing ? 'Save' : 'Start reading'}</button>`);
   view.innerHTML = `<div class="col narrow composer">
     <input type="text" id="c-title" aria-label="Title" placeholder="Title (optional)" value="${esc(val.title || '')}" dir="auto">
-    <textarea id="c-body" aria-label="Arabic text" placeholder="الصق النص العربي هنا" lang="ar" dir="rtl" spellcheck="false">${esc(val.body || '')}</textarea>
+    <textarea id="c-body" rows="1" aria-label="Arabic text" placeholder="الصق النص العربي هنا" lang="ar" dir="rtl" spellcheck="false">${esc(val.body || '')}</textarea>
     <div class="composer-tips" id="c-tips"><p>Paste or type Arabic. Every word becomes clickable.</p>
-      ${native() ? '<p>Copied a screenshot instead? Press <kbd>⌘⇧V</kbd> to turn it into text.</p><button type="button" class="btn" data-act="import-book">Import PDF</button>' : ''}</div>
+      ${native() ? '<p>Copied a screenshot instead? Press <kbd>⇧⌘V</kbd> to turn it into text.</p><button type="button" class="btn" data-act="import-book">Import PDF</button>' : ''}</div>
     <p class="composer-note" id="c-count"></p>
   </div>`;
   const body = $('#c-body'), title = $('#c-title'), btn = $('#c-submit');
@@ -3079,16 +3150,18 @@ function renderVocab() {
 
 function folderCardHtml(f, T, cards, depth = 0) {
   const st = folderStats(cardsInFolder(f.id, T, cards), T);
+  // A folder's own words only: the folders inside it are listed right below with theirs.
+  const own = T.rows.some(r => T.parent(r.f) === f.id) ? folderStats(cards.filter(c => T.of(c) === f.id), T) : st;
   const paused = T.paused(f.id);
   const enc = encodeURIComponent(f.id);
   const ar = isAr(f.name);
   return `<div class="row folder-row" data-go="#/vocab/${enc}" role="link" tabindex="0" style="--depth:${depth}">
     ${ICON.folder}
     <span class="${ar ? 'row-ar" lang="ar' : 'row-main'}" dir="auto">${esc(f.name)}</span>
-    <span class="row-meta" title="Known means reviewed and not due yet">${st.total ? `${st.mastered} of ${st.total} known` : 'Empty'}</span>
-    <span class="folder-known">${st.total ? `<span class="track" aria-hidden="true"><i style="width:${Math.round((st.mastered / st.total) * 100)}%"></i></span>` : ''}</span>
-    <span class="tag folder-state ${paused ? '' : st.ready ? 'due' : ''}">${paused ? 'Paused' : st.ready ? `${st.ready} to review` : st.total ? 'Done' : ''}</span>
-    ${!paused && st.ready ? `<span class="row-acts"><a class="btn sm" href="#/review/${enc}">Review ${st.ready}</a></span>` : ''}
+    <span class="row-meta" title="Known means reviewed and not due yet">${own.total ? `${own.mastered} of ${own.total} known` : st.total ? '' : 'Empty'}</span>
+    <span class="folder-known">${own.total ? `<span class="track" aria-hidden="true"><i style="width:${Math.round((own.mastered / own.total) * 100)}%"></i></span>` : ''}</span>
+    <span class="tag folder-state ${paused ? '' : own.ready ? 'due' : ''}">${paused ? 'Paused' : own.ready ? `${own.ready} to review` : own.total ? 'All reviewed' : ''}</span>
+    ${!paused && st.ready ? `<span class="row-acts"><a class="btn sm" href="#/review/${enc}"${own !== st ? ' title="With the folders inside it"' : ''}>Review ${st.ready}</a></span>` : ''}
   </div>`;
 }
 
@@ -3100,8 +3173,8 @@ function cardListHtml(list, T, { showFolder = false, select = false } = {}) {
       ${select ? `<input type="checkbox" tabindex="-1" aria-hidden="true" ${picked ? 'checked' : ''}>` : ''}
       <span class="row-ar" lang="ar">${esc(c.head)}</span>
       <span class="v-main"><span class="v-gloss">${mixAr(c.gloss || 'No meaning saved')}</span>${c.ctx ? `<span class="v-ctx" lang="ar">${markWord(c.ctx, c.w)}</span>` : ''}</span>
-      <span class="row-meta">${showFolder ? `${esc(pathName(T.of(c), T))}` : ''}</span>
-      <span class="tag ${st.k === 'due' ? 'due' : ''}">${esc(st.label)}</span>
+      <span class="row-meta">${showFolder ? `${esc(pathName(T.of(c), T))}` : c.root ? `<span class="ar" lang="ar">${esc(c.root)}</span>` : ''}</span>
+      <span class="tag ${st.k === 'due' || st.k === 'new' ? 'due' : ''}">${esc(st.label)}</span>
       ${select ? '' : `<span class="row-acts"><button type="button" class="icon-btn sm danger" data-act="del-card" data-id="${esc(c.id)}" title="Delete" aria-label="Delete ${esc(c.head)}">${ICON.trash}</button></span>`}
     </div>`;
   }).join('')}</div>`;
@@ -3120,7 +3193,7 @@ function renderFolders() {
   const due = cards.filter(c => isDueNow(c, T)).length;
   setBar('Vocabulary', '',
     `${cards.length ? `<button type="button" class="icon-btn" data-act="export" title="Export as CSV" aria-label="Export as CSV">${ICON.share}</button>` : ''}
-     ${Store ? `<button type="button" class="btn ghost" data-act="new-folder">New folder</button>` : ''}
+     ${Store && (cards.length || T.rows.length > 1 || vocabUi.newFolder) ? `<button type="button" class="btn ghost" data-act="new-folder">New folder</button>` : ''}
      ${due ? `<a class="btn primary" href="#/review">Review ${due}</a>` : ''}`);
   const q = vocabUi.filter.trim();
   const inInbox = cards.some(c => T.of(c) === INBOX);
@@ -3128,7 +3201,8 @@ function renderFolders() {
   const rows = T.rows.filter(({ f }) => f.id !== INBOX || inInbox || T.rows.length === 1);
   const hits = q ? cards.filter(c => matchCard(c, q)) : [];
   if (!cards.length && rows.length <= 1 && !vocabUi.newFolder) {
-    view.innerHTML = `<div class="col">${pageHead('Vocabulary')}${emptyState(ICON.vocab, 'No saved words yet', 'While you read, press <kbd>S</kbd> on a word to save it with its sentence. Saved words come back as review cards.', '<a class="btn primary" href="#/texts">Open a text</a><button type="button" class="btn" data-act="open-settings">Connect sync</button>')}</div>`;
+    view.innerHTML = `<div class="col">${pageHead('Vocabulary')}${emptyState(ICON.vocab, 'No saved words yet', 'While you read, press <kbd>S</kbd> on a word to save it with its sentence. Saved words come back as review cards.', `${readBtn()}${Store ? '<button type="button" class="btn" data-act="new-folder">New folder</button>' : ''}`)}
+      <p class="state-aside">Already saving words on the Qamus website? <button type="button" class="link" data-act="open-settings" data-tab="data">Sync them</button></p></div>`;
     return;
   }
   view.innerHTML = `<div class="col">
@@ -3151,7 +3225,7 @@ function renderFolder(id) {
   const paused = T.paused(id);
   const due = paused ? 0 : deep.filter(c => isDueNow(c, T)).length;
   const fresh = paused ? 0 : deep.filter(c => cardState(c, T).k === 'new').length;
-  const waiting = [due - fresh ? `${due - fresh} due` : '', fresh ? `${fresh} new` : ''].filter(Boolean).join(', ');
+  const waiting = `${due} to review${fresh ? `, ${fresh === due ? 'all' : fresh} new` : ''}`;
   const subs = T.rows.filter(r => T.parent(r.f) === id);
   const q = vocabUi.filter.trim();
   const shown = direct.filter(c => matchCard(c, q));
@@ -3168,14 +3242,14 @@ function renderFolder(id) {
   const parentLink = `<a class="link back-link" href="#/vocab${where.length ? '/' + encodeURIComponent(where.at(-1).id) : ''}">${ICON.back}<span dir="auto">${where.length ? esc(where.at(-1).name) : 'Vocabulary'}</span></a>`;
   view.innerHTML = `<div class="col">
     ${parentLink}
-    ${pageHead(esc(f.name), deep.length ? `${plural(deep.length, 'word')}${paused ? ', reviews paused' : due ? `: ${waiting}` : ', all reviewed'}` : '', { ar: isAr(f.name) })}
+    ${pageHead(esc(f.name), deep.length ? `${plural(deep.length, 'word')}${paused ? ', reviews paused' : due ? `, ${waiting}` : ', all reviewed'}` : '', { ar: isAr(f.name) })}
     ${paused ? `<p class="note-bar">Reviews for this folder are paused on the Qamus website. You can still browse it.</p>` : ''}
     ${subs.length ? `<div class="list folder-list">${subs.map(r => folderCardHtml(r.f, T, all)).join('')}</div>` : ''}
     ${direct.length ? `${subs.length ? '<h3 class="sec-title sub-title">In this folder</h3>' : ''}
       ${direct.length > 8 || q ? `<div class="toolbar">${searchHtml('v-filter', 'Search this folder', vocabUi.filter)}</div>` : ''}
       ${shown.length ? cardListHtml(shown, T, { select: vocabUi.select }) : `<p class="none">Nothing here matches “${esc(q)}”.</p>`}`
-      : subs.length ? '' : emptyState(ICON.folder, 'No words in here yet', all.length ? 'Select words in another folder and move them here, or save new ones while you read.' : 'While you read, press <kbd>S</kbd> on a word to save it with its sentence. Then move it here.',
-        db.texts.length ? '<a class="btn primary" href="#/texts">Open a text</a>' : '<button type="button" class="btn primary" data-act="new-text">New text</button>')}
+      : subs.length ? '' : emptyState(ICON.folder, 'No words in here yet', `${db.texts.length ? 'While you read,' : 'Add a text, then'} press <kbd>S</kbd> on a word to save it with its sentence. ${id === INBOX ? 'It waits here until you file it in a folder.' : all.length ? 'Or select words in another folder and move them here.' : 'Then move it here.'}`,
+        readBtn())}
     ${vocabUi.select ? `<div class="select-dock" role="toolbar" aria-label="Selected words">
       <span class="sd-count">${n ? `${plural(n, 'word')} selected` : 'Click words to select, shift-click for a range'}</span>
       ${shown.length ? `<button type="button" class="btn" data-act="select-all">${shown.every(c => vocabUi.picked.has(c.id)) ? 'Select none' : 'Select all'}</button>` : ''}
@@ -3245,7 +3319,8 @@ function renderReview() {
     session = { scope, queue: due.map(c => c.id), total: due.length, flipped: false, done: false, reviewed: 0 };
   }
   const back = `<a class="btn ghost" href="${folder ? `#/vocab/${encodeURIComponent(scope)}` : '#/desk'}" title="What you graded is kept">Done</a>`;
-  setBar('Review', folder ? `<bdi>${esc(folder.name)}</bdi>` : '', back);
+  const working = session.queue.length || session.reviewed;
+  setBar('Review', folder ? `<bdi>${esc(folder.name)}</bdi>` : '', working ? back : '');
   const card = allCards.find(c => c.id === session.queue[0]);
   if (!card) {
     session.done = true;
@@ -3255,9 +3330,11 @@ function renderReview() {
       : pool.length ? ['Nothing to review', 'Every card is scheduled for later.']
       : folder ? ['This folder is empty', 'Move words here, or save new ones while you read.']
       : ['No cards yet', 'Save a word while you read and it comes back here, just before you would forget it.'];
-    view.innerHTML = `<div class="col narrow">${emptyState(session.reviewed ? ICON.check : ICON.review, head, `${body}${next ? ` The next one is due ${dueLabel(next)}.` : ''}`,
+    // After a session this is a full stop in the middle of the page. Otherwise it is an ordinary page with nothing on it.
+    const ended = !!session.reviewed || !!folder;
+    view.innerHTML = `<div class="col${ended ? ' narrow' : ''}">${ended ? '' : pageHead('Review')}${emptyState(session.reviewed ? ICON.check : ICON.review, head, `${body}${next ? ` The next one is due ${dueLabel(next)}.` : ''}`,
       folder ? `<a class="btn primary" href="#/vocab/${encodeURIComponent(scope)}">Back to <bdi>${esc(folder.name)}</bdi></a>${pool.length ? `<a class="btn" href="#/browse/${encodeURIComponent(scope)}">Open flashcards</a>` : ''}`
-        : `<a class="btn primary" href="${curText ? `#/text/${curText.id}` : '#/texts'}">Go and read</a>${pool.length ? '<a class="btn" href="#/browse">Open flashcards</a>' : ''}`, { centered: true })}</div>`;
+        : `${readBtn('Go and read')}${pool.length ? '<a class="btn" href="#/browse">Open flashcards</a>' : ''}`, { centered: ended })}</div>`;
     return;
   }
   const pct = session.total ? (session.reviewed / session.total) * 100 : 0;
@@ -3412,8 +3489,8 @@ const pickList = (choices, correct, { ar = false } = {}) => {
 };
 const cap = t => String(t || '').replace(/^\p{Ll}/u, c => c.toUpperCase()).replace(/\.$/, '');
 // Guessing teaches the scheduler the wrong thing, so there is always a way to say "I don't know".
-const unsureBtn = '<button type="button" class="btn lg" data-act="drill-pick" data-choice="">Not sure, show me</button>';
-const flagBtn = enc => (enc ? `<button type="button" class="link" data-act="drill-flag" data-enc="${esc(enc)}" title="The app got this example wrong. Leave it out of Learn">Skip, misread word</button>` : '');
+const unsureBtn = '<button type="button" class="btn lg" data-act="drill-pick" data-choice="" data-unsure>Not sure, show me <kbd>0</kbd></button>';
+const flagBtn = enc => (enc ? `<button type="button" class="btn ghost sm" data-act="drill-flag" data-enc="${esc(enc)}" title="The app got this example wrong. Leave it out of Learn">Report wrong example</button>` : '');
 const arSpan = w => `<span class="ar" lang="ar">${esc(w)}</span>`;
 
 function decodeBody(it) {
@@ -3450,7 +3527,7 @@ function decodeBody(it) {
         ${it.homographNote ? `<div><dt>Looks the same</dt><dd>Without vowels, ${arSpan(it.bare || it.word)} is also ${arSpan(it.homographNote.word)}, ${esc(it.homographNote.gloss)}</dd></div>` : ''}
         ${examples.length ? `<div><dt>Same pattern</dt><dd class="eg">${examples.map(x => `<span>${mixAr(x)}</span>`).join('')}</dd></div>` : ''}
       </dl></div>` : ''}`,
-  foot: finished ? `<button type="button" class="btn primary lg" data-act="decode-done">${it.stage === 'worked' ? 'Got it' : 'Continue'} <kbd>↵</kbd></button>` : `<button type="button" class="btn lg" data-act="decode-pick" data-step="${curStep}" data-choice="">Not sure, show me</button>` };
+  foot: finished ? `<button type="button" class="btn primary lg" data-act="decode-done">${it.stage === 'worked' ? 'Got it' : 'Continue'} <kbd>↵</kbd></button>` : `<button type="button" class="btn lg" data-act="decode-pick" data-step="${curStep}" data-choice="" data-unsure>Not sure, show me <kbd>0</kbd></button>` };
 }
 
 function contrastBody(it) {
@@ -3596,6 +3673,7 @@ function renderLearn() {
   ensureLearnHw(cards);
 
   if (learnSession && !learnSession.done && learnSession.items.length) {
+    desk.classList.add('no-study');
     const it = learnSession.items[learnSession.idx];
     if (!it) {
       learnSession.done = true;
@@ -3623,7 +3701,7 @@ function renderLearn() {
     setBar('Learn');
     view.innerHTML = `<div class="col narrow">${emptyState(doneN ? ICON.check : ICON.learn, doneN ? 'Session done' : 'Nothing left to practise',
       doneN ? `You worked through ${plural(doneN, 'item')}.${goal.on ? ` ${goal.met ? 'That meets your weekly goal.' : `That is ${goal.done} of ${goal.size} sessions this week.`}` : ''}` : 'Keep reading. New items come from the words you look up.',
-      `<a class="btn primary" href="${curText ? `#/text/${curText.id}` : '#/texts'}">Go and read</a><button type="button" class="btn" data-act="learn-exit">Back to Learn</button>`, { centered: true })}</div>`;
+      `${readBtn('Go and read')}<button type="button" class="btn" data-act="learn-exit">Back to Learn</button>`, { centered: true })}</div>`;
     refreshCoverage(true);
     return;
   }
@@ -3665,7 +3743,7 @@ function renderLearn() {
     feed.recent.length ? sec('Decoded while reading', '', feed.recent.slice(0, 6).map(d => eqRow(d, d.bypassed ? 'Skipped' : d.rootOk ? 'Got it' : 'Missed', d.bypassed ? '' : d.rootOk ? 'known' : 'miss')).join('')) : '',
     feed.unlocks.length ? sec('Words you nearly know', 'New words built from roots you already have.', feed.unlocks.map(u => `<button type="button" class="row spot-row" data-q="${esc(u.word)}" data-full="1">
       <span class="row-ar" lang="ar">${esc(u.word)}</span><span class="row-main">${mixAr(u.gloss)}<span class="spot-ev">${u.knownSib ? `From ${arSpan(u.knownSib)}, which you know` : `Root ${arSpan(u.letters)}`}</span></span>
-      <span class="tag">Pattern ${arSpan(u.wazn)}</span></button>`).join('')) : '',
+      <span class="tag">Pattern ${arSpan(u.wazn)}${ICON.next}</span></button>`).join('')) : '',
   ].join('');
 
   const preview2 = coverageState.preview?.length ? sec('New roots on your next page', '', coverageState.preview.map(r => `<button type="button" class="row eq-row" data-q="${esc(r.letters)}" data-full="1">
@@ -3698,8 +3776,9 @@ function renderLearn() {
       : '<p class="none">No roots of this kind yet.</p>'}</section>` : '';
 
   const hasAnything = n || homework || spots || atlas.counts.all;
+  desk.classList.toggle('no-study', !hasAnything);
   view.innerHTML = `<div class="col learn-page">
-    ${!hasAnything ? pageHead('Learn') + emptyState(ICON.learn, 'Learn grows out of your reading', 'Look words up as you read. Once a root is familiar, its other words show up here for you to work out.', `<a class="btn primary" href="#/texts">Open a text</a><button type="button" class="btn" data-act="new-text">Paste one</button>`)
+    ${!hasAnything ? pageHead('Learn') + emptyState(ICON.learn, 'Learn grows out of your reading', 'Look words up as you read. Once a root is familiar, its other words show up here for you to work out.', `${readBtn()}${db.texts.length ? '<button type="button" class="btn" data-act="new-text">New text</button>' : importPdfBtn()}`)
     : `${coverageHeroHtml()}
     ${milestone ? `<p class="note-bar">You can now read <bdi>${esc(milestone.title || 'a page')}</bdi> almost entirely on your own.</p>` : ''}
     ${start}${homework}${spots}${preview2}${atlasHtml}`}
@@ -3726,18 +3805,18 @@ function renderBrowse() {
   const backHref = folder ? `#/vocab/${encodeURIComponent(scope)}` : '#/vocab';
   setBar('Flashcards', folder ? `<bdi>${esc(folder.name)}</bdi>` : '', `<a class="btn ghost" href="${backHref}">Done</a>`);
   if (!pool.length) {
-    view.innerHTML = `<div class="col narrow">${emptyState(ICON.vocab, 'Nothing to browse yet', 'Words you save while reading can be leafed through here, without grading.', `<a class="btn primary" href="#/texts">Open a text</a><a class="btn" href="${backHref}">Back</a>`, { centered: true })}</div>`;
+    view.innerHTML = `<div class="col narrow">${emptyState(ICON.vocab, 'Nothing to browse yet', 'Words you save while reading can be leafed through here, without grading.', `${readBtn()}<a class="btn" href="${backHref}">Back</a>`, { centered: true })}</div>`;
     return;
   }
   const card = pool[browse.i];
   view.innerHTML = `<div class="col narrow drill">
     ${drillTop((browse.i / pool.length) * 100, `${browse.i + 1} of ${pool.length}`)}
     ${cardFaceHtml(card, browse.flipped)}
-    <div class="drill-foot browse-nav">
+    <div class="drill-foot"><div class="browse-nav">
       <button type="button" class="btn lg" data-act="browse-prev" ${browse.i ? '' : 'disabled'}><kbd>←</kbd> Previous</button>
       ${browse.flipped ? '<button type="button" class="btn lg" data-act="flip">Hide meaning <kbd>Space</kbd></button>' : flipBtn}
       <button type="button" class="btn lg" data-act="browse-next" ${browse.i < pool.length - 1 ? '' : 'disabled'}>Next <kbd>→</kbd></button>
-    </div>
+    </div></div>
   </div>`;
 }
 function stepBrowse(d) {
@@ -3770,15 +3849,17 @@ function textSnippet(body, q) {
 function textRowHtml(t, q) {
   const words = (t.body.match(WORD_RE) || []).length;
   const ar = isAr(t.title);
-  const when = new Date(t.created).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  // Today and Yesterday already say when; older groups span a month, so those rows carry the date.
+  const at = textsUi.sort === 'opened' ? t.opened || t.created : t.created, near = /^(Today|Yesterday)$/.test(dateGroup(at));
+  const when = near ? '' : `, ${new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
   return `<div class="row tx-row" data-go="#/text/${t.id}" role="link" tabindex="0">
-    <span class="row-meta">${plural(words, 'word')}<span class="tx-kind">${KIND_LABEL[textKind(t)]}, ${when}</span></span>
     <div class="tx-main">
       ${textsUi.renaming === t.id
         ? `<input type="text" class="field tx-rename" id="tx-rename" value="${esc(t.title)}" dir="auto" maxlength="120" aria-label="Title">`
         : `<span class="tx-title ${ar ? 'row-ar" lang="ar' : ''}" dir="auto">${esc(t.title)}</span>`}
       <span class="tx-snippet" lang="ar" dir="rtl">${textSnippet(t.body, q)}</span>
     </div>
+    <span class="row-meta">${plural(words, 'word')}<span class="tx-kind">${KIND_LABEL[textKind(t)]}${when}</span></span>
     <span class="row-acts">
       <button type="button" class="icon-btn sm" data-act="rename-text" data-id="${t.id}" title="Rename" aria-label="Rename ${esc(t.title)}">${ICON.edit}</button>
       <button type="button" class="icon-btn sm danger" data-act="del-text" data-id="${t.id}" title="Delete" aria-label="Delete ${esc(t.title)}">${ICON.trash}</button>
@@ -3799,7 +3880,7 @@ function renderTexts() {
   const was = document.activeElement?.id, caret = document.activeElement?.selectionStart;
   setBar('Texts', '', all.length ? `<button type="button" class="btn primary" data-act="new-text">${ICON.plus}<span class="lbl">New text</span></button>` : '');
   if (!all.length) {
-    view.innerHTML = `<div class="col">${pageHead('Texts')}${emptyState(ICON.text, 'No texts yet', `Paste a passage and every word in it becomes clickable.${native() ? ' If it’s a picture, copy a screenshot of it and press <kbd>⌘⇧V</kbd>.' : ''}`, `<button type="button" class="btn primary" data-act="new-text">New text</button>${native() ? '<button type="button" class="btn" data-act="import-book">Import PDF</button>' : ''}`)}</div>`;
+    view.innerHTML = `<div class="col">${pageHead('Texts')}${emptyState(ICON.text, 'No texts yet', `Paste a passage and every word in it becomes clickable.${native() ? ' For a picture, copy a screenshot of it and press <kbd>⇧⌘V</kbd> to turn it into text.' : ''}`, `${newTextBtn}${importPdfBtn()}`)}</div>`;
     return;
   }
   const groups = [];
@@ -3810,7 +3891,7 @@ function renderTexts() {
   }
   const shownKinds = Object.keys(KIND_TABS).filter(k => k === 'all' || kinds[k]);
   view.innerHTML = `<div class="col">
-    ${pageHead('Texts', plural(all.length, 'text'))}
+    ${pageHead('Texts', `${plural(all.length, 'text')}, ${plural(all.reduce((n, t) => n + (t.body.match(WORD_RE) || []).length, 0), 'word')}`)}
     <div class="toolbar">
       ${searchHtml('t-filter', 'Search titles and passages', textsUi.q)}
       ${shownKinds.length > 2 ? `<div class="seg" role="group" aria-label="Show">${shownKinds.map(k =>
@@ -3885,7 +3966,7 @@ function renderHistory() {
   const byWord = new Map(liveCards().flatMap(c => [[norm(c.w), c], [norm(c.head), c]]));
   setBar('History', '', hist.length ? `<button type="button" class="btn ghost" data-act="clear-history">Clear history</button>` : '');
   if (!hist.length) {
-    view.innerHTML = `<div class="col history-page">${pageHead('History')}${emptyState(ICON.history, 'No lookups yet', 'Every word you click or search for is kept here, so you can find it again.', `<button type="button" class="btn primary" data-act="palette">Look up a word <kbd>⌘K</kbd></button>`)}</div>`;
+    view.innerHTML = `<div class="col history-page">${pageHead('History')}${emptyState(ICON.history, 'No lookups yet', 'Every word you look up is kept here.', `<button type="button" class="btn primary" data-act="palette">Look up a word <kbd>⌘K</kbd></button>`)}</div>`;
     return;
   }
   const q = historyUi.q.trim(), nq = norm(q), lq = q.toLowerCase();
@@ -3904,12 +3985,14 @@ function renderHistory() {
     <div class="toolbar">${searchHtml('h-filter', 'Search words and meanings', historyUi.q)}
       <div class="seg" role="group" aria-label="Show"><button type="button" data-hist="all" aria-pressed="${!historyUi.unsaved}">All</button><button type="button" data-hist="unsaved" aria-pressed="${historyUi.unsaved}">Not saved</button></div></div>
     ${groups.map(({ g, items }) => `<section class="sec date-group"><h2 class="sec-title">${esc(g)}</h2><div class="list">${items.map(({ h, card, root, gl }) =>
-    `<button type="button" class="row h-row" data-q="${esc(h.q)}" data-full="1"><span class="${isAr(h.q) ? 'row-ar" lang="ar' : 'h-en'}">${esc(h.q)}</span><span class="row-main">${gl ? mixAr(cleanGloss(gl)) : gl === '' && atLeast('morph') ? `<span class="muted">${isAr(h.q) ? 'Not in the dictionaries' : 'English search'}</span>` : ''}</span><span class="tag known"${card ? ' title="Saved" role="img" aria-label="Saved"' : ''}>${card ? ICON.saved : ''}</span><span class="row-meta">${clock(h.t)}</span></button>`).join('')}</div></section>`).join('') || '<p class="none">Nothing matches.</p>'}</div>`;
+    `<button type="button" class="row h-row" data-q="${esc(h.q)}" data-full="1"><span class="${isAr(h.q) ? 'row-ar" lang="ar' : 'h-en'}">${esc(h.q)}</span><span class="row-main">${gl ? mixAr(cleanGloss(gl)) : gl === '' && atLeast('morph') ? `<span class="muted">${isAr(h.q) ? 'Not in the dictionaries' : 'English search'}</span>` : ''}</span><span class="tag"${card ? ' title="Saved" role="img" aria-label="Saved"' : ''}>${card ? ICON.saved : ''}</span><span class="row-meta">${clock(h.t)}</span></button>`).join('')}</div></section>`).join('') || '<p class="none">Nothing matches.</p>'}</div>`;
   const fi = $('#h-filter');
   fi.oninput = () => { historyUi.q = fi.value; renderHistory(); };
   if (was === 'h-filter') { fi.focus(); fi.setSelectionRange(caret, caret); }
   $$('[data-hist]', view).forEach(b => { b.onclick = () => { historyUi.unsaved = b.dataset.hist === 'unsaved'; renderHistory(); }; });
 }
+// The meaning you saved, then the one you saw, then the dictionary's: cut to whole senses for a one-line row.
+const rowGloss = (h, saved) => firstSenses(cleanGloss(saved.get(norm(h.q)) || h.g || '') || wordGloss(h.q) || '', 48);
 // A short meaning for a word you never saved, from whatever dictionary data is already loaded.
 const glossCache = new Map();
 function wordGloss(q) {
@@ -3925,7 +4008,8 @@ function wordGloss(q) {
         // The parse knows this exact form (الفقراء "poor"); the dictionary line may open with a different word spelled alike.
         const stem = m.parses[0]?.segments.find(x => x.role === 'stem')?.gloss || '';
         const same = a && norm(a.head) === norm(q).replace(/^ال/, '');
-        g = (!same && /^[a-z]/i.test(stem) ? stem.split(/;/)[0].trim() : '') || cleanGloss(a?.source === 'particle' ? a.gloss : plain(a?.html || a?.gloss || ''), a?.tr);
+        const verb = /^(PV|IV|CV)/.test(res.opt?.parses?.[0]?.stem?.[1] || '');
+        g = (!same && /^[a-z]/i.test(stem) ? stem.split(/;/)[0].trim().replace(/^(?!to )/, verb ? 'to ' : '') : '') || cleanGloss(a?.source === 'particle' ? a.gloss : plain(a?.html || a?.gloss || ''), a?.tr);
       }
     } catch {}
     if (g) glossCache.set(k, g);
@@ -3951,7 +4035,7 @@ const emptyState = (icon, title, body, actions = '', { centered = false } = {}) 
 const COMMANDS = [
   { id: 'new-text', label: 'New text', key: '⌘N', icon: ICON.plus },
   { id: 'import-book', label: 'Import PDF', key: '⌘O', icon: ICON.download, native: true },
-  { id: 'study', label: 'Study mode', key: '⌘⇧S', icon: ICON.steps },
+  { id: 'study', label: 'Study mode', key: '⇧⌘S', icon: ICON.steps },
   { id: 'focus', label: 'Focus mode', key: '⌘\\', icon: ICON.expand },
   { id: 'toggle-theme', label: 'Switch between light and dark', icon: ICON.moon },
   { id: 'go-desk', label: 'Desk', icon: ICON.desk },
@@ -3964,8 +4048,6 @@ const COMMANDS = [
   { id: 'settings', label: 'Settings', icon: ICON.settings },
 ];
 const cmdSec = c => (/^(new-text|import-book|study|focus|toggle-theme)$/.test(c.id) ? 'Actions' : 'Go to');
-// The engine cuts long meanings at a fixed length; never end on half a word.
-const wholeWords = (g, raw) => (g && String(raw || '').length > 55 && String(raw).trim().endsWith(g) ? g.replace(/[\s,;]+\S*$/, '…') : g);
 let palItems = [], palSel = 0;
 let palStudyBypass = '';
 let palStudyState = { q: '', input: '', feedback: '', misses: 0, challenge: null };
@@ -4027,9 +4109,9 @@ function updatePalette() {
   const items = [];
   if (!q) {
     palStudyState = { q: '', input: '', feedback: '', misses: 0, challenge: null };
-    const seen = new Set();
+    const seen = new Set(), saved = new Map(liveCards().flatMap(c => [[norm(c.w), c.gloss], [norm(c.head), c.gloss]]));
     liveHistory().filter(h => !seen.has(norm(h.q)) && seen.add(norm(h.q))).slice(0, 5)
-      .forEach(h => items.push({ type: 'word', sec: 'Recent', q: h.q, ar: h.q, g: h.g || wordGloss(h.q), k: '' }));
+      .forEach(h => items.push({ type: 'word', sec: 'Recent', q: h.q, ar: h.q, g: rowGloss(h, saved), k: ago(h.t) }));
     COMMANDS.filter(c => !c.native || native()).forEach(c => items.push({ type: 'cmd', sec: cmdSec(c), ...c }));
   } else {
     const rfQuery = parseRootFormQuery(q);
@@ -4081,12 +4163,31 @@ function updatePalette() {
     }
     const rows = atLeast('index') ? suggestions(rfQuery ? rfQuery.letters : q) : [];
     const K = { p: 'Particle', h: 'Hans Wehr', f: 'Hans Wehr', b: 'Lexicon', w: 'Wiktionary', l: 'Lane' };
+    const families = new Set();
     rows.forEach(r => {
       const raw = glossFor(r, () => { if (!$('#palette').hidden) updatePalette(); });
-      const [, tr = '', rest = raw] = r[2] === 'h' ? String(raw || '').match(/^(\S+)\s+·\s+(.*)$/) || [] : [];
-      const g = r[2] === 'l' ? 'Classical entry in Lane’s Lexicon' : wholeWords(cleanGloss(tr ? `${tr} ${rest}` : rest, tr), rest);
-      items.push({ type: 'word', q: r[1], ar: r[1], tr, g, k: K[r[2]] || '' });
+      const it = { type: 'word', q: r[1], ar: r[1], tr: '', g: raw, k: K[r[2]] || '' };
+      if (r[2] === 'h') {
+        const e = state.byId.get(+r[3]);
+        Object.assign(it, { ar: withVowels(e[1], e[6]), tr: e[6] || '', g: firstSenses(cleanGloss(plain(stripHead(e)), e[6]), 44) });
+        families.add(e[4]);
+      } else if (r[2] === 'f') {
+        const f = state.HW.forms[+r[3]];
+        Object.assign(it, { tr: translit(f[2] || ''), g: firstSenses(cleanGloss(plain(f[3] || '')), 44), k: `Form ${f[1]}` });
+      } else if (r[2] === 'l') it.g = `Root ${[...r[3]].join(' ')}`;
+      items.push(it);
     });
+    // كتب is also the plural of كتاب, which no headword says.
+    if (isAr(q) && !/\s/.test(q)) {
+      const bare = norm(q), re = /pl\. ([\u0600-\u06FF]+) ([^\s,;<(]+)/;
+      for (const rid of families) for (const e of state.kids.get(rid) || []) {
+        const pl = plain(stripHead(e)).slice(0, 90).match(re);
+        if (!pl || norm(pl[1]) !== bare || norm(e[1]) === bare) continue;
+        const at = items.findIndex(x => x.tr && norm(x.q) === bare) + 1;
+        items.splice(at || 1, 0, { type: 'word', q: e[1], ar: withVowels(pl[1], pl[2]), tr: pl[2], g: `plural of ${withVowels(e[1], e[6])}, ${firstSenses(cleanGloss(plain(stripHead(e)), e[6]), 40)}`, k: 'Hans Wehr' });
+        break;
+      }
+    }
     if (!isAr(q)) items.push({ type: 'word', q, ar: '', g: `Find Arabic words for “${q}”`, k: '', icon: ICON.search });
     else if (!items.length) items.push({ type: 'word', q, ar: q, g: 'Look up', k: '' });
     if (/\s/.test(q) && isAr(q) && !rfQuery) items.push({ type: 'cmd', id: 'paste-as-text', label: 'Open as a text', icon: ICON.text, payload: q });
@@ -4105,11 +4206,16 @@ function updatePalette() {
     const attrs = `role="option" id="pal-${i}" data-pi="${i}" aria-selected="${i === palSel}"`;
     return head + (it.type === 'cmd' || it.type === 'go'
       ? `<li class="is-cmd" ${attrs}><span class="p-icon">${it.icon}</span><span class="p-main"${it.type === 'go' && isAr(it.label) ? ' lang="ar"' : ''}>${esc(it.label)}</span>${it.key ? `<kbd>${it.key}</kbd>` : `<span class="p-k">${esc(it.when || '')}</span>`}</li>`
-      : `<li ${it.ar ? '' : 'class="is-cmd" '}${attrs}>${it.ar ? `<span class="p-ar" lang="ar">${esc(it.ar)}</span>` : `<span class="p-icon">${it.icon || ICON.search}</span>`}<span class="p-main p-g">${it.tr ? `<span class="muted">${esc(it.tr)}</span>&ensp;` : ''}${mixAr(cleanGloss(it.g || '') || it.g)}</span><span class="p-k">${esc(it.k || '')}</span></li>`);
+      : `<li ${it.ar ? '' : 'class="is-cmd" '}${attrs}>${it.ar ? `<span class="p-ar" lang="ar">${esc(it.ar)}</span>` : `<span class="p-icon">${it.icon || ICON.search}</span>`}<span class="p-main p-g">${it.tr ? `<span class="muted">${esc(it.tr)}</span>&ensp;` : ''}${mixAr(it.tr ? it.g : cleanGloss(it.g || '') || it.g)}</span><span class="p-k">${esc(it.k || '')}</span></li>`);
   }).join('') || `<li class="p-head">${atLeast('index') ? 'Nothing found' : 'Loading the dictionaries'}</li>`;
   $('#palette-q').setAttribute('aria-activedescendant', items.length ? 'pal-0' : '');
   $('#palette-list').scrollTop = 0;
-  fadeMore($('#palette-list'));
+  // End partway through a row, so it is plain there are more below.
+  const box = $('#palette-list');
+  box.style.maxHeight = '';
+  const cut = box.scrollHeight > box.clientHeight + 6 && [...box.children].find(li => li.offsetTop - box.offsetTop + li.offsetHeight > box.clientHeight - 14);
+  if (cut) box.style.maxHeight = `${cut.offsetTop - box.offsetTop + Math.round(cut.offsetHeight * 0.55)}px`;
+  fadeMore(box);
 }
 function movePal(d) {
   if (!palItems.length) return;
@@ -4157,25 +4263,35 @@ function openWord(q, full = false, opts = {}) {
 const narrowInsp = () => matchMedia('(max-width: 980px)').matches;
 function openInspector() {
   desk.classList.remove('insp-off');
-  if (desk.classList.contains('book-mode')) {
-    desk.classList.add('book-insp-open');
-    applyPdfSheetAppearance();
+  if (desk.classList.contains('book-mode') && !desk.classList.contains('book-insp-open')) {
+    glideFrom($('.pdf-sheet', view), () => { desk.classList.add('book-insp-open'); applyPdfSheetAppearance(); });
   }
   if (narrowInsp()) { desk.classList.add('insp-open'); syncScrim(); }
 }
 function closeInspector() {
   desk.classList.remove('insp-open');
   if (desk.classList.contains('book-insp-open')) {
-    desk.classList.remove('book-insp-open');
+    glideFrom($('.pdf-sheet', view), () => { desk.classList.remove('book-insp-open'); applyPdfSheetAppearance(); });
     if (tokens[selIndex]?.el) tokens[selIndex].el.classList.remove('on');
     selIndex = -1;
     cur = null;
     if (grammarTray) { grammarTray.hidden = true; grammarTray.innerHTML = ''; }
-    applyPdfSheetAppearance();
   }
   syncScrim();
 }
 function syncScrim() { $('#scrim').hidden = !(desk.classList.contains('insp-open') || desk.classList.contains('side-open')); }
+
+let fitQueued = 0;
+addEventListener('resize', () => { if (db.settings.pdfFit && curBook && !fitQueued) fitQueued = requestAnimationFrame(() => { fitQueued = 0; applyPdfSheetAppearance(); }); });
+
+// Focus hides the toolbar; moving the pointer brings it back for a moment, as full-screen video does.
+let peekT = 0;
+document.addEventListener('pointermove', e => {
+  if (!db.settings.focusMode || e.pointerType === 'touch' || (!e.movementX && !e.movementY)) return;
+  if (!peekT) desk.classList.add('peek');
+  clearTimeout(peekT);
+  peekT = setTimeout(() => { peekT = 0; desk.classList.remove('peek'); }, 1800);
+}, { passive: true });
 
 function closeMenu() {
   const m = $('#pdf-view-menu');
@@ -4334,14 +4450,17 @@ document.addEventListener('click', e => {
   } else if (act === 'pdf-filter' && a.dataset.v) {
     db.settings.pdfFilter = a.dataset.v;
     persist(); applyPdfSheetAppearance();
+  } else if (act === 'pdf-fit') {
+    db.settings.pdfFit = db.settings.pdfFit === a.dataset.v ? '' : a.dataset.v;
+    persist(); applyPdfSheetAppearance();
   } else if (act === 'pdf-zoom-in') {
-    db.settings.pdfZoom = Math.min(240, currentPdfZoom() + 15);
+    db.settings.pdfZoom = Math.min(240, currentPdfZoom() + 15); db.settings.pdfFit = '';
     persist(); applyPdfSheetAppearance();
   } else if (act === 'pdf-zoom-out') {
-    db.settings.pdfZoom = Math.max(60, currentPdfZoom() - 15);
+    db.settings.pdfZoom = Math.max(60, currentPdfZoom() - 15); db.settings.pdfFit = '';
     persist(); applyPdfSheetAppearance();
   } else if (act === 'pdf-zoom-reset') {
-    db.settings.pdfZoom = 100;
+    db.settings.pdfZoom = 100; db.settings.pdfFit = '';
     persist(); applyPdfSheetAppearance();
   } else if (act === 'verify-book-page' && curBook && !curBook.verifying) {
     curBook.verifying = true;
@@ -4364,7 +4483,7 @@ document.addEventListener('click', e => {
     textsUi.renaming = a.dataset.id;
     renderTexts();
   } else if (act === 'open-settings') {
-    openSettings();
+    openSettings(a.dataset.tab);
   } else if (act === 'new-folder') {
     vocabUi.newFolder = true;
     renderVocab();
@@ -4638,15 +4757,27 @@ document.addEventListener('click', e => {
 });
 
 $('#sync-status').onclick = () => {
-  openSettings();
+  openSettings('data');
   const box = $('#sync-settings-box');
-  box.scrollIntoView({ block: 'nearest' });
   ($('#sync-user-input') || $('button', box))?.focus();
 };
-function openSettings() {
+function showSettingsTab(tab) {
+  $$('#settings [data-tab-for]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tabFor === tab)));
+  $$('#settings .pop-group').forEach(g => { g.hidden = g.dataset.tab !== tab; });
+  fadeMore($('#settings .pop-body'));
+}
+$$('#settings [data-tab-for]').forEach(b => { b.onclick = () => showSettingsTab(b.dataset.tabFor); });
+$('#settings .pop-tabs').addEventListener('keydown', e => {
+  const tabs = $$('#settings [data-tab-for]'), at = tabs.indexOf(document.activeElement);
+  const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : -1;
+  if (at < 0 || !tabs[to]) return;
+  e.preventDefault(); tabs[to].focus(); tabs[to].click();
+});
+function openSettings(tab) {
   openSettings.from = document.activeElement;
   $('#settings').hidden = false;
   renderSyncUI();
+  if (typeof tab === 'string') showSettingsTab(tab);
   fadeMore($('#settings .pop-body'));
   $('#close-settings').focus({ focusVisible: false });
 }
@@ -4699,7 +4830,7 @@ function renderSyncUI() {
     const sf = $('#sync-save-folder');
     if (sf) sf.onchange = e => { lsSet('qamus.lastFolder', e.target.value); toast(`Saving new words to ${folderName(e.target.value)}`); };
   } else {
-    box.innerHTML = `<label class="pop-label" for="sync-user-input">Sync with your phone<span class="pop-hint">Use the same username as on alqamus.pages.dev to share saved words and reviews.</span></label>
+    box.innerHTML = `<label class="pop-label" for="sync-user-input">Share words with your phone<span class="pop-hint">Use the same username as on alqamus.pages.dev</span></label>
       <form class="sync-form" id="sync-form">
         <input type="text" id="sync-user-input" placeholder="Username" autocomplete="off" spellcheck="false">
         <button type="submit" class="btn" disabled>Connect</button>
@@ -4728,7 +4859,7 @@ $('#home-link').onclick = e => { e.preventDefault(); closePalette(); go('#/desk'
 $('#new-text').onclick = () => go('#/new');
 $('#toggle-side').onclick = () => { desk.classList.toggle('side-open'); syncScrim(); };
 $('#scrim').onclick = () => { desk.classList.remove('side-open'); closeInspector(); };
-$('#open-settings').onclick = openSettings;
+$('#open-settings').onclick = () => openSettings();
 $('#close-settings').onclick = closeSettings;
 const markScroll = () => {
   const y = view.scrollTop, st = $('#stage').classList;
@@ -4865,7 +4996,7 @@ document.addEventListener('keydown', e => {
     if (e.key === ' ' && cur?.scaffold?.gated) {
       e.preventDefault();
       resolveGate(false);
-    } else if (e.key === ' ' && studyLayered()) {
+    } else if ((e.key === ' ' || (e.key === 'Enter' && e.shiftKey)) && studyLayered()) {
       e.preventDefault();
       studyAdvance(cur.studyStep === 1 ? 'form' : 'meaning');
     } else if (e.key === 'ArrowLeft') { e.preventDefault(); selectToken(Math.min(tokens.length - 1, selIndex + 1), { scroll: true, stepped: true }); }
@@ -4891,7 +5022,8 @@ document.addEventListener('keydown', e => {
     else if (plainKey && e.key === 'Enter') { e.preventDefault(); if (session.flipped) grade(3); else { session.flipped = true; renderReview(); } }
   }
   if (r === 'learn' && plainKey) {
-    if (/^[1-4]$/.test(e.key) && learnSession) $(`[data-act="drill-grade"][data-g="${e.key}"]`, view)?.click();
+    if (e.key === '0') $('[data-unsure]', view)?.click();
+    else if (/^[1-4]$/.test(e.key) && learnSession) $(`[data-act="drill-grade"][data-g="${e.key}"]`, view)?.click();
     else if (e.key === 'Enter') { const b = $('.drill-foot .btn.primary, .drill-foot .grade.primary, [data-act="learn-start"]', view); if (b) { e.preventDefault(); b.click(); } }
     else if (e.key === 'Escape' && learnSession) { e.preventDefault(); learnSession = null; renderLearn(); }
   }

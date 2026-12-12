@@ -5,7 +5,7 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .insp-body { flex: 1; min-height: 0; overflow: hidden auto; padding: var(--sp-5) var(--sp-5) var(--sp-12); }
 .insp-back { margin: -6px 0 4px -9px; }
 
-.insp-empty { padding-top: 24vh; color: var(--ink-2); }
+.insp-empty { padding-top: var(--sp-3); color: var(--ink-2); }
 .insp-empty-lead { font-size: var(--text-md); margin-bottom: var(--sp-4); }
 .keys div { display: grid; grid-template-columns: 56px 1fr; align-items: center; min-height: 28px; font-size: var(--text-sm); color: var(--ink-3); }
 .keys dt { display: flex; gap: 3px; }
@@ -19,11 +19,14 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .hw-actions .saved svg path { fill: currentColor; }
 .hw-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-4); font-size: var(--text-sm); color: var(--ink-3); }
 .hw-facts .ar { font-size: 18px; line-height: 1.5; }
+/* The line is as tall with Arabic in it as without, so nothing below it moves */
+.hw-facts::before { content: "\200b"; width: 0; margin-right: calc(-1 * var(--sp-4)); font: 18px/1.5 var(--ar); }
+.entry-view .hw-facts::before { margin-right: calc(-1 * var(--sp-5)); font-size: 20px; }
 .hw-tr { color: var(--ink-2); }
 .fact-root { color: var(--ink-2); border-radius: var(--r-xs); }
-.fact-root u { text-decoration-color: var(--line-2); text-underline-offset: 4px; }
+.fact-root svg { width: 11px; height: 11px; margin-left: 3px; color: var(--ink-3); stroke-width: 2; }
 .fact-root:hover { color: var(--ink-1); }
-.fact-root:hover u { text-decoration-color: currentColor; }
+.fact-root:hover svg { color: currentColor; }
 .fact-line { flex-basis: 100%; }
 .hw-note { margin-top: var(--sp-2); font-size: var(--text-sm); color: var(--ink-3); }
 .hw-none { margin-top: var(--sp-4); display: grid; gap: var(--sp-4); justify-items: start; }
@@ -34,8 +37,6 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .hw-here p { font-size: var(--text-md); font-weight: 600; line-height: var(--lh-ui); }
 .hw-here.wait { background: var(--fill-1); }
 .hw-here.wait .skel { margin: 5px 0 4px; }
-.hw-here.off { background: var(--fill-1); }
-.hw-here.off p { font-size: var(--text-sm); font-weight: 400; color: var(--ink-2); }
 .hw-answers { margin-top: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-5); }
 .answer-head, .entry-h { display: flex; align-items: baseline; gap: 8px; min-height: 26px; }
 .answer-head .ar, .entry-h > .ar { font-size: 23px; line-height: 1.6; }
@@ -46,11 +47,22 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .answer-head .answer-src:empty { display: none; }
 .answer-head > .answer-src:first-child { margin-left: 0; }
 .save-mini { color: var(--ink-3); }
+/* In the inspector the Save button is the one you need; saving another sense waits for the pointer or Tab. */
+.answer .save-mini:not(.on) { opacity: 0; }
+.answer:is(:hover, :focus-within) .save-mini, .entry-view .answer .save-mini { opacity: 1; }
+@media (hover: none) { .answer .save-mini:not(.on) { opacity: 1; } }
 .save-mini.on { color: var(--known); }
 .save-mini.on svg path { fill: currentColor; }
 .def { font-size: var(--text-md); line-height: var(--lh-read); color: var(--ink-1); overflow-wrap: anywhere; }
 .def .ar, .def [lang="ar"] { font-size: 1.28em; line-height: 1.3; }
 .def i { color: var(--ink-2); }
+.def .obj { color: var(--ink-3); }
+.def .tr { margin: 0 4px; font-size: 0.9em; }
+.phrases { margin-top: var(--sp-3); }
+.phrases h4 { margin-bottom: 2px; font-size: var(--text-sm); font-weight: 400; color: var(--ink-3); }
+.phrases summary { width: fit-content; margin: 4px 0 0 14px; list-style: none; }
+.phrases summary::-webkit-details-marker, .phrases details[open] > summary { display: none; }
+.answer.clamp:not(.open) .senses + .phrases { display: none; }
 .def.answer-forms { margin-bottom: 4px; font-size: var(--text-sm); color: var(--ink-3); }
 .senses li { position: relative; padding: 2px 0 2px 14px; text-wrap: pretty; }
 .senses li::before { content: ""; position: absolute; left: 1px; top: 0.82em; width: 4px; height: 4px; border-radius: 50%; background: var(--ink-4); }
@@ -109,21 +121,23 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .more-btn { margin-top: var(--sp-3); margin-left: -9px; }
 
 /* ---------- Full entry ---------- */
+.entry-view .hw-actions .icon-btn { margin-right: -7px; }
+.entry-view .save-mini { margin-right: -8px; }
 .entry-view .hw-word[lang="ar"] { font-size: var(--ar-hero); }
 .entry-view .hw-facts { font-size: var(--text-base); gap: 2px var(--sp-5); }
 .entry-view .hw-facts .ar { font-size: 20px; }
 .entry-view .hw-answers { margin-top: var(--sp-6); gap: var(--sp-6); }
 .entry-view .block { margin-top: var(--sp-10); }
 .entry-view .block-title { font-size: var(--text-base); }
-.form-row { grid-template-columns: 30px 120px minmax(0, 1fr) 96px; }
+.form-row { grid-template-columns: 30px 120px minmax(0, 1fr) 96px; min-height: 42px; padding-top: 2px; padding-bottom: 2px; }
 .form-row > :last-child { text-align: right; }
 .form-row .row-meta .ar { font-size: 19px; }
 .form-row .row-main { white-space: nowrap; color: var(--ink-2); }
-.en-row { grid-template-columns: 168px minmax(0, 1fr); align-items: start; padding-top: 10px; padding-bottom: 12px; }
-.en-head { min-width: 0; display: flex; flex-direction: column; }
-.en-row .row-main { padding-top: 8px; }
-.en-row .def b { font-weight: 600; }
-.en-row .def { font-size: var(--text-base); line-height: var(--lh-ui); }
+.en-row { grid-template-columns: 116px 124px minmax(0, 1fr) 128px; min-height: 52px; align-items: baseline; padding-top: 4px; padding-bottom: 6px; }
+.en-row .row-main { color: var(--ink-2); }
+.en-row .row-meta { text-align: right; }
+.en-row .def { font-size: var(--text-base); line-height: var(--lh-ui); color: inherit; }
+.en-row .def b { font-weight: 400; color: var(--ink-1); }
 .entry-view .hw-head + .hw-facts + .list { margin-top: var(--sp-5); }
 
 /* ---------- Think first: recall gate and study mode ---------- */
@@ -135,10 +149,16 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .gate-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .study-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 /* Where you are: root, then form, then meaning */
-.steps { display: flex; gap: var(--sp-4); font-size: var(--text-sm); color: var(--ink-3); }
+.steps { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--ink-3); }
+.steps li { display: flex; align-items: center; gap: 6px; }
+.steps i { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--fill-1); font: 500 var(--text-xs)/1 var(--font-ui); font-variant-numeric: tabular-nums; }
+.steps svg { width: 11px; height: 11px; }
 .steps [aria-current] { color: var(--ink-1); font-weight: 600; }
+.steps [aria-current] i { background: var(--fill-3); }
+.gate .gate-actions.exits { margin: calc(-1 * var(--sp-1)) 0 0 -9px; }
 .root-form { display: flex; gap: var(--sp-2); }
 .root-inp { flex: 1; min-width: 0; width: 100%; height: 44px; font-family: var(--ar); font-size: 24px; text-align: center; letter-spacing: 0.12em; }
+.root-inp::placeholder { font: 400 var(--text-base)/1 var(--font-ui); letter-spacing: 0; }
 .root-form .btn { height: 44px; padding: 0 16px; }
 .fb { font-size: var(--text-sm); line-height: var(--lh-read); color: var(--ink-2); }
 .fb.miss { color: var(--miss); }
@@ -149,3 +169,8 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .bridge-eq { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .bridge-eq .ar { font-size: 23px; }
 .bridge-badges { display: flex; flex-wrap: wrap; gap: 2px var(--sp-4); }
+
+/* In the narrow panel an Arabic answer sits in the middle of its tile */
+.gate .choices.two .choice { position: relative; justify-content: center; }
+.gate .choices.two .choice > kbd { position: absolute; left: 12px; }
+@media (max-width: 1240px) { .en-row { grid-template-columns: 100px 108px minmax(0, 1fr); } .en-row .row-meta { display: none; } }

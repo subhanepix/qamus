@@ -49,7 +49,7 @@ export function splitHead(text, tr = '') {
 export function cleanGloss(text, tr = '') {
   const body = splitHead(tidy(text).trim(), tr)[1];
   const first = body.split(' │ ').map(x => x.trim()).find(Boolean) || '';
-  const out = first.split(/;\s+/)[0]
+  const out = first.split(/;\s+/)[0].replace(/^[\s,;]+/, '')
     .replace(/\s*\((?=[^()]*(?:s\.th\.|s\.o\.|[؀-ۿ]))[^()]*\)?/g, '')
     .replace(/\s+([,;.])/g, '$1').replace(/[\s,;:]+$/, '').trim();
   return out || first;
@@ -78,3 +78,118 @@ export function roleEnglish(ar) {
   const hit = ROLES.filter(([k]) => new RegExp(`(^|[\\s(،و])${k}`).test(s));
   return (hit.find(([k]) => !k.startsWith('فعل ') || k === 'فعل الشرط') || hit[0])?.[1] || '';
 }
+
+// ---------- Vowels from transliteration, and back ----------
+// Hans Wehr prints headwords without vowels but always gives the transliteration, so كتاب (kitāb) and
+// كتاب (kuttāb) can be told apart by reading one against the other. If the two don't line up exactly
+// the word is left as printed: a missing vowel is better than a wrong one.
+const CONS = {
+  ب: 'b', ت: 't', ث: 'ṯ', ج: 'j', ح: 'ḥ', خ: 'ḵ', د: 'd', ذ: 'ḏ', ر: 'r', ز: 'z', س: 's', ش: 'š', ص: 'ṣ', ض: 'ḍ', ط: 'ṭ', ظ: 'ẓ',
+  ع: '‘', غ: 'ḡ', ف: 'f', ق: 'q', ك: 'k', ل: 'l', م: 'm', ن: 'n', ه: 'h', و: 'w', ي: 'y', ء: '’', أ: '’', إ: '’', ؤ: '’', ئ: '’',
+};
+const SHORT = { a: 'َ', i: 'ِ', u: 'ُ' };
+const SHADDA = 'ّ', SUKUN = 'ْ';
+const squash = s => String(s || '').normalize('NFC').toLowerCase().replace(/[ʿ‘`]/g, '‘').replace(/[ʾ’']/g, '’').replace(/2$/, '');
+
+export function vowelWord(letters, tr) {
+  const L = [...String(letters || '').replace(/[ً-ْـ]/g, '')], T = [...squash(tr)];
+  if (L.length < 2 || !T.length || L.some(c => c === ' ') || T.some(c => /[\s,\-]/.test(c))) return '';
+  const fail = Symbol('fail');
+  // i: position in the Arabic, j: in the transliteration, started: a consonant is waiting for its vowel
+  const walk = (i, j) => {
+    if (i === L.length) return j === T.length ? '' : fail;
+    const c = L[i], first = i === 0;
+    const vowelled = (base, k, next = i + 1) => {
+      // After a consonant: a long vowel (takes the next letter), a diphthong, a short vowel, or nothing.
+      const t = T[k], l = L[next];
+      if (t === 'ā') {
+        if (l === 'ا' || l === 'ى') { const r = walk(next + 1, k + 1); if (r !== fail) return base + SHORT.a + l + r; }
+        return fail;
+      }
+      if (t === 'ī' && l === 'ي') { const r = walk(next + 1, k + 1); if (r !== fail) return base + SHORT.i + l + r; }
+      if (t === 'ū' && l === 'و') { const r = walk(next + 1, k + 1); if (r !== fail) return base + SHORT.u + l + r; }
+      if (t === 'a' && (T[k + 1] === 'i' && l === 'ي' || T[k + 1] === 'u' && l === 'و')) { const r = walk(next + 1, k + 2); if (r !== fail) return base + SHORT.a + l + SUKUN + r; }
+      if (t === 'a' && l === 'ة' && next === L.length - 1 && k === T.length - 1) return base + SHORT.a + l;
+      if (t === 'a' && l === 'ى' && next === L.length - 1 && k === T.length - 1) return base + SHORT.a + l;
+      if (SHORT[t]) { const r = walk(next, k + 1); if (r !== fail) return base + SHORT[t] + r; }
+      if (k === T.length) return next === L.length ? base : fail;
+      const r = walk(next, k);
+      return r === fail ? fail : base + SUKUN + r;
+    };
+    if (first && 'اأإآ'.includes(c)) {
+      const t = T[0];
+      if (t === 'ā' && (c === 'آ' || c === 'ا')) { const r = walk(1, 1); return r === fail ? fail : `آ${r}`; }
+      if (t === 'ī' && L[1] === 'ي') { const r = walk(2, 1); return r === fail ? fail : `إِي${r}`; }
+      if (t === 'a' && T[1] === 'u' && L[1] === 'و') { const r = walk(2, 2); return r === fail ? fail : `أَوْ${r}`; }
+      if (t === 'a' && T[1] === 'i' && L[1] === 'ي') { const r = walk(2, 2); return r === fail ? fail : `أَيْ${r}`; }
+      if (!SHORT[t]) return fail;
+      const r = walk(1, 1);
+      // Hamza on the alif is only certain for a; i and u may be a joining alif, so those stay as printed.
+      return r === fail ? fail : (t === 'a' ? 'أ' : c) + SHORT[t] + r;
+    }
+    const want = CONS[c];
+    if (!want || T[j] !== want) return fail;
+    if (T[j + 1] === want) { const r = vowelled(c + SHADDA, j + 2); if (r !== fail) return r; }
+    return vowelled(c, j + 1);
+  };
+  const out = walk(0, 0);
+  return out === fail ? '' : out;
+}
+
+// أَذْهَبَ → aḏhaba, for the derived forms, which the dictionary lists in Arabic only.
+export function translit(word) {
+  const s = [...String(word || '').normalize('NFC')];
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i], prev = s[i - 1];
+    if (c === SHADDA) { const k = Object.values(SHORT).includes(prev) ? out.at(-2) : out.at(-1); out = Object.values(SHORT).includes(prev) ? out.slice(0, -1) + k + out.at(-1) : out + k; }
+    else if (c === SHORT.a) out += 'a'; else if (c === SHORT.i) out += 'i'; else if (c === SHORT.u) out += 'u';
+    else if (c === SUKUN) continue;
+    else if (c === 'آ') out += out ? '’ā' : 'ā';
+    else if (c === 'ا' || c === 'ى') { if (out.endsWith('a')) out = `${out.slice(0, -1)}ā`; }
+    else if (c === 'ة') continue;
+    else if (c === 'و' && out.endsWith('a') && s[i + 1] === SUKUN) out += 'u';
+    else if (c === 'ي' && out.endsWith('a') && s[i + 1] === SUKUN) out += 'i';
+    else if (c === 'و' && out.endsWith('u') && !/[َ-ْ]/.test(s[i + 1] || '')) out = `${out.slice(0, -1)}ū`;
+    else if (c === 'ي' && out.endsWith('i') && !/[َ-ْ]/.test(s[i + 1] || '')) out = `${out.slice(0, -1)}ī`;
+    else if ('أإ'.includes(c) && !out) continue;
+    else if (CONS[c]) out += CONS[c];
+    else return '';
+  }
+  return out;
+}
+
+// ---------- Small readings of an entry ----------
+const bare = html => String(html || '').replace(/<[^>]*>/g, '').trim();
+
+// As many whole senses as fit: "to write, pen, write down" rather than "to write, pen, write down, put do…".
+export function firstSenses(text, max = 60) {
+  const s = String(text || '').trim();
+  if (s.length <= max) return s;
+  let cut = '';
+  for (const part of s.split(/(?<=[,;])\s+(?![^(]*\))/)) {
+    if (cut && (cut + ' ' + part).length > max) break;
+    cut = cut ? `${cut} ${part}` : part;
+  }
+  cut = cut.replace(/[\s,;:]+$/, '');
+  return cut.length <= max * 1.3 ? cut : `${cut.slice(0, max).replace(/[\s,;]+\S*$/, '')}…`;
+}
+
+// What sort of word an answer is, said only when the entry itself shows it.
+const NOT_NOUNS = /^(faqaṭ|ams|hunā|hunāka|kaifa|aina|matā|iḏā|iḏan|lākin|lākinna|ba‘da|qabla|‘inda|na‘am|kallā|lammā|law|lau)$/;
+export function wordKind({ source, label = '', head = '', tr = '', html = '' }) {
+  if (source === 'form') return `Verb, ${label}`;
+  if (source !== 'hw') return '';
+  let t = bare(html);
+  if (tr && t.startsWith(tr)) t = t.slice(tr.length);
+  if (label === 'Form I' || VOWEL.test(t) || (/a$/.test(tr) && !/ة$/.test(head) && /^\s*(?:\([^)]*\)\s*)?to\s/.test(t))) return /^[^aiuāīū](?:a[^aiuāīū][aiu][^aiuāīū]a|ā[^aiuāīū]a|a([^aiuāīū])\1a|a[^aiuāīū](?:ā|iya))$/.test(tr) ? 'Verb, Form I' : 'Verb';
+  if (/ة$/.test(head)) return 'Noun';
+  if (tr.length < 4 || /[aiu]$/.test(tr) || /\s/.test(tr) || NOT_NOUNS.test(tr)) return '';
+  return 'Noun'; // in the Arabic sense, ism, which takes in adjectives
+}
+
+// "(هـ s.th.)" tells you what the verb takes. Spelled out, and quieter than the meaning beside it.
+export const spellOut = html => String(html || '')
+  .replace(/\bs\.th\./g, 'something').replace(/\bs\.o\./g, 'someone').replace(/\bo\.s\./g, 'oneself')
+  .replace(/\bpass\. (?=[a-z\u0100-\u1EFF])/g, 'passive ').replace(/\bi\.e\., /g, 'that is, ').replace(/\besp\. /g, 'especially ')
+  .replace(/\((?=[^()<>]*(?:something|someone|oneself))[^()<>]{1,60}\)/g, m => `<span class="obj">${m}</span>`);

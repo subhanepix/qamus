@@ -9,3 +9,16 @@ export function arrive(el) {
     { duration: 180, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
   );
 }
+
+// Opening the word panel beside a book page shifts the page. Let it travel there, so you never lose the word you clicked.
+export function glideFrom(el, change) {
+  const a = el?.getBoundingClientRect();
+  change();
+  if (!a || !el.animate || still()) return;
+  const b = el.getBoundingClientRect();
+  if (Math.abs(a.left - b.left) < 2 || !b.width) return;
+  el.animate(
+    [{ transformOrigin: '0 0', transform: `translate3d(${a.left - b.left}px, 0, 0) scale(${a.width / b.width})` }, { transformOrigin: '0 0', transform: 'none' }],
+    { duration: 300, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+  );
+}
