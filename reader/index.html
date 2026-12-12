@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- The reader shares the site's data/ folder and engine.js, so every relative path starts at the site root. -->
+  <base href="../">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f5c4d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Qāriʾ">
+  <title>Qāriʾ: Arabic reader and iʿrāb checker</title>
+  <link rel="manifest" href="reader/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-512.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="reader/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="ar" lang="ar">قارئ</span> <span>Qāriʾ</span></div>
+    <nav class="modes" role="tablist" aria-label="Mode">
+      <button role="tab" data-mode="read" aria-selected="true">Read</button>
+      <button role="tab" data-mode="check" aria-selected="false">Check my Arabic</button>
+      <button role="tab" data-mode="vocab" aria-selected="false">Saved</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="input" class="card">
+      <p class="hint" id="modeHint">Paste Arabic, use Live Text on a photo, or take a photo here. Tap any word to see its meaning in this sentence and its iʿrāb.</p>
+      <textarea id="text" lang="ar" dir="rtl" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="اكتب أو الصق نصًا عربيًا هنا"></textarea>
+      <div class="row">
+        <label class="btn" for="photo">Photo</label>
+        <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+        <button class="btn" id="paste" type="button">Paste</button>
+        <button class="btn" id="sample" type="button">Sample</button>
+        <button class="btn ghost" id="clear" type="button">Clear</button>
+        <button class="btn primary" id="go" type="button">Read</button>
+      </div>
+      <div id="ocr" class="ocr" hidden></div>
+    </section>
+
+    <section id="status" class="status" aria-live="polite"></section>
+    <section id="out" class="out"></section>
+    <section id="vocab" class="out" hidden></section>
+
+    <footer class="foot">
+      <p>Works offline once loaded. No AI: every reading, meaning and iʿrāb comes from fixed rules and the Buckwalter and Hans Wehr data, and the same text always gets the same answer.</p>
+      <button class="btn ghost small" id="offline" type="button">Save everything for offline use</button>
+      <a href="./">Open Qamus</a>
+    </footer>
+  </main>
+
+  <div id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetWord" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel">
+      <div class="grab" data-close aria-hidden="true"></div>
+      <button class="close" data-close aria-label="Close">×</button>
+      <div id="sheetBody"></div>
+    </div>
+  </div>
+
+  <script type="module" src="reader/app.js"></script>
+</body>
+</html>
