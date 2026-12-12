@@ -14,7 +14,7 @@ import {
   classifyWordProfile, buildRootFamily, computeScaffoldPlan,
   computePageIndependence, recordPageTap, pageTapped, independenceSummary, selectPageRecallItems,
   attachNativeStore, markGateSeen, markProperNoun, isProperWord,
-  recordEncounter, enrichEncounter, setEncounterTrip, getEncounter, flagEncounter,
+  recordEncounter, enrichEncounter, setEncounterTrip, getEncounter, flagEncounter, unflagEncounter,
   scheduleSkill, previewSkillInterval, rankWeakSpots, buildLearnSession, learnDueCount, compactRoot,
   getStudyMode, setStudyMode, getWeeklyGoal, setWeeklyGoal, setCardsProvider, isRootKnown,
   recordProbeResult, gradeDecode, learnRootIds, recordPageRead, estimateCoverage, previewNewRoots,
@@ -25,7 +25,7 @@ import {
 } from './learn.js';
 import { ROOT_TYPE_META } from './sarf.js';
 import { arrive, glideFrom } from './motion.js';
-import { tidy, splitHead, cleanGloss, vowelFormI, roleEnglish, vowelWord, translit, firstSenses, wordKind, spellOut, vowelPhrase, presentI } from './gloss.js';
+import { tidy, splitHead, cleanGloss, vowelFormI, roleEnglish, vowelWord, translit, firstSenses, wordKind, spellOut, vowelPhrase, vowelSmall, senseLine, presentI } from './gloss.js';
 
 // engine.js fetches `data/…` relative to the page. This page lives one folder down,
 // so resolve those requests against engine.js's own folder instead.
@@ -217,7 +217,7 @@ function folderStats(cards, T) {
     // The bar shows how well a folder is known, paused or not.
     if (!c.last && !c.reps) fresh++;
     else if (c.due <= Date.now()) due++;
-    else mastered++;
+    if ((c.reps || 0) >= 2) mastered++; // remembered at least twice, as the reading estimate counts it
   }
   return { total: cards.length, mastered, due, fresh, ready };
 }
@@ -586,7 +586,7 @@ function toggleFocus() {
   if (route().name === 'text') desk.classList.toggle('insp-off', db.settings.focusMode && selIndex < 0);
   persist();
   applySettings();
-  if (db.settings.focusMode) toast('Press Esc to leave focus. The toolbar is at the top edge');
+  if (db.settings.focusMode) toast('Press Esc to leave focus. Move the pointer to the top for the toolbar.');
   if (route().name === 'desk') renderDesk();
 }
 
@@ -1218,6 +1218,7 @@ function updateLearnBadge(cards = liveCards()) {
   const lc = $('#learn-count');
   if (!lc) return;
   const due = learnDueCount({ texts: db.texts || [], cards });
+  if (atLeast('hw')) try { localStorage.setItem('qamus.learnDue', due); } catch {}
   lc.hidden = !due;
   lc.textContent = due;
 }
@@ -1435,8 +1436,8 @@ function renderGrammarTray() {
   if (a && a.error) {
     const off = /11434|ollama|econnrefused|could not connect|offline/i.test(a.error);
     return show(
-      bar({ note: shut ? (off ? 'The local model isn’t running' : 'Grammar help couldn’t run') : '', right: shut ? '<button type="button" class="btn sm" data-act="analyze">Try again</button>' : '' }),
-      `<div class="gt-error" role="alert"><p>${off ? 'The local model isn’t running, so grammar help is off.' : 'Grammar help couldn’t run this time.'} Dictionary lookups still work.</p><div class="toolbar"><button type="button" class="btn sm" data-act="analyze">Try again</button>${native() ? '<button type="button" class="btn ghost sm" data-act="choose-engine">Choose another model</button>' : ''}</div><details><summary>${ICON.next}Details</summary><p class="muted small">${esc(a.error)}</p></details></div>`,
+      bar({ note: shut ? (off ? 'Grammar help is off' : 'Grammar help couldn’t run') : '', right: shut ? '<button type="button" class="btn sm" data-act="analyze">Try again</button>' : '' }),
+      `<div class="gt-error" role="alert"><p>${!off ? 'Grammar help couldn’t run this time.' : /11434|ollama/i.test(a.error) ? 'Grammar help needs Ollama, the app that runs the model on your Mac. Open Ollama, then try again.' : 'Grammar help needs its model, and it isn’t answering. Wait a moment, then try again.'} Dictionary lookups still work.</p><div class="toolbar"><button type="button" class="btn sm" data-act="analyze">Try again</button>${native() ? '<button type="button" class="btn ghost sm" data-act="choose-engine">Choose another model</button>' : ''}</div><details><summary>${ICON.next}Details</summary><p class="muted small">${esc(a.error)}</p></details></div>`,
     );
   }
 
@@ -1511,6 +1512,7 @@ function sensesHtml(html, { tr = '', head = '', full = false } = {}) {
   }
   // ○ in print marks a technical term; the scan left a bare capital O.
   const senses = out.map(x => x.trim().replace(/^O\s+(?=<|[a-z(])/, '').trim().replace(/^passive <span class="tr">([^<]+)<\/span>/, (m, t) => { const v = vowelWord(head, t); return `<span class="obj">Passive ${v ? `<span class="ar" lang="ar">${v}</span> ` : ''}${t}</span>`; })).filter(x => x && x !== 'O');
+  senses.forEach((x, n) => { senses[n] = x.replace(/^\(([^()<>\u0600-\u06FF]{1,40})\)\s+(?=\S)/, '<span class="obj">($1)</span> '); }); // "(m. and f.) gold"
   if (senses.length < 2) return senses[0] || html;
   // Meanings of the word first, then the set phrases it appears in. "الكتاب the Koran; the Bible" stays one phrase.
   const plainOnes = [], phrases = [];
@@ -1524,7 +1526,7 @@ function sensesHtml(html, { tr = '', head = '', full = false } = {}) {
   const ul = list => `<ul class="senses">${list.map(x => `<li>${x}</li>`).join('')}</ul>`;
   if (!plainOnes.length || phrases.length < 2) return ul([...plainOnes, ...phrases]);
   const top = full && phrases.length > 6 ? 4 : phrases.length;
-  return `${ul(plainOnes)}<div class="phrases"><h4>Phrases</h4>${ul(phrases.slice(0, top))}${top < phrases.length ? `<details><summary class="link">Show ${phrases.length - top} more</summary>${ul(phrases.slice(top))}</details>` : ''}</div>`;
+  return `${ul(plainOnes)}<div class="phrases"><h4>Phrases</h4>${ul(phrases.slice(0, top))}${top < phrases.length ? `<details><summary class="link">Show ${phrases.length - top} more ${ICON.chevDown}</summary>${ul(phrases.slice(top))}</details>` : ''}</div>`;
 }
 // "اهل الكتب ahl al-k. the people of the Book" → the Arabic with its vowels, the pronunciation spelled out, the meaning.
 function phraseHtml(x, tr, head) {
@@ -1543,10 +1545,10 @@ function phraseHtml(x, tr, head) {
   const asHead = tr && bareHead && vowelWord(head, tr);
   if (!n) {
     // No reading printed. The entry's own word is still known, alone or behind the article.
-    if (!asHead || /</.test(tr)) return [ar.trim(), rest];
+    if (!asHead || /</.test(tr)) return [first.length > 1 ? `<span class="ar" lang="ar">${vowelSmall(first).join(' ')}</span>` : ar.trim(), rest];
     if (first.length === 1 && first[0] === `ال${head}`) { const sun = /^[tṯdḏrzsšṣḍṭẓnl]/.test(tr), t = `a${sun ? tr[0] : 'l'}-${tr}`; return [`<span class="ar" lang="ar">${vowelPhrase(first, [t])}</span> <span class="tr">${t}</span>`, rest]; }
     if (first[0] === head) first[0] = asHead;
-    return [`<span class="ar" lang="ar">${first.join(' ')}</span>`, rest];
+    return [`<span class="ar" lang="ar">${vowelSmall(first).join(' ')}</span>`, rest];
   }
   let own = false;
   const say = words.slice(0, n).map(w => { if (!tr || w.replace(/^al-/, '') !== `${tr[0]}.`) return w; own = true; return w.replace(/\S\.$/, tr); });
@@ -1558,7 +1560,9 @@ function phraseHtml(x, tr, head) {
     if (say.length === list.length - 1 && list[0] === head && asHead) say.unshift(tr);
     const tail = say.length < list.length ? vowelPhrase(list.slice(-say.length), say) : '';
     if (tail && list[0] === head && asHead) list[0] = asHead;
-    ar = `<span class="ar" lang="ar">${vowelPhrase(list, say) || (tail ? [...list.slice(0, -say.length), tail].join(' ') : list.join(' '))}</span>`;
+    ar = `<span class="ar" lang="ar">${vowelPhrase(list, say) || (tail ? [...vowelSmall(list.slice(0, -say.length)), tail].join(' ') : vowelSmall(list).join(' '))}</span>`;
+    // A reading of the last words alone would be matched to the wrong ones; their vowels are on the Arabic now.
+    if (tail && say.length < list.length) return [ar, words.slice(n).join(' ')];
   }
   return [`${ar} <span class="tr">${say.join(' ')}</span>`, words.slice(n).join(' ')];
 }
@@ -1591,7 +1595,8 @@ function splitAnswer(a) {
   h = h.replace(/(Verbal nouns?<\/i> |, )([a-zʿ‘’\u0100-\u017F\u1E00-\u1EFF]{3,})(?=,|<|$)/g, (m, pre, t) => { const v = vowelWord(root, t); return v ? `${pre}<span class="ar" lang="ar">${v}</span> ${t}` : m; })
     .replace(/([\u0600-\u06FF]+)((?:<[^>]*>)*\s+(?:<[^>]*>)*)([a-zʿ‘’\u0100-\u017F\u1E00-\u1EFF]+)(2?)/g, (m, w, gap, t) => `${withVowels(w, t)}${gap}${t}`)
     .replace(/([a-z\u0100-\u017F\u1E00-\u1EFF’])2(?=[\s,;)<]|$)/g, '$1')
-    .replace(/,\s+(?=(?:<[^>]*>)*[\u0600-\u06FF])/g, ' '); // the gap between pairs separates them
+    .replace(/,\s+(?=(?:<[^>]*>)*[\u0600-\u06FF])/g, ' ') // the gap between pairs separates them
+    .replace(/(<span class="ar"[^>]*>[^<]*<\/span>) ([a-zʿ‘’\u0100-\u017F\u1E00-\u1EFF]+)/g, '<span class="pr">$1 $2</span>');
   return [h, html.slice(i).replace(/^[\s,;]+/, '')];
 }
 function answerHtml(a, { lead, full, sameHead, hasSave }) {
@@ -1649,22 +1654,21 @@ function entryHtml(m, { full, highlightForm = '' }) {
     if (m.tr && !isRoot) facts.push(`<span class="hw-tr">${esc(m.tr)}</span>`);
     const lead0 = m.answers[0], leadKind = full && !isRoot && lead0?.head === m.word ? wordKind(lead0) || lead0.label : '';
     if (leadKind) facts.push(`<span${lead0.label ? ` title="${esc(lead0.label)}"` : ''}>${esc(leadKind)}</span>`);
-    if (!isRoot) for (const r of m.roots) facts.push(`<button type="button" class="fact-root" data-q="${esc(r.letters)}" title="Open the root">Root <span class="ar" lang="ar">${esc(r.letters)}</span>${ICON.next}</button>`);
+    if (!isRoot) for (const r of m.roots) facts.push(`<button type="button" class="fact-root" data-q="${esc(r.letters)}" title="Open the root">Root <span class="ar" lang="ar">${esc(r.letters)}</span>${r.quran ? `, ${r.quran}× in the Qur’an` : ''}${ICON.next}</button>`);
     // The first answer below already says "Verb, Form IV"; saying it twice costs the header a line.
     const formSaid = !full && rf?.formInfo && m.answers[0] && wordKind(m.answers[0]) === `Verb, Form ${rf.formInfo.roman}`;
     if (rf?.formInfo && !isGated && !formSaid) facts.push(`<span title="${esc(rf.formInfo.sense || '')}">Form ${esc(rf.formInfo.roman)} <span class="ar" lang="ar">${esc(rf.formInfo.wazn)}</span></span>`);
-    if (m.roots[0]?.quran) facts.push(full ? `<span title="All words from this root">${m.roots[0].quran}× in the Qur’an</span>` : `<span class="of-root" title="Words from this root come up ${m.roots[0].quran} times in the Qur’an">Qur’an ${m.roots[0].quran}×</span>`);
+    if (isRoot && m.roots[0].quran) facts.push(`<span>${m.roots[0].quran}× in the Qur’an</span>`);
     if (m.sources.particles?.[0]) facts.push(`<span class="ar" lang="ar">${esc(m.sources.particles[0].arCat)}</span>`);
-    if (prof?.badge && (full || !facts.some(f => /Qur/.test(f))) && prof.tone !== 'muted' && !/qur/i.test(prof.badge)) facts.push(`<span title="${esc(prof.guidance || '')}">${esc({ Core: 'Core word', 'Multi-sense': 'Many senses', Uncommon: 'Uncommon word' }[prof.badge] || prof.badge)}</span>`);
+    if (prof?.badge && (full || !m.roots[0]?.quran) && prof.tone !== 'muted' && !/qur/i.test(prof.badge)) facts.push(`<span title="${esc(prof.guidance || '')}">${esc({ Core: 'Core word', 'Multi-sense': 'Many senses', Uncommon: 'Uncommon word' }[prof.badge] || prof.badge)}</span>`);
     if (m.exactHarakat) facts.push('<span>Vowels match</span>');
-    if (elsewhere) facts.push('<span title="You saved this word from another sentence, or with another meaning. Saving now adds this one.">Saved before</span>');
     if (prof?.isSticky) facts.push(`<span title="You keep coming back to this word">Looked up ${prof.lookups}×</span>`);
   }
 
   parts.push(`${back}<header class="hw-head">
     <h2 class="hw-word" lang="ar">${esc(isRoot ? m.roots[0].letters : layered && ctx.word ? ctx.word : hasTashkeel(m.word) ? m.word : withVowels(m.word, m.tr))}</h2>
     <div class="hw-actions">
-      ${layered ? closeBtn : `${primaryTarget ? `<button type="button" class="btn${primarySaved ? ' saved' : ''}" data-act="save-primary" title="${esc(primaryTip)}">${ICON.save}<span class="lbl">${primarySaved ? 'Saved' : 'Save'}</span></button>` : ''}
+      ${layered ? closeBtn : `${primaryTarget ? `<button type="button" class="btn${primarySaved ? ' saved' : ''}" data-act="save-primary" title="${esc(elsewhere ? 'You have this word from another sentence. This adds the one you are reading (S)' : primaryTip)}">${ICON.save}<span class="lbl">${primarySaved ? 'Saved' : elsewhere ? 'Save here' : 'Save'}</span></button>` : ''}
       ${full ? `<button type="button" class="icon-btn" data-copy="${esc(m.word)}" title="Copy the word" aria-label="Copy the word">${ICON.copy}</button>`
     : `<button type="button" class="icon-btn" data-act="open-entry" title="Full entry (↵)" aria-label="Open the full entry">${ICON.link}</button>${closeBtn}`}`}
     </div>
@@ -1682,18 +1686,20 @@ function entryHtml(m, { full, highlightForm = '' }) {
     const raw = cur.analysis, waiting = raw === 'pending' || (raw?.partial && !raw.meaningHere);
     if (a?.meaningHere) parts.push(`<section class="hw-here"><h3>In this sentence</h3><p>${mixAr(smart(a.meaningHere))}</p></section>`);
     else if (waiting) parts.push('<section class="hw-here wait" aria-busy="true"><h3>In this sentence</h3><p><span class="skel skel-md"></span></p></section>');
-    else if (raw?.error) parts.push('<p class="hw-note apart">These are the dictionary meanings. The meaning in this sentence needs the local model.</p>');
+    else if (raw?.error) parts.push('<p class="hw-note apart">Dictionary meanings only.</p>');
   }
 
   if (m.answers.length && open) {
-    parts.push(`<section class="hw-answers">${m.answers.map((x, i) => answerHtml(x, { lead: i === 0, full, sameHead: !isRoot && x.head === m.word, hasSave: i === 0 && primaryTarget?.key === x.key })).join('')}</section>`);
+    parts.push(`<section class="hw-answers">${m.answers.map((x, i) => (i === 1 && !full ? '<h3 class="answers-more">Also from these letters</h3>' : '') + answerHtml(x, { lead: i === 0, full, sameHead: !isRoot && x.head === m.word, hasSave: i === 0 && primaryTarget?.key === x.key })).join('')}</section>`);
   }
   if (open && prof?.saveNudge && !primarySaved) {
     parts.push(`<p class="hw-nudge"><span>${esc(prof.saveNudge)}</span><button type="button" class="btn sm" data-act="save-primary"><span class="lbl">Save</span></button></p>`);
   }
 
   if (m.parses.length && (!isGated || scaf.hintLevel >= 1) && (!layered || studyStep >= 2)) {
-    const [p0, ...rest] = m.parses;
+    // The word is printed with its vowels, so they decide: each piece wears them, and readings they rule out are left off.
+    const written = readMarks([ctx.word, m.word].find(w => w && hasTashkeel(w)) || ''), fits = m.parses.filter(p => !clashes(p, written));
+    const [p0, ...rest] = (fits.length ? fits : m.parses).map(p => dress(p, written));
     const strip = p => p.segments.map(x => `<span class="mseg${x.role === 'stem' ? ' stem' : ''}"><span class="ar" lang="ar">${esc(x.ar)}</span><span class="gl" dir="ltr">${esc(open ? x.gloss : x.role)}</span></span>`).join('');
     if (p0.segments.length > 1 || rest.length) parts.push(`<section class="block"><h3 class="block-title">How it’s built</h3>
       <div class="parse" dir="rtl">${strip(p0)}</div>
@@ -1724,6 +1730,20 @@ function entryHtml(m, { full, highlightForm = '' }) {
   if (open && (full || (route().name !== 'text' && route().name !== 'book'))) parts.push(aiBlock(ctx));
   if (open) parts.push(sourcesHtml(m, full));
   return parts.join('');
+}
+
+// A word as [letter, its marks] pairs.
+const readMarks = w => [...String(w || '').normalize('NFC').matchAll(/([\u0621-\u063A\u0641-\u064A\u0671])([\u064B-\u0652\u0670]*)/g)].map(x => [x[1].replace(/[أإآٱ]/, 'ا'), x[2], x[1]]);
+const sameLetters = (p, written) => { const own = readMarks(p.segments.map(x => x.ar).join('')); return own.length === written.length && own.every((x, i) => x[0] === written[i][0]) ? own : null; };
+function clashes(p, written) {
+  const own = sameLetters(p, written);
+  const parts = m => [m.includes('\u0651'), m.replace(/[\u0651\u0670]/g, '')];
+  return !!own && own.some(([, mine], i) => { const [s1, v1] = parts(mine), [s2, v2] = parts(written[i][1]); return v1 && v2 && i < own.length - 1 && (v1 !== v2 || s1 !== s2); });
+}
+function dress(p, written) {
+  if (!sameLetters(p, written)) return p;
+  let at = 0;
+  return { ...p, segments: p.segments.map(x => { const own = readMarks(x.ar); return { ...x, ar: own.map(([, mine, letter]) => { const w = written[at++]; return w[1] ? w[2] + w[1] : letter + mine; }).join('') }; }) };
 }
 
 function recallGateHtml(scaf) {
@@ -1954,8 +1974,8 @@ function studyStepHtml(m, step, rf) {
     : `<form class="root-form" data-study-root><input id="study-root-inp" class="field root-inp" dir="rtl" lang="ar" type="text" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Root letters" value="${esc(st.rootInput || '')}" placeholder="ك ت ب"><button type="button" class="btn primary" data-act="study-root-check" ${norm(st.rootInput || '').replace(/\s/g, '').length > 1 ? '' : 'disabled'}>Check</button></form>`}
       ${st.rootFeedback ? `<p class="fb miss" role="status">${esc(st.rootFeedback)}</p>` : ''}
       ${st.hintShown ? `<p class="fb"><span dir="auto">${esc(ch.peelHint)}</span>${ch.rtLabel ? ` <span class="muted">${esc(ch.rtLabel)}</span>` : ''}</p>` : ''}
-      ${actions(`${st.hintShown ? '' : '<button type="button" class="btn sm" data-act="study-peel">Hint</button>'}
-        <button type="button" class="btn sm" data-act="study-toggle-choices">${st.showChoices ? 'Type it instead' : 'Give me choices'}</button>`)}
+      ${actions(`${st.hintShown ? '' : '<button type="button" class="btn sm help" data-act="study-peel">Hint</button>'}
+        <button type="button" class="btn sm help" data-act="study-toggle-choices">${st.showChoices ? 'Type it instead' : 'Give me choices'}</button>`)}
       ${exits(`<button type="button" class="btn ghost sm" data-act="study-form">${st.misses >= 2 ? 'Show the root' : 'Skip to the form'} <kbd class="key-hint">⇧↵</kbd></button>
         <button type="button" class="btn ghost sm" data-act="study-meaning">Show the meaning <kbd class="key-hint">⌘↵</kbd></button>`)}
     </section>`;
@@ -2244,7 +2264,7 @@ function renderStyleguide() {
   const roles = [
     ['Surfaces', [['--bg', 'Page'], ['--bg-side', 'Sidebar'], ['--bg-panel', 'Inspector'], ['--bg-raised', 'Dialogs']]],
     ['Ink', [['--ink-1', 'Text'], ['--ink-2', 'Secondary text'], ['--ink-3', 'Labels'], ['--ink-4', 'Disabled']]],
-    ['Fills and lines', [['--fill-1', 'Controls'], ['--fill-2', 'Selected'], ['--fill-3', 'Strong press'], ['--line', 'Dividers'], ['--line-2', 'Field edges']]],
+    ['Fills and lines', [['--fill-1', 'Button fill'], ['--fill-2', 'Selected'], ['--fill-3', 'Strong press'], ['--line', 'Dividers'], ['--line-2', 'Field edges']]],
     ['Meaning', [['--mark', 'Current word'], ['--mark-soft', 'Its meaning'], ['--known', 'Known'], ['--due', 'Due'], ['--miss', 'Wrong']]],
     ['Controls', [['--solid', 'Main button'], ['--focus', 'Focus ring']]],
   ];
@@ -2330,7 +2350,8 @@ function renderDesk() {
   const cards = liveCards();
   const T = folderTree();
   const due = cards.filter(c => isDueNow(c, T)).length;
-  const toLearn = learnDueCount({ texts: db.texts || [], cards });
+  const toLearn = atLeast('hw') ? learnDueCount({ texts: db.texts || [], cards }) : +localStorage.getItem('qamus.learnDue') || 0;
+  const known = coverageNow();
   const indep = independenceSummary(cards);
   const weekly = weeklyProgress();
   refreshCoverage();
@@ -2353,7 +2374,7 @@ function renderDesk() {
   const today = [
     cards.length ? `<a class="row today" href="#/review">${ICON.review}<span class="row-main">${due ? `${plural(due, 'card')} to review` : 'Reviews are done for now'}</span>${due ? '<span class="btn sm">Review</span>' : `<span class="row-meta">${plural(cards.length, 'saved word')}</span>`}</a>` : '',
     toLearn ? `<a class="row today has-mid" href="#/learn">${ICON.learn}<span class="row-main">${toLearn === 1 ? '1 root or form to practise' : `${toLearn} roots and forms to practise`}</span>${weekly.on ? `<span class="row-meta">${weekly.met ? 'Weekly goal met' : `${weekly.done} of ${weekly.size} sessions this week`}</span>` : '<span></span>'}<span class="btn sm">Practise</span></a>` : '',
-    coverageState.pct != null ? `<a class="row today" href="#/learn">${ICON.text}<span class="row-main">You know about ${coverageState.pct}% of the words on ${esc(coverageState.label)}</span><span class="row-meta">Reading feels easy at 98%</span></a>` : '',
+    known ? `<a class="row today" href="#/learn">${ICON.text}<span class="row-main">You know about ${known.pct}% of the words ${known.label && !/^book:/.test(known.key) ? `in <bdi${isAr(known.label) ? ' class="ar" lang="ar"' : ''}>${esc(known.label)}</bdi>` : 'on your next page'}</span><span class="row-meta">Reading feels easy at 98%</span></a>` : '',
   ].filter(Boolean).join('');
 
   const savedGloss = new Map(cards.flatMap(c => [[norm(c.w), c.gloss], [norm(c.head), c.gloss]]));
@@ -2654,7 +2675,7 @@ function renderReader(id) {
   const showImg = hasImg && db.settings.showScanImage !== false;
   const arT = isAr(t.title);
   setBar(esc(t.title), '',
-    `<span class="bar-group"><button type="button" class="icon-btn" data-act="step-next" title="Next word (←)" aria-label="Next word">${ICON.arrowL}</button><button type="button" class="icon-btn" data-act="step-prev" title="Previous word (→)" aria-label="Previous word">${ICON.arrowR}</button></span>
+    `<span class="bar-group joined"><button type="button" class="icon-btn" data-act="step-next" title="Next word (←)" aria-label="Next word">${ICON.arrowL}</button><button type="button" class="icon-btn" data-act="step-prev" title="Previous word (→)" aria-label="Previous word">${ICON.arrowR}</button></span>
      ${hasImg ? `<button type="button" class="btn ghost${showImg ? ' on' : ''}" data-act="toggle-scan-img" aria-pressed="${showImg}" title="${showImg ? 'Hide' : 'Show'} the original page">Original</button>` : ''}
      <button type="button" class="icon-btn" data-act="toggle-focus" aria-pressed="${!!db.settings.focusMode}" title="Focus on the text (⌘\\)" aria-label="Focus on the text">${ICON.expand}${ICON.contract}</button>
      <button type="button" class="icon-btn quiet-focus" data-act="edit-text" title="Edit the text" aria-label="Edit the text">${ICON.edit}</button>
@@ -2678,7 +2699,7 @@ function renderReader(id) {
   lookedStat(uniq.size);
   // The key explains only marks that are on this page.
   const seen = k => !!$(`.passage .w.${k}`, view);
-  $('#legend').innerHTML = [seen('known') && '<span><span class="w known">Saved</span></span>', seen('sticky') && '<span><span class="w sticky">Looked up often</span></span>'].filter(Boolean).join('');
+  $('#legend').innerHTML = [seen('known') && '<span><i class="key known"></i>Saved word</span>', seen('sticky') && '<span><i class="key sticky"></i>Looked up often</span>'].filter(Boolean).join('');
   renderPageRecallStrip();
   renderReadingContextBar(t.id);
   loadReadingContext(t.id);
@@ -2943,7 +2964,7 @@ async function renderBookReader(arg) {
            <button type="button" class="icon-btn sm" data-act="pdf-zoom-in" title="Larger page" aria-label="Larger page">${ICON.zoomIn}</button></span></div>
          <div class="menu-row"><span>Fit</span><div class="seg" role="group" aria-label="Fit the page to the window"><button type="button" data-act="pdf-fit" data-v="page">Whole page</button><button type="button" data-act="pdf-fit" data-v="width">Width</button></div></div>
          <div class="menu-row"><span>Page colour</span><div class="seg" role="group" aria-label="Page colour">${PDF_FILTERS.map(f => `<button type="button" data-act="pdf-filter" data-v="${f.id}">${f.label}</button>`).join('')}</div></div>
-         <div class="menu-row"><span>Lines under words</span><span class="legend"><span><span class="w known">Saved</span></span><span><span class="w sticky">Looked up often</span></span></span></div>
+         <div class="menu-row"><span>Lines under words</span><span class="legend"><span><i class="key known"></i>Saved word</span><span><i class="key sticky"></i>Looked up often</span></span></div>
          <div class="menu-row menu-foot"><span>Misread words<small>Reads the page again with the on-device model</small></span>${verifyBtnHtml(isVerifiedAlready)}</div>
        </div></span>
      <button type="button" class="icon-btn" data-act="toggle-focus" aria-pressed="${!!db.settings.focusMode}" title="Focus on the page (⌘\\)" aria-label="Focus on the page">${ICON.expand}${ICON.contract}</button>`,
@@ -3120,7 +3141,7 @@ function renderComposer(editing = null) {
     <input type="text" id="c-title" aria-label="Title" placeholder="Title (optional)" value="${esc(val.title || '')}" dir="auto">
     <div class="paste"><textarea id="c-body" rows="1" aria-label="Arabic text" placeholder="الصق النص العربي هنا" lang="ar" dir="rtl" spellcheck="false">${esc(val.body || '')}</textarea>
       <p class="paste-tip">Every word becomes clickable.</p></div>
-    <div class="composer-tips" id="c-tips">${native() ? '<p><span>Have a picture of the page? Copy it, then paste it here as text</span><button type="button" class="btn sm" data-act="paste-scan">Paste picture <kbd>⇧⌘V</kbd></button></p><p><span>Have the whole book?</span><button type="button" class="btn sm" data-act="import-book">Import PDF <kbd>⌘O</kbd></button></p>' : ''}</div>
+    <div class="composer-tips" id="c-tips">${native() ? '<p><span>Have a picture of the page? Copy it, and Qamus reads the text from it.</span><button type="button" class="btn sm" data-act="paste-scan">Paste picture <kbd>⇧⌘V</kbd></button></p><p><span>Have the whole book?</span><button type="button" class="btn sm" data-act="import-book">Import PDF <kbd>⌘O</kbd></button></p>' : ''}</div>
     <p class="composer-note" id="c-count"></p>
   </div>`;
   const body = $('#c-body'), title = $('#c-title'), btn = $('#c-submit');
@@ -3224,7 +3245,7 @@ function folderCardHtml(f, T, cards, depth = 0) {
   return `<div class="row folder-row" data-go="#/vocab/${enc}" role="link" tabindex="0" style="--depth:${depth}">
     ${ICON.folder}
     <span class="${ar ? 'row-ar" lang="ar' : 'row-main'}" dir="auto">${esc(f.name)}${nested ? `<span class="times">with ${plural(T.rows.filter(r => T.parent(r.f) === f.id).length, 'folder')} inside</span>` : ''}</span>
-    <span class="row-meta" title="Known means reviewed and not due yet${nested ? '. Includes the folders inside' : ''}">${own.total ? `${own.mastered} of ${own.total} known` : st.total ? '' : 'Empty'}</span>
+    <span class="row-meta" title="Known means you remembered it at least twice${nested ? '. Includes the folders inside' : ''}">${own.total ? `${own.mastered} of ${own.total} known` : st.total ? '' : 'Empty'}</span>
     <span class="folder-known">${own.total ? `<span class="track" aria-hidden="true"><i style="width:${Math.round((own.mastered / own.total) * 100)}%"></i></span>` : ''}</span>
     <span class="tag folder-state ${paused ? '' : own.ready ? 'due' : ''}">${paused ? 'Paused' : own.ready ? `${own.ready} to review` : own.total ? 'All reviewed' : ''}</span>
     ${!paused && st.ready ? `<span class="row-acts"><a class="btn sm" href="#/review/${enc}">Review ${st.ready}</a></span>` : ''}
@@ -3240,7 +3261,7 @@ function cardListHtml(list, T, { showFolder = false, select = false } = {}) {
       <span class="row-ar" lang="ar">${esc(c.head)}</span>
       <span class="v-main"><span class="v-gloss">${mixAr(c.gloss || 'No meaning saved')}</span>${c.ctx ? `<span class="v-ctx" lang="ar">${markWord(c.ctx, c.w)}</span>` : ''}</span>
       <span class="row-meta">${showFolder ? `${esc(pathName(T.of(c), T))}` : c.root ? `<span class="ar" lang="ar">${esc(c.root)}</span>` : ''}</span>
-      <span class="tag ${st.k === 'due' ? 'due' : ''}">${esc(st.label)}</span>
+      <span class="tag ${st.k === 'due' || st.k === 'new' ? 'due' : ''}">${esc(st.label)}</span>
       ${select ? '' : `<span class="row-acts"><button type="button" class="icon-btn sm danger" data-act="del-card" data-id="${esc(c.id)}" title="Delete" aria-label="Delete ${esc(c.head)}">${ICON.trash}</button></span>`}
     </div>`;
   }).join('')}</div>`;
@@ -3272,7 +3293,7 @@ function renderFolders() {
     return;
   }
   view.innerHTML = `<div class="col">
-    ${pageHead('Vocabulary', `${plural(cards.length, 'word')}${due ? `, ${due} ready to review` : ', all reviewed'}`)}
+    ${pageHead('Vocabulary', `${plural(cards.length, 'word')}${due ? `, ${due} to review` : ', all reviewed'}`)}
     ${cards.length ? `<div class="toolbar">${searchHtml('v-filter', 'Search words and meanings', vocabUi.filter)}</div>` : ''}
     ${vocabUi.newFolder ? newFolderFormHtml() : ''}
     ${q ? (hits.length ? `<p class="muted small list-note">${plural(hits.length, 'match')}</p>${cardListHtml(hits, T, { showFolder: true })}`
@@ -3314,7 +3335,7 @@ function renderFolder(id) {
     ${direct.length ? `${subs.length ? '<h3 class="sec-title sub-title">In this folder</h3>' : ''}
       ${direct.length > 8 || q ? `<div class="toolbar">${searchHtml('v-filter', 'Search this folder', vocabUi.filter)}</div>` : ''}
       ${shown.length ? cardListHtml(shown, T, { select: vocabUi.select }) : `<p class="none">Nothing here matches “${esc(q)}”.</p>`}`
-      : subs.length ? '' : emptyState(ICON.folder, id === INBOX ? 'Your inbox is empty' : 'No words in here yet', `${id === INBOX ? 'New words wait here until you move them to a folder. ' : ''}${db.texts.length ? 'While you read,' : 'Add a text, then'} press <kbd>S</kbd> on a word to save it. ${id === INBOX ? '' : all.length ? 'Or select words in another folder and move them here.' : 'Then move it here.'}`,
+      : subs.length ? '' : emptyState(ICON.folder, id === INBOX ? 'Your inbox is empty' : 'No words in here yet', `${id === INBOX ? 'New words wait here until you move them to a folder.<br>' : ''}${db.texts.length ? 'While you read,' : 'Add a text, then'} press <kbd>S</kbd> on a word to save it. ${id === INBOX ? '' : all.length ? 'Or select words in another folder and move them here.' : 'Then move it here.'}`,
         readBtn())}
     ${vocabUi.select ? `<div class="select-dock" role="toolbar" aria-label="Selected words">
       <span class="sd-count">${n ? `${plural(n, 'word')} selected` : 'Click words to select, shift-click for a range'}</span>
@@ -3556,7 +3577,7 @@ const pickList = (choices, correct, { ar = false } = {}) => {
 const cap = t => String(t || '').replace(/^\p{Ll}/u, c => c.toUpperCase()).replace(/\.$/, '');
 // Guessing teaches the scheduler the wrong thing, so there is always a way to say "I don't know".
 const unsureBtn = '<button type="button" class="btn lg" data-act="drill-pick" data-choice="" data-unsure>Not sure, show me <kbd>0</kbd></button>';
-const flagBtn = enc => (enc ? `<button type="button" class="btn ghost sm" data-act="drill-flag" data-enc="${esc(enc)}" title="The app got this example wrong. Leave it out of Learn">${ICON.flag}Report</button>` : '');
+const flagBtn = enc => (enc ? `<button type="button" class="btn ghost sm" data-act="drill-flag" data-enc="${esc(enc)}" title="The app got this example wrong. Leave it out of Learn">${ICON.flag}Wrong example</button>` : '');
 const arSpan = w => `<span class="ar" lang="ar">${esc(w)}</span>`;
 
 function decodeBody(it) {
@@ -3664,7 +3685,7 @@ function tashkilBody(it) {
   const { picked, revealed } = learnSession;
   const bare = plain(it.word).replace(/[ؐ-ًؚ-ٰٟـ]/g, '');
   return { label: 'Work out the vowels', flag: flagBtn(it.encounterId), body: `
-    <p class="d-sentence big" lang="ar">${revealed ? markWord(tidySentence(it.sentence || it.unvoweledSentence), it.word) : markNorm(tidySentence(it.unvoweledSentence), bareKey(it.word))}</p>
+    <p class="d-sentence big${revealed ? '' : ' bare'}" lang="ar">${revealed ? markWord(tidySentence(it.sentence || it.unvoweledSentence), it.word) : markNorm(tidySentence(it.unvoweledSentence), bareKey(it.word))}</p>
     <h3 class="d-ask">How is the marked word read?</h3>
     ${pickList(it.choices, it.vocalized, { ar: true })}
     ${revealed ? `<div class="d-after">${it.meaningHere ? `<p><strong>${esc(it.meaningHere)}</strong></p>` : ''}<p class="muted">${esc(it.contextNote || it.featLabel || '')}</p></div>` : ''}`,
@@ -3698,6 +3719,12 @@ async function nextPageWords() {
   return null;
 }
 
+// Until today's estimate is ready, the last one stands in, so the page doesn't move when it arrives.
+function coverageNow() {
+  if (coverageState.pct != null) return coverageState;
+  const key = learnDb.lastRead?.pageKey || '', pct = learnDb.coverageLog.at(-1)?.pct, t = key.startsWith('text:') && (db.texts || []).find(x => x.id === key.slice(5));
+  return pct != null && (t || key.startsWith('book:')) ? { key, pct, label: t ? clip(t.title || 'your text', 40) : '' } : null;
+}
 function refreshCoverage(force = false) {
   if (coverageState.loading || !state.M) return;
   if (!force && Date.now() - coverageState.at < 60000) return;
@@ -3717,7 +3744,7 @@ function refreshCoverage(force = false) {
 }
 
 function sparkline(points, w = 132, h = 32) {
-  if (points.length < 2) return '';
+  if (points.length < 4) return ''; // two or three days make a dash, not a trend
   const lo = Math.min(...points, 90) - 2, y = v => (h - 2) - ((v - lo) / (100 - lo)) * (h - 4);
   const d = points.map((v, i) => `${i ? 'L' : 'M'}${((i / (points.length - 1)) * w).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="How this estimate has moved over 30 days; the dashed line is 98%"><line x1="0" x2="${w}" y1="${y(98).toFixed(1)}" y2="${y(98).toFixed(1)}"/><path d="${d}"/></svg>`;
@@ -3729,7 +3756,7 @@ function coverageHeroHtml() {
     <div><h2 class="page-title">${pct == null ? 'Learn' : `You know about ${pct}% of your next page`}</h2>
       <p class="page-sub">${pct == null
         ? (coverageState.loading ? 'Working out how much of your next page you can read.' : (db.texts || []).length ? 'Practise the roots and forms that stop you, in words from your own reading.' : 'Practise the roots of words you saved. Add a text and the examples come from your own reading.')
-        : `An estimate for <bdi>${esc(coverageState.label)}</bdi>. At 98% a page reads without help; what you practise here raises it.`}</p></div>
+        : `An estimate for <bdi${isAr(coverageState.label) ? ' class="ar" lang="ar"' : ''}>${esc(coverageState.label)}</bdi>. At 98% a page reads without help; what you practise here raises it.`}</p></div>
     <div class="learn-side">${sparkline(coverageTrend(30).map(x => x.pct))}${goal.on ? `<span class="muted small" title="Resets on Monday. Missing a day costs nothing">${goal.met ? 'Weekly goal met' : `${Math.min(goal.done, goal.size)} of ${goal.size} sessions this week`}</span>` : ''}</div>
   </header>`;
 }
@@ -3799,23 +3826,27 @@ function renderLearn() {
   </section>`;
 
   const sec = (title, note, body, extra = '') => `<section class="sec"><div class="sec-head"><h3 class="sec-title">${title}</h3>${extra}</div>${note ? `<p class="sec-note">${note}</p>` : ''}<div class="list">${body}</div></section>`;
-  const eqRow = (d, tag, cls) => `<button type="button" class="row eq-row" data-q="${esc(d.headword || d.word)}" data-full="1">
+  // "he/it + trade" is how the analyser glues a word's parts together; the root's own meaning reads better than that.
+  const eqGloss = d => cleanGloss((/ \+ /.test(d.gloss || '') && d.rootCore?.replace(/^[IVX]+ /, '')) || d.gloss || d.rootCore || '').replace(/\bo\.s\./g, 'oneself').replace(/…$|\.{3}$/, '');
+  const eqRow = (d, tag, cls) => `<button type="button" class="row spot-row" data-q="${esc(d.headword || d.word)}" data-full="1">
       <span class="row-ar" lang="ar">${esc(d.word)}</span>
-      <span class="row-main">${mixAr(cleanGloss(d.gloss || d.rootCore || ''))}</span>
-      <span class="row-meta">${arSpan(d.rootLetters)}${d.form ? `<span>Form ${esc(d.form)}</span>` : ''}</span>
+      <span class="row-main">${mixAr(eqGloss(d))}<span class="spot-ev">Root ${arSpan(d.rootLetters)}${d.form ? `, Form ${esc(d.form)}` : ''}</span></span>
       <span class="tag ${cls}">${tag}</span></button>`;
+  const slip = d => (!d.rootOk ? 'root' : d.formOk === false ? 'form' : d.conjOk === false ? 'pronoun' : '');
+  const missedWords = new Set(feed.missed.map(m => norm(m.word)));
+  const decoded = feed.recent.filter(d => !missedWords.has(norm(d.word))).slice(0, 6);
 
   const oneWazn = feed.unlocks.length > 1 && feed.unlocks.every(u => u.wazn === feed.unlocks[0].wazn) ? feed.unlocks[0].wazn : '';
   const homework = [
-    feed.missed.length ? sec('Words that caught you out', '', feed.missed.map(m => eqRow(m, `Missed the ${!m.rootOk ? 'root' : m.formOk === false ? 'form' : 'pronoun'}`, 'miss')).join(''), `<button type="button" class="btn sm" data-act="learn-missed">Practise ${feed.missed.length === 1 ? 'it' : 'these'}</button>`) : '',
-    feed.recent.length ? sec('Decoded while reading', '', feed.recent.slice(0, 6).map(d => eqRow(d, d.bypassed ? 'Skipped' : d.rootOk ? 'Got it' : 'Missed', d.bypassed ? '' : d.rootOk ? 'known' : 'miss')).join('')) : '',
+    feed.missed.length ? sec('Words that caught you out', '', feed.missed.map(m => eqRow(m, `Missed the ${slip(m)}`, 'miss')).join(''), `<button type="button" class="btn sm" data-act="learn-missed">Practise ${feed.missed.length === 1 ? 'it' : 'these'}</button>`) : '',
+    decoded.length ? sec('Worked out while reading', '', decoded.map(d => eqRow(d, d.bypassed ? 'Skipped' : slip(d) ? `Missed the ${slip(d)}` : 'Got it', d.bypassed ? '' : slip(d) ? 'miss' : 'known')).join('')) : '',
     feed.unlocks.length ? sec('Words you nearly know', `New words built from roots you already have${oneWazn ? `, all on the pattern ${arSpan(oneWazn)}` : ''}.`, feed.unlocks.map(u => `<button type="button" class="row spot-row" data-q="${esc(u.word)}" data-full="1">
       <span class="row-ar" lang="ar">${esc(u.word)}</span><span class="row-main">${mixAr(u.gloss)}<span class="spot-ev">${u.knownSib ? `Same root as ${arSpan(u.knownSib)}` : `Root ${arSpan(u.letters)}`}</span></span>
       <span class="tag">${oneWazn ? '' : `Pattern ${arSpan(u.wazn)}`}${ICON.next}</span></button>`).join('')) : '',
   ].join('');
 
-  const preview2 = coverageState.preview?.length ? sec('New roots on your next page', '', coverageState.preview.map(r => `<button type="button" class="row eq-row" data-q="${esc(r.letters)}" data-full="1">
-      <span class="row-ar" lang="ar">${esc(r.letters)}</span><span class="row-main">${esc(r.hint || '')}</span><span class="row-meta">${r.onPage > 1 ? `${r.onPage}× on the page` : 'once'}${r.inTexts > 1 ? `, in ${r.inTexts} texts` : ''}</span><span></span></button>`).join('')) : '';
+  const preview2 = coverageState.preview?.length ? sec('New roots on your next page', '', coverageState.preview.map(r => `<button type="button" class="row spot-row one" data-q="${esc(r.letters)}" data-full="1">
+      <span class="row-ar" lang="ar">${esc(r.letters)}</span><span class="row-main">${mixAr(cleanGloss(r.hint || ''))}</span><span class="row-meta">${r.onPage > 1 ? `${r.onPage} times` : 'Once'}${r.inTexts > 1 ? `, and in ${r.inTexts} texts` : ''}</span></button>`).join('')) : '';
 
   const practise = (kind, key, ar, title, ev, label = 'Practise') => `<button type="button" class="row spot-row" data-act="learn-focus" data-kind="${kind}" data-key="${esc(key)}">
       <span class="row-ar" lang="ar">${esc(ar)}</span><span class="row-main">${title}<span class="spot-ev">${mixAr(ev)}</span></span><span class="btn sm">${label}</span></button>`;
@@ -3941,7 +3972,7 @@ function textRowHtml(t, q) {
         : `<span class="tx-title ${ar ? 'row-ar" lang="ar' : ''}" dir="auto">${esc(t.title)}</span>`}
       <span class="tx-snippet" lang="ar" dir="rtl">${textSnippet(t.body, q)}</span>
     </div>
-    <span class="row-meta"><span>${textsUi.sort === 'opened' ? 'Opened' : 'Added'} ${when}</span><span class="tx-kind">${KIND_LABEL[textKind(t)]}, ${plural(words, 'word')}</span></span>
+    <span class="row-meta"><span title="${textsUi.sort === 'opened' ? 'Opened' : 'Added'}">${when}</span><span class="tx-kind">${KIND_LABEL[textKind(t)]}, ${plural(words, 'word')}</span></span>
     <span class="row-acts">
       <button type="button" class="icon-btn sm" data-act="rename-text" data-id="${t.id}" title="Rename" aria-label="Rename ${esc(t.title)}">${ICON.edit}</button>
       <button type="button" class="icon-btn sm danger" data-act="del-text" data-id="${t.id}" title="Delete" aria-label="Delete ${esc(t.title)}">${ICON.trash}</button>
@@ -3962,7 +3993,7 @@ function renderTexts() {
   const was = document.activeElement?.id, caret = document.activeElement?.selectionStart;
   setBar('Texts', '', all.length ? `<button type="button" class="btn primary" data-act="new-text">${ICON.plus}<span class="lbl">New text</span></button>` : '');
   if (!all.length) {
-    view.innerHTML = `<div class="col">${pageHead('Texts')}${emptyState(ICON.text, 'Add your first text', 'Paste an Arabic passage and every word in it becomes clickable.', `${newTextBtn}${importPdfBtn()}`)}${sampleLink}</div>`;
+    view.innerHTML = `<div class="col">${pageHead('Texts')}${emptyState(ICON.text, 'Add your first text', 'Paste an Arabic passage and every word in it becomes clickable. PDFs open in Books.', `${newTextBtn}${importPdfBtn()}`)}${sampleLink}</div>`;
     return;
   }
   const groups = [];
@@ -4047,6 +4078,7 @@ const historyUi = { q: '', unsaved: false };
 function renderHistory() {
   const hist = liveHistory();
   const byWord = new Map(liveCards().flatMap(c => [[norm(c.w), c], [norm(c.head), c]]));
+  const times = new Map(independenceSummary().stickyWords.map(x => [norm(x.w), x.lookups]));
   setBar('History');
   if (!hist.length) {
     view.innerHTML = `<div class="col history-page">${pageHead('History')}${emptyState(ICON.history, 'No lookups yet', 'Every word you look up is kept here, so you can find it again or save it later.', `<button type="button" class="btn primary" data-act="palette">Look up a word <kbd>⌘K</kbd></button>`)}</div>`;
@@ -4064,11 +4096,11 @@ function renderHistory() {
     groups.at(-1).items.push(x);
   }
   const was = document.activeElement?.id, caret = document.activeElement?.selectionStart;
-  view.innerHTML = `<div class="col history-page">${pageHead('History', plural(hist.length, 'lookup'))}
+  view.innerHTML = `<div class="col history-page">${pageHead('History', `${plural(hist.length, 'word')} looked up`)}
     <div class="toolbar">${searchHtml('h-filter', 'Search words and meanings', historyUi.q)}
       <div class="seg" role="group" aria-label="Show"><button type="button" data-hist="all" aria-pressed="${!historyUi.unsaved}">All</button><button type="button" data-hist="unsaved" aria-pressed="${historyUi.unsaved}">Not saved</button></div></div>
     ${groups.map(({ g, items }) => `<section class="sec date-group"><h2 class="sec-title">${esc(g)}</h2><div class="list">${items.map(({ h, card, root, gl }) =>
-    `<div class="row h-row" data-go="#/entry/${encodeURIComponent(h.q)}" role="link" tabindex="0"><span class="${isAr(h.q) ? 'row-ar" lang="ar' : 'h-en'}">${esc(shown(h.q))}</span><span class="row-main">${gl ? mixAr(cleanGloss(gl)) : gl === '' && atLeast('morph') ? `<span class="muted">${isAr(h.q) ? 'Not in the dictionaries' : 'English search'}</span>` : ''}</span>${card ? `<span class="tag" title="Saved" role="img" aria-label="Saved">${ICON.saved}</span>` : gl ? `<button type="button" class="icon-btn sm h-save" data-act="save-hist" data-w="${esc(h.q)}" title="Save to vocabulary" aria-label="Save ${esc(h.q)}">${ICON.save}</button>` : '<span></span>'}<span class="row-meta">${clock(h.t)}</span></div>`).join('')}</div></section>`).join('') || '<p class="none">Nothing matches.</p>'}
+    `<div class="row h-row" data-go="#/entry/${encodeURIComponent(h.q)}" role="link" tabindex="0"><span class="${isAr(h.q) ? 'row-ar" lang="ar' : 'h-en'}">${esc(shown(h.q))}</span><span class="row-main">${gl ? mixAr(cleanGloss(gl)) + (times.get(norm(h.q)) > 1 ? `<span class="times">${times.get(norm(h.q))} times</span>` : '') : gl === '' && atLeast('morph') ? `<span class="muted">${isAr(h.q) ? 'Not in the dictionaries' : 'English search'}</span>` : ''}</span>${card ? `<span class="tag" title="Saved" role="img" aria-label="Saved">${ICON.saved}</span>` : gl ? `<button type="button" class="icon-btn sm h-save" data-act="save-hist" data-w="${esc(h.q)}" title="Save to vocabulary" aria-label="Save ${esc(h.q)}">${ICON.save}</button>` : '<span></span>'}<span class="row-meta">${clock(h.t)}</span></div>`).join('')}</div></section>`).join('') || '<p class="none">Nothing matches.</p>'}
     <button type="button" class="btn ghost clear-hist" data-act="clear-history">Clear history</button></div>`;
   const fi = $('#h-filter');
   fi.oninput = () => { historyUi.q = fi.value; renderHistory(); };
@@ -4093,7 +4125,7 @@ function wordGloss(q) {
         const stem = m.parses[0]?.segments.find(x => x.role === 'stem')?.gloss || '';
         const same = a && norm(a.head) === norm(q).replace(/^ال/, '');
         const verb = /^(PV|IV|CV)/.test(res.opt?.parses?.[0]?.stem?.[1] || '');
-        g = (!same && /^[a-z]/i.test(stem) ? stem.split(/;/)[0].trim().replace(/^(?!to )/, verb ? 'to ' : '') : '') || cleanGloss(a?.source === 'particle' ? a.gloss : plain(a?.html || a?.gloss || ''), a?.tr);
+        g = (!same && /^[a-z]/i.test(stem) ? stem.split(/;/)[0].trim().replace(/^(?!to )/, verb ? 'to ' : '') : '') || (a?.source === 'particle' ? [...String(a.gloss || '').matchAll(/["“]([^"”]+)["”]/g)].slice(0, 4).map(x => x[1]).join(', ') || cleanGloss(a.gloss) : senseLine(plain(a?.html || a?.gloss || ''), a?.tr));
       }
     } catch {}
     if (g) glossCache.set(k, g);
@@ -4253,11 +4285,11 @@ function updatePalette() {
       const it = { type: 'word', q: r[1], ar: r[1], tr: '', g: raw, k: K[r[2]] || '' };
       if (r[2] === 'h') {
         const e = state.byId.get(+r[3]);
-        Object.assign(it, { ar: withVowels(e[1], e[6]), tr: e[6] || '', g: firstSenses(cleanGloss(plain(stripHead(e)), e[6]), 44), k: wordKind({ source: 'hw', head: e[1], tr: e[6], html: stripHead(e) }) || 'Noun' });
+        Object.assign(it, { ar: withVowels(e[1], e[6]), tr: e[6] || '', g: senseLine(plain(stripHead(e)), e[6], 44), k: wordKind({ source: 'hw', head: e[1], tr: e[6], html: stripHead(e) }) || 'Noun' });
         families.add(e[4]);
       } else if (r[2] === 'f') {
         const f = state.HW.forms[+r[3]];
-        Object.assign(it, { tr: translit(f[2] || ''), g: firstSenses(cleanGloss(plain(f[3] || '')), 44), k: `Verb, Form ${f[1]}` });
+        Object.assign(it, { tr: translit(f[2] || ''), g: senseLine(plain(f[3] || ''), '', 44), k: `Verb, Form ${f[1]}` });
       } else if (r[2] === 'l') Object.assign(it, { sec: 'Lane’s Lexicon', ar: [...r[3]].join(' '), g: 'Read the full article', k: 'Root' });
       items.push(it);
     });
@@ -4271,7 +4303,7 @@ function updatePalette() {
         const pl = plain(stripHead(e)).slice(0, 90).match(re);
         if (!pl || norm(pl[1]) !== bare || norm(e[1]) === bare) continue;
         const at = items.findIndex(x => x.tr && norm(x.q) === bare) + 1;
-        items.splice(at || 1, 0, { type: 'word', q: e[1], ar: withVowels(pl[1], pl[2]), tr: pl[2], g: firstSenses(cleanGloss(plain(stripHead(e)), e[6]), 40), k: `Plural of ${withVowels(e[1], e[6])}` });
+        items.splice(at || 1, 0, { type: 'word', q: e[1], ar: withVowels(pl[1], pl[2]), tr: pl[2], g: senseLine(plain(stripHead(e)), e[6], 40), k: `Plural of ${withVowels(e[1], e[6])}` });
         break;
       }
     }
@@ -4294,16 +4326,16 @@ function updatePalette() {
     const attrs = `role="option" id="pal-${i}" data-pi="${i}" aria-selected="${i === palSel}"`;
     return head + (it.type === 'cmd' || it.type === 'go'
       ? `<li class="is-cmd" ${attrs}><span class="p-icon">${it.icon}</span><span class="p-main"${it.type === 'go' && isAr(it.label) ? ' lang="ar"' : ''}>${esc(it.label)}</span>${it.key ? `<kbd>${it.key}</kbd>` : `<span class="p-k">${esc(it.when || '')}</span>`}</li>`
-      : `<li ${it.ar ? '' : 'class="is-cmd" '}${attrs}>${it.ar ? `<span class="p-ar" lang="ar">${esc(it.ar)}</span>` : `<span class="p-icon">${it.icon || ICON.search}</span>`}<span class="p-main p-g">${it.tr ? `<span class="muted">${esc(it.tr)}</span>&ensp;` : ''}${mixAr(it.tr ? it.g : cleanGloss(it.g || '') || it.g)}</span><span class="p-k">${mixAr(esc(it.k || ''))}</span></li>`);
+      : `<li ${it.ar ? '' : 'class="is-cmd" '}${attrs}>${it.ar ? `<span class="p-ar" lang="ar">${esc(it.ar)}</span>` : `<span class="p-icon">${it.icon || ICON.search}</span>`}${it.tr ? `<span class="p-tr">${esc(it.tr)}</span>` : ''}<span class="p-main p-g">${mixAr(it.tr ? it.g : cleanGloss(it.g || '') || it.g)}</span><span class="p-k">${mixAr(esc(it.k || ''))}</span></li>`);
   }).join('') || `<li class="p-head">${atLeast('index') ? 'Nothing found' : 'Loading the dictionaries'}</li>`;
   $('#palette-q').setAttribute('aria-activedescendant', items.length ? 'pal-0' : '');
   $('#palette-list').scrollTop = 0;
   // End partway through a row, so it is plain there are more below.
   const box = $('#palette-list');
   box.style.maxHeight = '';
-  let cut = box.scrollHeight > box.clientHeight + 6 && [...box.children].find(li => li.offsetTop - box.offsetTop + li.offsetHeight > box.clientHeight - 14);
+  let cut = box.scrollHeight > box.clientHeight + 6 && [...box.children].find(li => li.offsetTop + li.offsetHeight > box.clientHeight - 14);
   while (cut && cut.matches('.p-head')) cut = cut.nextElementSibling || cut.previousElementSibling; // a heading with nothing under it looks like an empty section
-  if (cut) box.style.maxHeight = `${cut.offsetTop - box.offsetTop + Math.round(cut.offsetHeight * 0.55)}px`;
+  if (cut) box.style.maxHeight = `${cut.offsetTop + Math.round(cut.offsetHeight * 0.55)}px`;
   fadeMore(box);
 }
 function movePal(d) {
@@ -4841,7 +4873,8 @@ document.addEventListener('click', e => {
     scheduleSkill(a.dataset.skill, a.dataset.kind || 'root', a.dataset.key || '', g);
     finishLearnItem();
   } else if (act === 'drill-flag' && learnSession && a.dataset.enc) {
-    flagEncounter(a.dataset.enc, 'user-flagged');
+    const enc = a.dataset.enc, was = { idx: learnSession.idx, subIdx: learnSession.subIdx, picked: learnSession.picked, revealed: learnSession.revealed, done: false }, sess = learnSession;
+    flagEncounter(enc, 'user-flagged');
     const curItem = learnSession.items[learnSession.idx];
     if (curItem?.type === 'sarf' && learnSession.subIdx + 1 < (curItem.questions?.length || 0)) {
       learnSession.subIdx += 1;
@@ -4854,7 +4887,7 @@ document.addEventListener('click', e => {
     if (learnSession.idx >= learnSession.items.length) learnSession.done = true;
     updateLearnBadge();
     renderLearn();
-    toast('Left out of Learn');
+    toast('Left out of Learn', { label: 'Undo', run: () => { unflagEncounter(enc); if (learnSession === sess) Object.assign(learnSession, was); updateLearnBadge(); if (route().name === 'learn') renderLearn(); } });
   }
 });
 

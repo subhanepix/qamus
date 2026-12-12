@@ -313,6 +313,15 @@ const SAMPLE_LEARN_DATA = {
     'نبأ:meaning': { due: Date.now() - 1000, interval: 1, reps: 1, ease: 2.5 },
   },
   flaggedLog: [],
+  // Words worked out in Study mode: one right, one skipped, one missed at the root and one at the form.
+  decodeLog: [
+    { id: 'd1', at: Date.now() - 9e6, word: 'يُتَوَسَّلُ', headword: 'توسل', root: 'وسل', rootLetters: 'و س ل', rootType: 'assimilated', form: 'V', rootOk: true, formOk: true, conjOk: null, bypassed: false, gloss: 'to ingratiate o.s., curry favor, seek to gain access', sentence: '' },
+    { id: 'd2', at: Date.now() - 8e6, word: 'يُؤَدِّي', headword: 'أدى', root: 'أدي', rootLetters: 'أ د ي', rootType: 'defective', form: 'II', rootOk: true, formOk: true, conjOk: null, bypassed: true, gloss: 'to convey, take, bring, lead, steer, channel…', sentence: '' },
+    { id: 'd3', at: Date.now() - 7e6, word: 'يَتَّجِرُ', headword: 'اتجر', root: 'تجر', rootLetters: 'ت ج ر', rootType: 'sound', form: 'VIII', rootOk: true, formOk: false, conjOk: null, bypassed: false, gloss: 'he/it + trade', sentence: '' },
+    { id: 'd4', at: Date.now() - 6e6, word: 'تَزُولَا', headword: 'زال', root: 'زول', rootLetters: 'ز و ل', rootType: 'hollow', form: 'I', rootOk: false, formOk: null, conjOk: null, bypassed: false, gloss: 'to move away or depart from their positions', sentence: '' },
+  ],
+  coverageLog: [31, 33, 33, 36, 35, 38, 41].map((pct, i) => ({ d: `2026-12-0${i + 1}`, t: Date.now() - (8 - i) * 864e5, pct })),
+  lastRead: { pageKey: 'text:txt_tafsir', at: Date.now() - 3600000 },
   settings: { scaffold: 'off' },
   savedAt: Date.now(),
 };

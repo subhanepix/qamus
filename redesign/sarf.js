@@ -544,7 +544,7 @@ export const BUCKETS = [
     explanation: 'Object pronouns on verbs (رَحِمَكُمْ "had mercy on you") and possessive pronouns on nouns (دَفْعِهَا "repelling it") hang off the end of a familiar stem. Subject endings like ـتُ، ـنَا "we", ـوا and the ي of تَكْتُبِينَ are not attached object pronouns.',
     paradigm: [
       { ar: 'دَفْعِهَا', en: 'repelling it/her (ـهَا)' },
-      { ar: 'رَحِمَكُمُ', en: 'He had mercy on you (ـكُمْ)' },
+      { ar: 'رَحِمَكُمْ', en: 'He had mercy on you (ـكُمْ)' },
       { ar: 'كَتَبْنَاهُ', en: 'we wrote it (ـنَا subject + ـهُ object)' },
     ],
     match: f => !!f.attachedPronoun && (isFinite(f) || f.tense === 'noun'),

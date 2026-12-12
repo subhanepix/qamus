@@ -47,10 +47,11 @@ export function splitHead(text, tr = '') {
 
 // One short meaning for a list row: no transliteration, object markers or idioms.
 export function cleanGloss(text, tr = '') {
-  const body = splitHead(tidy(text).trim(), tr)[1];
+  // "he/it + trade" is the analyser gluing a word's parts together.
+  const body = splitHead(tidy(text).trim(), tr)[1].replace(/^(?:he|she|they|you|we|it|I)(?:\/(?:he|she|they|it))*\s\+\s/, 'to ').replace(/\bo\.s\.(?=\W|$)/g, 'oneself');
   const first = body.split(' │ ').map(x => x.trim()).find(Boolean) || '';
   const out = first.split(/;\s+/)[0].replace(/^[\s,;]+/, '')
-    .replace(/\s*\((?=[^()]*(?:s\.th\.|s\.o\.|[؀-ۿ]))[^()]*\)?/g, '')
+    .replace(/\s*\((?=(?:[^()]|\([^()]*\))*(?:s\.th\.|s\.o\.|[؀-ۿ]))(?:[^()]|\([^()]*\))*\)?/g, '')
     .replace(/\s+([,;.])/g, '$1').replace(/[\s,;:]+$/, '').trim();
   return out || first;
 }
@@ -152,6 +153,16 @@ export function vowelPhrase(list, say) {
   return out.every(Boolean) ? out.join(' ') : '';
 }
 
+// The small words that only have one reading, so a phrase can carry its vowels even where the dictionary prints none.
+const SMALL = { على: 'عَلَى', الى: 'إِلَى', إلى: 'إِلَى', في: 'فِي', عن: 'عَنْ', مع: 'مَعَ', لا: 'لَا', ما: 'مَا', هو: 'هُوَ', بين: 'بَيْنَ', به: 'بِهِ', له: 'لَهُ', فيه: 'فِيهِ', عنه: 'عَنْهُ', منه: 'مِنْهُ', عليه: 'عَلَيْهِ', اليه: 'إِلَيْهِ', إليه: 'إِلَيْهِ', لديه: 'لَدَيْهِ' };
+export function vowelSmall(list) {
+  return list.map((w, i) => {
+    if (SMALL[w]) return SMALL[w];
+    if (w === 'نفسه' && /^(على|في|الى|إلى|عن|من|ب)$/.test(list[i - 1] || '')) return 'نَفْسِهِ';
+    return w === 'ان' && i && i === list.length - 1 ? 'أَنْ' : w; // "… على نفسه ان": to make it one's duty to
+  });
+}
+
 // The present tense of a sound Form I verb, from the vowel the dictionary gives: كتب + u → يَكْتُبُ yaktubu.
 export function presentI(letters, tr, v) {
   if (!vowelFormI(letters, tr)) return null;
@@ -186,6 +197,26 @@ export function translit(word) {
 const bare = html => String(html || '').replace(/<[^>]*>/g, '').trim();
 
 // As many whole senses as fit: "to write, pen, write down" rather than "to write, pen, write down, put do…".
+// One line for a word with several senses: the first word of each, so كتاب says "letter, document, contract, book" and not
+// four ways of saying "piece of writing". A word with a single sense keeps its synonyms.
+export function senseLine(text, tr = '', max = 48) {
+  const plainLine = firstSenses(cleanGloss(text, tr), max);
+  const body = splitHead(tidy(text).trim(), tr)[1].split(' │ ').map(x => x.trim()).find(Boolean) || '';
+  const senses = body.replace(/\s*\((?:[^()]|\([^()]*\))*\)?/g, '').split(/;\s+/);
+  const leads = [];
+  for (const s of senses) {
+    const lead = s.split(/,\s+/)[0].replace(/[.,;:]+$/, '').trim();
+    if (!/^[a-z][a-z' -]{1,26}$/i.test(lead) || /^(?:I{1,3}|IV|VI{0,3}|IX|X)\b/.test(lead)) break; // an idiom or the next verb form begins
+    if (!leads.includes(lead)) leads.push(lead);
+  }
+  if (leads.length < 3) return plainLine;
+  const verb = leads.every(x => /^to /.test(x)), bare = verb ? leads.map(x => x.slice(3)) : leads;
+  const fit = list => { const out = []; for (const x of list) { if ([...out, x].join(', ').length > max - (verb ? 3 : 0)) break; out.push(x); } return out; };
+  let out = fit(bare);
+  if (!verb && out.length < bare.length) { const short = fit(bare.filter(x => !/ /.test(x))); if (short.length > 2) out = short; }
+  return out.length < 2 ? plainLine : (verb ? 'to ' : '') + out.join(', ');
+}
+
 export function firstSenses(text, max = 60) {
   const s = String(text || '').trim();
   if (s.length <= max) return s;

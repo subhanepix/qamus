@@ -1123,6 +1123,15 @@ export function isDrillEligible(enc, kind = 'any') {
 }
 
 /** Excludes a bad encounter from all future Learn sessions and logs it for inspection. */
+export function unflagEncounter(encounterId) {
+  const enc = learnDb.encounters.find(e => e.id === encounterId);
+  if (!enc) return false;
+  delete enc.flagged;
+  const at = learnDb.flaggedLog.findLastIndex(x => x.id === encounterId);
+  if (at >= 0) learnDb.flaggedLog.splice(at, 1);
+  persistLearn();
+  return true;
+}
 export function flagEncounter(encounterId, reason = 'user-flagged') {
   if (!encounterId) return false;
   const enc = learnDb.encounters.find(e => e.id === encounterId);

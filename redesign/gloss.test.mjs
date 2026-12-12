@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tidy, splitHead, cleanGloss, vowelFormI, roleEnglish, vowelWord, translit, firstSenses, wordKind, spellOut, vowelPhrase, presentI } from './gloss.js';
+import { tidy, splitHead, cleanGloss, vowelFormI, roleEnglish, vowelWord, translit, firstSenses, wordKind, spellOut, vowelPhrase, vowelSmall, senseLine, presentI } from './gloss.js';
 
 test('splits the apparatus from the meaning', () => {
   assert.deepEqual(splitHead('kitāb pl. كتب kutub piece of writing, record', 'kitāb'), ['kitāb pl. كتب kutub', 'piece of writing, record']);
@@ -75,4 +75,16 @@ test('what a verb takes is said beside the thing it belongs to', () => {
 test('endings that are heard but not written the usual way', () => {
   assert.equal(vowelWord('اناة', 'anāh'), 'أَنَاة');
   assert.equal(vowelWord('كتابه', 'kitābahū'), 'كِتَابَهُ');
+});
+
+test('one line for a word with several senses names each of them', () => {
+  assert.equal(senseLine('kitāb pl. كتب kutub piece of writing, record, paper; letter, note, message; document, deed; contract (esp. marriage contract); book; الكتاب the Koran', 'kitāb', 44), 'letter, document, contract, book');
+  assert.equal(senseLine('kataba u (katb) to write, pen, write down (هـ s.th.); to compose, draw up (هـ s.th.); to bequeath, make over by will (ل هـ s.th. to s.o.); to prescribe (على هـ s.th. to s.o.)', 'kataba', 44), 'to write, compose, bequeath, prescribe');
+  assert.equal(senseLine('ṣabr patience, forbearance', 'ṣabr'), 'patience, forbearance');
+  assert.equal(cleanGloss('to insert, put, stick, enter (في هـ s.th. in(to) or between); to penetrate'), 'to insert, put, stick, enter');
+  assert.equal(cleanGloss('he/it + trade'), 'to trade');
+});
+
+test('small words in a phrase carry their only vowels', () => {
+  assert.equal(vowelSmall(['كَتَبَ', 'على', 'نفسه', 'ان']).join(' '), 'كَتَبَ عَلَى نَفْسِهِ أَنْ');
 });

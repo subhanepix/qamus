@@ -32,8 +32,10 @@
 /* In focus, a short text sits in the middle of the page */
 .focus-mode .reader { min-height: 100%; display: flex; flex-direction: column; justify-content: center; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px var(--sp-5); font-size: var(--text-sm); color: var(--ink-3); }
-.legend .w { cursor: default; }
-.legend .w.known, .legend .w.sticky { text-underline-offset: 4px; }
+.legend > span { display: inline-flex; align-items: center; gap: 7px; }
+.key { width: 16px; height: 2px; border-radius: 1px; }
+.key.known { background: color-mix(in srgb, var(--known) 55%, transparent); }
+.key.sticky { background: var(--mark-line); }
 
 .page-head:has([lang="ar"]) .reading-ctx-bar { display: flex; flex-direction: column; align-items: flex-end; }
 .page-head:has([lang="ar"]) .rc-link { flex-direction: row-reverse; }
@@ -71,11 +73,13 @@
 /* The text fades out above the tray instead of being cut through a line */
 .desk:not(.book-mode) .grammar-tray::before { content: ""; position: absolute; inset: auto 0 calc(100% + 1px); height: 40px; background: linear-gradient(transparent, var(--bg) 26px); pointer-events: none; }
 .gt-note b { font-weight: 510; color: var(--ink-1); }
-.collapsed .gt-bar .tag > span { display: none; }
+.grammar-tray { container-type: inline-size; }
+@container (max-width: 560px) { .collapsed .gt-bar .tag { display: none; } }
 .working { animation: breathe 1.4s ease-in-out infinite; }
 .gt-body { min-height: 0; overflow-y: auto; padding: var(--sp-1) var(--sp-6) var(--sp-5); }
 .grammar-tray.settled:not(.collapsed) { min-height: min(44%, 296px); } /* the same height while it thinks; a long answer may take a little more */
 .gt-sec .skel, .gt-clause .skel { margin: 7px 0; }
+.gt-sec .skel-sm:last-child { margin-bottom: 21px; }
 .gt-clause { display: grid; grid-template-columns: minmax(200px, 1fr) fit-content(60%); gap: var(--sp-6); align-items: baseline; padding-bottom: var(--sp-3); margin-bottom: var(--sp-3); border-bottom: 1px solid var(--line); }
 .gt-clause p { font-size: var(--text-md); line-height: var(--lh-read); color: var(--ink-2); text-wrap: pretty; }
 .gt-clause .gt-diac { font-family: var(--ar); font-size: 23px; line-height: var(--ar-lh); color: var(--ink-1); direction: rtl; }
@@ -120,6 +124,8 @@
 .pdf-sheet-row { display: flex; justify-content: center; gap: var(--sp-2); }
 .pdf-stage.pdf-zoomed .pdf-sheet-row { width: max-content; min-width: 100%; }
 .pdf-edge-btn { position: sticky; top: calc(50% - 40px); width: 34px; height: 72px; flex: none; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--ink-3); }
+.pdf-edge-btn { opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); }
+.pdf-edge-btn:is(:hover, :focus-visible) { opacity: 1; } /* the toolbar has the same two arrows, so the page rests alone */
 .pdf-edge-btn:hover:not(:disabled) { background: var(--fill-1); color: var(--ink-1); }
 .pdf-edge-btn:disabled { color: transparent; cursor: default; }
 .pdf-edge-btn svg { width: 20px; height: 20px; }
@@ -161,7 +167,7 @@
 .composer-note { padding-top: var(--sp-5); font-size: var(--text-sm); color: var(--ink-3); }
 
 @media (max-width: 1240px) {
-  .pdf-edge-btn, .book-insp-open .study-toggle span { display: none; }
+  .pdf-edge-btn { display: none; }
 }
 @media (max-width: 760px) {
   .gt-clause, .gt-grid { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
@@ -169,3 +175,5 @@
   .gt-bar, .gt-body { padding-left: var(--sp-5); }
   .recall { flex-direction: column; align-items: flex-start; }
 }
+
+@media (max-width: 1040px) { .book-insp-open .study-toggle span { display: none; } }

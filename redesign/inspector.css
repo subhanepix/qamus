@@ -24,6 +24,7 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .entry-view .hw-facts::before { margin-right: calc(-1 * var(--sp-5)); font-size: 20px; }
 .hw-tr { color: var(--ink-2); }
 .fact-root { color: var(--ink-2); border-radius: var(--r-xs); }
+.fact-root .ar { margin-left: 4px; unicode-bidi: isolate; }
 .fact-root svg { width: 11px; height: 11px; margin-left: 3px; color: var(--ink-3); stroke-width: 2; }
 .fact-root:hover { color: var(--ink-1); }
 .fact-root:hover svg { color: currentColor; }
@@ -37,12 +38,15 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .hw-here h3 { font-size: var(--text-sm); font-weight: 400; color: var(--ink-2); }
 .hw-here p { font-size: var(--text-md); font-weight: 600; line-height: var(--lh-ui); }
 .hw-here.wait { background: var(--fill-1); }
-.hw-here.wait .skel { margin: 5px 0 4px; }
+.hw-here.wait .skel { margin: 5px 0 4px; background: var(--fill-3); }
 .hw-answers { margin-top: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-5); }
 .answer-head, .entry-h { display: flex; align-items: baseline; gap: 8px; min-height: 26px; }
 .answer-head .ar, .entry-h > .ar { font-size: 23px; line-height: 1.6; }
 .answer-head .save-mini, .entry-h .save-mini { margin: 0 -5px 0 auto; align-self: center; }
 .answer-src { font-size: var(--text-sm); color: var(--ink-3); }
+.answers-more { margin-top: var(--sp-1); padding-top: var(--sp-4); border-top: 1px solid var(--line); font-size: var(--text-sm); font-weight: 400; color: var(--ink-3); }
+.answers-more + .answer { margin-top: calc(-1 * var(--sp-3)); }
+.answers-more ~ .answer .answer-head .ar { font-size: 20px; color: var(--ink-2); }
 .tr { font-size: var(--text-sm); color: var(--ink-3); }
 .answer-head .tr { font-size: var(--text-base); color: var(--ink-2); }
 .answer-head .answer-src:empty { display: none; }
@@ -64,11 +68,14 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .phrases { margin-top: var(--sp-3); }
 .phrases h4 { margin-bottom: 2px; font-size: var(--text-sm); font-weight: 400; color: var(--ink-3); }
 .phrases summary { width: fit-content; margin: 4px 0 0; list-style: none; }
+.phrases summary svg { width: 12px; height: 12px; vertical-align: -2px; }
+.entry-view .phrases li:has(.ph-ar)::before { top: calc(0.82em + 4px); }
 .phrases summary::-webkit-details-marker, .phrases details[open] > summary { display: none; }
 .answer.clamp:not(.open) .senses + .phrases { display: none; }
 .def.answer-forms { margin-bottom: 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-5); line-height: 1.8; font-size: var(--text-sm); color: var(--ink-2); }
 .answer-forms i { margin-right: 2px; font-style: normal; color: var(--ink-3); }
-.answer-forms .ar, .answer-forms [lang="ar"] { margin: 0 5px 0 8px; font-size: 19px; color: var(--ink-1); }
+.pr { margin-right: 14px; white-space: nowrap; }
+.answer-forms .ar, .answer-forms [lang="ar"] { margin: 0 4px 0 6px; font-size: 19px; color: var(--ink-1); }
 .entry-view .answer-forms { margin: 2px 0 var(--sp-2); font-size: var(--text-base); }
 .entry-view .answer-forms .ar, .entry-view .answer-forms [lang="ar"] { font-size: 21px; }
 .senses li { position: relative; padding: 2px 0; text-wrap: pretty; } /* the dot hangs in the margin, so every meaning starts on one edge */
@@ -140,13 +147,15 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .entry-view .block-title { font-size: var(--text-base); }
 .form-row { grid-template-columns: 30px 120px minmax(0, 1fr) 96px; min-height: 42px; padding-top: 2px; padding-bottom: 2px; }
 .form-row > :last-child { text-align: right; }
+.form-row > .row-ar { padding-top: 4px; }
 .form-row .row-meta .ar { font-size: 19px; }
 .form-row .row-main { white-space: nowrap; color: var(--ink-2); }
 .en-row { grid-template-columns: 104px 108px minmax(0, 1fr) 84px; min-height: 50px; align-items: baseline; padding-top: 5px; padding-bottom: 7px; }
 .en-row .row-main { color: var(--ink-2); }
 .en-row .row-meta { text-align: right; }
 .en-row .def { font-size: var(--text-base); line-height: var(--lh-ui); color: inherit; }
-.en-idiom { margin-right: 10px; color: var(--ink-3); }
+.en-idiom { display: block; margin-bottom: 2px; color: var(--ink-1); }
+.en-row:has(.en-idiom) > .row-ar { color: var(--ink-3); }
 .en-row .def b { font-weight: 400; color: var(--ink-1); }
 .entry-view .hw-head + .hw-facts + .list { margin-top: var(--sp-5); }
 
@@ -173,8 +182,12 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .gate .btn.ghost kbd { margin-left: 3px; padding: 0 5px; background: var(--fill-1); opacity: 1; }
 .root-form { display: flex; gap: var(--sp-2); }
 .root-inp { flex: 1; min-width: 0; width: 100%; height: 44px; font-family: var(--ar); font-size: 24px; text-align: center; letter-spacing: 0.12em; }
-.root-inp::placeholder { font: 400 var(--text-base)/1 var(--font-ui); letter-spacing: 0; }
+.root-inp::placeholder { color: var(--ink-4); }
 .root-form .btn { height: 44px; padding: 0 16px; }
+.root-form .btn:disabled { background: var(--fill-2); color: var(--ink-3); box-shadow: none; }
+/* Help with the question is offered more quietly than the answer is asked for */
+.btn.sm.help { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 400; }
+.btn.sm.help:hover { background: var(--fill-1); }
 .fb { font-size: var(--text-sm); line-height: var(--lh-read); color: var(--ink-2); }
 .fb.miss { color: var(--miss); }
 .fb.known { color: var(--known); }
