@@ -10,13 +10,19 @@ import { CASE_EN, MOOD_EN } from './lib/endings.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const LS_TEXT = 'qari.text', LS_VOCAB = 'qari.vocab', LS_MODE = 'qari.mode';
+// Storage can be missing or throw (private mode, sandboxed frames): the app works without it.
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* not saved */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* nothing to remove */ } },
+};
 
 const SAMPLE = `دَعِ الأَيّامَ تَفعَلُ ما تَشاءُ   وَطِب نَفساً إِذا حَكَمَ القَضاءُ
 وَلا تَجزَع لِحادِثَةِ اللَيالي   فَما لِحَوادِثِ الدُنيا بَقاءُ
 وَكُن رَجُلاً عَلى الأَهوالِ جَلداً   وَشيمَتُكَ السَماحَةُ وَالوَفاءُ`;
 const SAMPLE_CHECK = 'ذَهَبَ الطالِبُ إِلى المَدرَسَةِ. إِنَّ العِلمُ نورٌ. لَم يَكتُبُ الوَلَدُ الدَرسَ.';
 
-let mode = localStorage.getItem(LS_MODE) || 'read';
+let mode = store.get(LS_MODE) || 'read';
 let result = null;          // last analyzeText result
 let ready = null;
 const senses = new Map();   // "s:j" → chooseSense result
@@ -25,17 +31,17 @@ const senses = new Map();   // "s:j" → chooseSense result
 function status(msg, err = false) { const el = $('#status'); el.textContent = msg; el.classList.toggle('err', err); }
 
 function boot() {
-  $('#text').value = localStorage.getItem(LS_TEXT) || '';
+  $('#text').value = store.get(LS_TEXT) || '';
   setMode(mode);
   status('Loading the dictionary…');
   ready = loadReaderData().then(() => { status(''); if ($('#text').value.trim()) run(); })
     .catch(e => status('Could not load the dictionary data: ' + e.message, true));
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('reader/sw.js').catch(() => {});
+  try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('reader/sw.js').catch(() => {}); } catch { /* no service workers here */ }
 }
 
 function setMode(m) {
   mode = m;
-  localStorage.setItem(LS_MODE, m);
+  store.set(LS_MODE, m);
   document.querySelectorAll('.modes button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.mode === m)));
   const vocab = m === 'vocab';
   $('#input').hidden = vocab; $('#out').hidden = vocab; $('#status').hidden = vocab; $('#vocab').hidden = !vocab;
@@ -50,7 +56,7 @@ function setMode(m) {
 // ---------- analysis ----------
 async function run() {
   const text = $('#text').value;
-  localStorage.setItem(LS_TEXT, text);
+  store.set(LS_TEXT, text);
   if (!text.trim()) { $('#out').innerHTML = ''; return; }
   status('Reading…');
   await ready;
@@ -176,11 +182,11 @@ async function openSheet(si, j) {
 function closeSheet() { $('#sheet').hidden = true; document.querySelectorAll('.w.sel').forEach(b => b.classList.remove('sel')); }
 
 // ---------- vocab ----------
-const getVocab = () => { try { return JSON.parse(localStorage.getItem(LS_VOCAB) || '[]'); } catch { return []; } };
+const getVocab = () => { try { return JSON.parse(store.get(LS_VOCAB) || '[]'); } catch { return []; } };
 function saveVocab(item) {
   const v = getVocab().filter(x => !(x.voc === item.voc && x.context === item.context));
   v.unshift(item);
-  localStorage.setItem(LS_VOCAB, JSON.stringify(v));
+  store.set(LS_VOCAB, JSON.stringify(v));
 }
 function renderVocab() {
   const v = getVocab(), el = $('#vocab');
@@ -247,7 +253,7 @@ async function saveOffline() {
 // ---------- events ----------
 document.querySelector('.modes').addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (b) setMode(b.dataset.mode); });
 $('#go').onclick = run;
-$('#clear').onclick = () => { $('#text').value = ''; $('#out').innerHTML = ''; $('#ocr').hidden = true; result = null; localStorage.removeItem(LS_TEXT); status(''); };
+$('#clear').onclick = () => { $('#text').value = ''; $('#out').innerHTML = ''; $('#ocr').hidden = true; result = null; store.del(LS_TEXT); status(''); };
 $('#sample').onclick = () => { $('#text').value = mode === 'check' ? SAMPLE_CHECK : SAMPLE; run(); };
 $('#paste').onclick = async () => {
   try { $('#text').value = await navigator.clipboard.readText(); run(); }
@@ -260,7 +266,7 @@ $('#sheet').addEventListener('click', e => { if (e.target.closest('[data-close]'
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 $('#vocab').addEventListener('click', e => {
   const b = e.target.closest('[data-del]'); if (!b) return;
-  const v = getVocab(); v.splice(+b.dataset.del, 1); localStorage.setItem(LS_VOCAB, JSON.stringify(v)); renderVocab();
+  const v = getVocab(); v.splice(+b.dataset.del, 1); store.set(LS_VOCAB, JSON.stringify(v)); renderVocab();
 });
 $('#offline').onclick = saveOffline;
 $('#text').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) run(); });
