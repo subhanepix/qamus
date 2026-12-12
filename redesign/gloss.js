@@ -136,6 +136,25 @@ export function vowelWord(letters, tr) {
   return out === fail ? '' : out;
 }
 
+// Vowels for a whole phrase, word by word against its transliteration; '' if any word fails to line up.
+export function vowelPhrase(list, say) {
+  if (list.length !== say.length) return '';
+  const out = list.map((w, i) => {
+    const m = say[i].match(/^a[^aiu\s]-(.+)$/);
+    if (/^ال/.test(w) !== !!m) return '';
+    const v = vowelWord(m ? w.slice(2) : w, m ? m[1] : say[i]);
+    return v && (m ? 'ال' : '') + v;
+  });
+  return out.every(Boolean) ? out.join(' ') : '';
+}
+
+// The present tense of a sound Form I verb, from the vowel the dictionary gives: كتب + u → يَكْتُبُ yaktubu.
+export function presentI(letters, tr, v) {
+  if (!vowelFormI(letters, tr)) return null;
+  const l = [...letters.replace(/\s/g, '')], c = l.map(x => CONS[x]);
+  return c.every(Boolean) ? [`يَ${l[0]}ْ${l[1]}${SHORT[v]}${l[2]}ُ`, `ya${c[0]}${c[1]}${v}${c[2]}u`] : null;
+}
+
 // أَذْهَبَ → aḏhaba, for the derived forms, which the dictionary lists in Arabic only.
 export function translit(word) {
   const s = [...String(word || '').normalize('NFC')];
@@ -182,6 +201,7 @@ export function wordKind({ source, label = '', head = '', tr = '', html = '' }) 
   if (source !== 'hw') return '';
   let t = bare(html);
   if (tr && t.startsWith(tr)) t = t.slice(tr.length);
+  if (!/ة$/.test(head) && /^[^aiuāīū]a[^aiuāīū][aiu][^aiuāīū]a$/.test(tr)) return 'Verb, Form I'; // kataba: nothing else has this shape
   if (label === 'Form I' || VOWEL.test(t) || (/a$/.test(tr) && !/ة$/.test(head) && /^\s*(?:\([^)]*\)\s*)?to\s/.test(t))) return /^[^aiuāīū](?:a[^aiuāīū][aiu][^aiuāīū]a|ā[^aiuāīū]a|a([^aiuāīū])\1a|a[^aiuāīū](?:ā|iya))$/.test(tr) ? 'Verb, Form I' : 'Verb';
   if (/ة$/.test(head)) return 'Noun';
   if (tr.length < 4 || /[aiu]$/.test(tr) || /\s/.test(tr) || NOT_NOUNS.test(tr)) return '';
@@ -192,4 +212,11 @@ export function wordKind({ source, label = '', head = '', tr = '', html = '' }) 
 export const spellOut = html => String(html || '')
   .replace(/\bs\.th\./g, 'something').replace(/\bs\.o\./g, 'someone').replace(/\bo\.s\./g, 'oneself')
   .replace(/\bpass\. (?=[a-z\u0100-\u1EFF])/g, 'passive ').replace(/\bi\.e\., /g, 'that is, ').replace(/\besp\. /g, 'especially ')
-  .replace(/\((?=[^()<>]*(?:something|someone|oneself))[^()<>]{1,60}\)/g, m => `<span class="obj">${m}</span>`);
+  // هـ and ه stand for the object, which the English already says: "(ل هـ something to someone)" → "(ل something to someone)"
+  .replace(/(<[a-z][^>]*>)?([\u0600-\u06FF][\u0600-\u06FF ]*?)(<\/[a-z]+>)?(\s+)(?=something|someone)/g, (m, open = '', ar, close = '', gap) => {
+    if (!open !== !close) return m;
+    const kept = ar.trim().split(/\s+/).filter(w => !/^(هـ|ه)$/.test(w)).join(' ');
+    return kept ? `${open}${kept}${close}${gap}` : '';
+  })
+  .replace(/\bpassive ([a-z‘’\u0100-\u1EFF]+[aā])(?= )/g, 'passive <span class="tr">$1</span>')
+  .replace(/\((?=(?:[^()<>]|<[^>]*>)*(?:something|someone|oneself))(?:[^()<>]|<[^>]*>){1,240}\)/g, m => `<span class="obj">${m}</span>`);

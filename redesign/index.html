@@ -66,7 +66,6 @@
     </main>
 
     <aside class="inspector" id="inspector" aria-label="Word" aria-live="polite">
-      <div class="insp-grip" aria-hidden="true"></div>
       <div class="insp-body" id="insp"></div>
     </aside>
     <div class="scrim" id="scrim" hidden></div>
@@ -99,7 +98,7 @@
 
   <div class="pop" id="settings" hidden role="dialog" aria-modal="true" aria-label="Settings">
     <div class="pop-head"><h2>Settings</h2><button type="button" class="icon-btn" id="close-settings" aria-label="Close settings" title="Close (esc)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/></svg></button></div>
-    <div class="pop-tabs seg" role="tablist" aria-label="Settings sections"><button type="button" role="tab" data-tab-for="reading" aria-selected="true">Reading</button><button type="button" role="tab" data-tab-for="practice" aria-selected="false">Review and Learn</button><button type="button" role="tab" data-tab-for="data" aria-selected="false">Dictionaries and sync</button></div>
+    <div class="pop-tabs" role="tablist" aria-label="Settings sections"><button type="button" role="tab" data-tab-for="reading" aria-selected="true">Reading</button><button type="button" role="tab" data-tab-for="practice" aria-selected="false">Review and Learn</button><button type="button" role="tab" data-tab-for="data" aria-selected="false">Dictionaries and sync</button></div>
     <div class="pop-body">
     <section class="pop-group" data-tab="reading"><h3>Appearance</h3>
       <div class="pop-row"><span class="pop-label">Theme</span><div class="seg" role="group" data-setting="theme" aria-label="Theme"><button type="button" data-v="system">Auto</button><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button><button type="button" data-v="sepia">Sepia</button></div></div>
@@ -109,10 +108,10 @@
     </section>
     <section class="pop-group" data-tab="reading"><h3>When you click a word</h3>
       <div class="pop-row"><span class="pop-label" id="lbl-study">Study mode<span class="pop-hint">Work out its root and form, then see the meaning</span></span><button type="button" class="switch" role="switch" id="sw-study" aria-checked="false" aria-labelledby="lbl-study"></button></div>
-      <div class="pop-row"><span class="pop-label">Ask if you know it first<span class="pop-hint">Smart asks only for words you have met. With Study mode on, this comes first</span></span><div class="seg" role="group" data-learn-setting="scaffold" aria-label="Ask if you know it first"><button type="button" data-v="off" title="Show meanings straight away">Off</button><button type="button" data-v="smart" title="Only for saved words, repeat lookups and roots you know">Smart</button><button type="button" data-v="always" title="For every word">Always</button></div></div>
+      <div class="pop-row"><span class="pop-label">Ask whether you know the word<span class="pop-hint">Smart asks only about words you have looked up before. The question comes before Study mode.</span></span><div class="seg" role="group" data-learn-setting="scaffold" aria-label="Ask whether you know the word"><button type="button" data-v="off" title="Show meanings straight away">Off</button><button type="button" data-v="smart" title="Only for saved words, repeat lookups and roots you know">Smart</button><button type="button" data-v="always" title="For every word">Always</button></div></div>
     </section>
     <section class="pop-group" data-tab="practice" hidden><h3>Schedule</h3>
-      <div class="pop-row"><span class="pop-label">Scheduling<span class="pop-hint">Adaptive (FSRS-5) follows your memory. Classic (SM-2) uses fixed steps</span></span><div class="seg" role="group" data-srs-setting="algo" aria-label="Review scheduling"><button type="button" data-v="fsrs">Adaptive</button><button type="button" data-v="sm2">Classic</button></div></div>
+      <div class="pop-row"><span class="pop-label">Scheduling<span class="pop-hint">Adaptive (FSRS-5) follows your memory. Classic (SM-2) uses fixed steps.</span></span><div class="seg" role="group" data-srs-setting="algo" aria-label="Review scheduling"><button type="button" data-v="fsrs">Adaptive</button><button type="button" data-v="sm2">Classic</button></div></div>
       <div class="pop-row" id="srs-retention-row"><span class="pop-label">Recall target<span class="pop-hint">Higher means more reviews</span></span><div class="seg" role="group" data-srs-setting="retention" aria-label="Target retention"><button type="button" data-v="0.85">85%</button><button type="button" data-v="0.9">90%</button><button type="button" data-v="0.95">95%</button></div></div>
       <div class="pop-row"><span class="pop-label">Weekly Learn goal<span class="pop-hint">Sessions per week</span></span><div class="seg" role="group" data-learn-setting="goal" aria-label="Weekly Learn goal"><button type="button" data-v="off">Off</button><button type="button" data-v="3">3</button><button type="button" data-v="5">5</button><button type="button" data-v="7">7</button></div></div>
     </section>

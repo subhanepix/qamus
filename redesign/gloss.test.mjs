@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tidy, splitHead, cleanGloss, vowelFormI, roleEnglish, vowelWord, translit, firstSenses, wordKind, spellOut } from './gloss.js';
+import { tidy, splitHead, cleanGloss, vowelFormI, roleEnglish, vowelWord, translit, firstSenses, wordKind, spellOut, vowelPhrase, presentI } from './gloss.js';
 
 test('splits the apparatus from the meaning', () => {
   assert.deepEqual(splitHead('kitāb pl. كتب kutub piece of writing, record', 'kitāb'), ['kitāb pl. كتب kutub', 'piece of writing, record']);
@@ -49,5 +49,16 @@ test('short readings of an entry', () => {
   assert.equal(wordKind({ source: 'hw', head: 'كتب', tr: 'kataba', html: 'kataba u (katb) to write' }), 'Verb, Form I');
   assert.equal(wordKind({ source: 'hw', head: 'مدرسة', tr: 'madrasa', html: 'madrasa school' }), 'Noun');
   assert.equal(wordKind({ source: 'form', label: 'Form IV' }), 'Verb, Form IV');
-  assert.match(spellOut('to write (هـ s.th.)'), /<span class="obj">\(هـ something\)<\/span>/);
+  assert.equal(spellOut('to write (هـ s.th.)'), 'to write <span class="obj">(something)</span>');
+  assert.equal(spellOut('to prescribe (<span lang="ar">ل هـ</span> s.th. to s.o.)'), 'to prescribe <span class="obj">(<span lang="ar">ل</span> something to someone)</span>');
+  assert.equal(spellOut('to write (<span lang="ar">هـ</span> s.th.)'), 'to write <span class="obj">(something)</span>');
+  assert.equal(wordKind({ source: 'hw', head: 'ربط', tr: 'rabaṭa', html: 'ربط على قلبه' }), 'Verb, Form I');
+  assert.equal(spellOut('to take away (هـ s.th., عن from s.o.)'), 'to take away <span class="obj">(something, عن from someone)</span>');
+});
+
+test('phrases and present tenses are only vowelled when they line up', () => {
+  assert.equal(vowelPhrase(['كتاب', 'الطلاق'], ['kitāb', 'aṭ-ṭalāq']), 'كِتَاب الطَلَاق');
+  assert.equal(vowelPhrase(['كتاب', 'الطلاق'], ['kitāb']), '');
+  assert.deepEqual(presentI('كتب', 'kataba', 'u'), ['يَكْتُبُ', 'yaktubu']);
+  assert.equal(presentI('قول', 'qāla', 'u'), null);
 });
