@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Cohesive Liquid Glass & Scholarly Craft design tokens for all native macOS panels,
-/// HUDs, popovers, and inspector cards. Mirrors `redesign/style.css` across Auto/Light,
-/// Dark, and Manuscript (Sepia) appearances.
+/// Colours and corners for the native panels. Mirrors `redesign/tokens.css` in light, dark and sepia:
+/// neutral surfaces, with colour only for the selected word, known words and problems.
 struct NativeTheme: Equatable, Sendable {
     enum ThemeMode: String, Equatable, Sendable {
         case system
@@ -50,46 +49,57 @@ struct NativeTheme: Equatable, Sendable {
 
     // MARK: - Brand & Semantic Palette
 
-    /// Imperial Lapis (light/manuscript) / Sky-Lapis (dark)
+    /// Main buttons and emphasis: near-black on light, near-white on dark (`--solid`)
     var accent: Color {
         switch mode {
-        case .dark: return Self.skyLapis
-        case .light, .manuscript: return Self.imperialLapis
+        case .dark: return Self.inkDark
+        case .light, .manuscript: return Self.inkLight
         case .system: return Color(nsColor: .init(name: nil) { ap in
-            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.nsSkyLapis : Self.nsImperialLapis
+            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.nsInkDark : Self.nsInkLight
         })
         }
     }
 
-    /// Illuminated Saffron
+    /// Text on top of `accent` (`--solid-ink`)
+    var onAccent: Color {
+        switch mode {
+        case .dark: return Self.inkLight
+        case .light, .manuscript: return .white
+        case .system: return Color(nsColor: .init(name: nil) { ap in
+            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.nsInkLight : .white
+        })
+        }
+    }
+
+    /// The word you are on (`--mark-line`)
     var goldHighlight: Color {
         switch mode {
-        case .dark: return Self.moonlitGold
-        case .light, .manuscript: return Self.illuminatedSaffron
+        case .dark: return Self.markDark
+        case .light, .manuscript: return Self.markLight
         case .system: return Color(nsColor: .init(name: nil) { ap in
-            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.nsMoonlitGold : Self.nsIlluminatedSaffron
+            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.nsMarkDark : Self.nsMarkLight
         })
         }
     }
 
-    /// Botanical Emerald
+    /// Known or saved (`--known`)
     var emeraldKnown: Color {
         switch mode {
-        case .dark: return Self.darkEmerald
-        case .light, .manuscript: return Self.lightEmerald
+        case .dark: return Self.knownDark
+        case .light, .manuscript: return Self.knownLight
         case .system: return Color(nsColor: .init(name: nil) { ap in
-            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.nsDarkEmerald : Self.nsLightEmerald
+            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.nsKnownDark : Self.nsKnownLight
         })
         }
     }
 
-    /// Deep Indigo-Amethyst for morphological/syntactic particles
+    /// Particles and grammar labels, quiet grey
     var amethystGrammar: Color {
         switch mode {
-        case .dark: return Self.darkAmethyst
-        case .light, .manuscript: return Self.lightAmethyst
+        case .dark: return Self.quietDark
+        case .light, .manuscript: return Self.quietLight
         case .system: return Color(nsColor: .init(name: nil) { ap in
-            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.nsDarkAmethyst : Self.nsLightAmethyst
+            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.nsQuietDark : Self.nsQuietLight
         })
         }
     }
@@ -103,11 +113,11 @@ struct NativeTheme: Equatable, Sendable {
 
     var panelTint: Color {
         switch mode {
-        case .manuscript: return Self.sepiaPanelTint
-        case .light: return Self.alabasterPanelTint
-        case .dark: return Self.obsidianPanelTint
+        case .manuscript: return Self.panelSepia
+        case .light: return Self.panelLight
+        case .dark: return Self.panelDark
         case .system: return Color(nsColor: .init(name: nil) { ap in
-            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.nsObsidianPanelTint : Self.nsAlabasterPanelTint
+            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Self.nsPanelDark : Self.nsPanelLight
         })
         }
     }
@@ -121,7 +131,7 @@ struct NativeTheme: Equatable, Sendable {
         case .manuscript:
             return AnyShapeStyle(Color(red: 0.90, green: 0.85, blue: 0.74).opacity(min(1, opacity + 0.15)))
         case .light:
-            return AnyShapeStyle(Color(red: 0.94, green: 0.93, blue: 0.90).opacity(min(1, opacity + 0.25)))
+            return AnyShapeStyle(Color(red: 0.94, green: 0.94, blue: 0.94).opacity(min(1, opacity + 0.25)))
         case .dark:
             return AnyShapeStyle(Color.white.opacity(0.055 * (0.6 + opacity)))
         case .system:
@@ -136,11 +146,11 @@ struct NativeTheme: Equatable, Sendable {
         case .light:
             return AnyShapeStyle(Color.white)
         case .dark:
-            return AnyShapeStyle(Color(red: 0x17 / 255, green: 0x18 / 255, blue: 0x1C / 255))
+            return AnyShapeStyle(Color(red: 0x2A / 255, green: 0x2A / 255, blue: 0x2A / 255))
         case .system:
             return AnyShapeStyle(Color(nsColor: .init(name: nil) { ap in
                 ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                    ? NSColor(srgbRed: 0x17 / 255, green: 0x18 / 255, blue: 0x1C / 255, alpha: 1)
+                    ? NSColor(srgbRed: 0x2A / 255, green: 0x2A / 255, blue: 0x2A / 255, alpha: 1)
                     : .white
             }))
         }
@@ -218,30 +228,30 @@ struct NativeTheme: Equatable, Sendable {
 
     // MARK: - Palette Constants
 
-    private static let imperialLapis = Color(red: 0x1D / 255, green: 0x5C / 255, blue: 0x96 / 255)
-    private static let skyLapis = Color(red: 0x6C / 255, green: 0xB0 / 255, blue: 0xEF / 255)
-    private static let illuminatedSaffron = Color(red: 0xA6 / 255, green: 0x68 / 255, blue: 0x04 / 255)
-    private static let moonlitGold = Color(red: 0xEB / 255, green: 0xB7 / 255, blue: 0x4B / 255)
-    private static let lightEmerald = Color(red: 0x1C / 255, green: 0x76 / 255, blue: 0x53 / 255)
-    private static let darkEmerald = Color(red: 0x5E / 255, green: 0xC4 / 255, blue: 0x97 / 255)
-    private static let lightAmethyst = Color(red: 0x1D / 255, green: 0x5C / 255, blue: 0x96 / 255)
-    private static let darkAmethyst = Color(red: 0x6C / 255, green: 0xB0 / 255, blue: 0xEF / 255)
+    private static let inkLight = Color(red: 0x1F / 255, green: 0x1F / 255, blue: 0x1F / 255)
+    private static let inkDark = Color(red: 0xEC / 255, green: 0xEC / 255, blue: 0xEC / 255)
+    private static let markLight = Color(red: 0xB2 / 255, green: 0x7A / 255, blue: 0x00 / 255)
+    private static let markDark = Color(red: 0xD9 / 255, green: 0xA5 / 255, blue: 0x3A / 255)
+    private static let knownLight = Color(red: 0x1D / 255, green: 0x73 / 255, blue: 0x48 / 255)
+    private static let knownDark = Color(red: 0x69 / 255, green: 0xC5 / 255, blue: 0x96 / 255)
+    private static let quietLight = Color(red: 0x5C / 255, green: 0x5C / 255, blue: 0x5C / 255)
+    private static let quietDark = Color(red: 0xB4 / 255, green: 0xB4 / 255, blue: 0xB4 / 255)
 
     private static let sepiaMuted = Color(red: 0x6C / 255, green: 0x5F / 255, blue: 0x4C / 255)
-    private static let sepiaPanelTint = Color(red: 0xEC / 255, green: 0xE2 / 255, blue: 0xCF / 255).opacity(0.75)
-    private static let alabasterPanelTint = Color(red: 0xF3 / 255, green: 0xF2 / 255, blue: 0xEE / 255).opacity(0.65)
-    private static let obsidianPanelTint = Color(red: 0x14 / 255, green: 0x15 / 255, blue: 0x19 / 255).opacity(0.72)
+    private static let panelSepia = Color(red: 0xEF / 255, green: 0xE6 / 255, blue: 0xD5 / 255).opacity(0.75)
+    private static let panelLight = Color(red: 0xF6 / 255, green: 0xF6 / 255, blue: 0xF6 / 255).opacity(0.65)
+    private static let panelDark = Color(red: 0x20 / 255, green: 0x20 / 255, blue: 0x20 / 255).opacity(0.72)
 
-    private static let nsImperialLapis = NSColor(srgbRed: 0x1D / 255, green: 0x5C / 255, blue: 0x96 / 255, alpha: 1)
-    private static let nsSkyLapis = NSColor(srgbRed: 0x6C / 255, green: 0xB0 / 255, blue: 0xEF / 255, alpha: 1)
-    private static let nsIlluminatedSaffron = NSColor(srgbRed: 0xA6 / 255, green: 0x68 / 255, blue: 0x04 / 255, alpha: 1)
-    private static let nsMoonlitGold = NSColor(srgbRed: 0xEB / 255, green: 0xB7 / 255, blue: 0x4B / 255, alpha: 1)
-    private static let nsLightEmerald = NSColor(srgbRed: 0x1C / 255, green: 0x76 / 255, blue: 0x53 / 255, alpha: 1)
-    private static let nsDarkEmerald = NSColor(srgbRed: 0x5E / 255, green: 0xC4 / 255, blue: 0x97 / 255, alpha: 1)
-    private static let nsLightAmethyst = NSColor(srgbRed: 0x1D / 255, green: 0x5C / 255, blue: 0x96 / 255, alpha: 1)
-    private static let nsDarkAmethyst = NSColor(srgbRed: 0x6C / 255, green: 0xB0 / 255, blue: 0xEF / 255, alpha: 1)
-    private static let nsAlabasterPanelTint = NSColor(srgbRed: 0xF3 / 255, green: 0xF2 / 255, blue: 0xEE / 255, alpha: 0.65)
-    private static let nsObsidianPanelTint = NSColor(srgbRed: 0x14 / 255, green: 0x15 / 255, blue: 0x19 / 255, alpha: 0.72)
+    private static let nsInkLight = NSColor(srgbRed: 0x1F / 255, green: 0x1F / 255, blue: 0x1F / 255, alpha: 1)
+    private static let nsInkDark = NSColor(srgbRed: 0xEC / 255, green: 0xEC / 255, blue: 0xEC / 255, alpha: 1)
+    private static let nsMarkLight = NSColor(srgbRed: 0xB2 / 255, green: 0x7A / 255, blue: 0x00 / 255, alpha: 1)
+    private static let nsMarkDark = NSColor(srgbRed: 0xD9 / 255, green: 0xA5 / 255, blue: 0x3A / 255, alpha: 1)
+    private static let nsKnownLight = NSColor(srgbRed: 0x1D / 255, green: 0x73 / 255, blue: 0x48 / 255, alpha: 1)
+    private static let nsKnownDark = NSColor(srgbRed: 0x69 / 255, green: 0xC5 / 255, blue: 0x96 / 255, alpha: 1)
+    private static let nsQuietLight = NSColor(srgbRed: 0x5C / 255, green: 0x5C / 255, blue: 0x5C / 255, alpha: 1)
+    private static let nsQuietDark = NSColor(srgbRed: 0xB4 / 255, green: 0xB4 / 255, blue: 0xB4 / 255, alpha: 1)
+    private static let nsPanelLight = NSColor(srgbRed: 0xF6 / 255, green: 0xF6 / 255, blue: 0xF6 / 255, alpha: 0.65)
+    private static let nsPanelDark = NSColor(srgbRed: 0x20 / 255, green: 0x20 / 255, blue: 0x20 / 255, alpha: 0.72)
 }
 
 private struct NativeThemeKey: EnvironmentKey {
@@ -284,6 +294,7 @@ extension View {
     func themedProminentButton(_ theme: NativeTheme) -> some View {
         buttonStyle(.borderedProminent)
             .tint(theme.accent)
+            .foregroundStyle(theme.onAccent)
     }
 
     @ViewBuilder
