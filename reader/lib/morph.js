@@ -295,6 +295,7 @@ function fromLexicon(word) {
         if (pk && e.key === 'من' && pk === 'ي') continue; // handled by the merged-nūn try
         if (sp.prep && !/^(dem|rel|pron|q|excepNoun|neg|dhu)$/.test(e.t) && !(sp.prep === 'ل' && e.t === 'inna') && !(sp.prep === 'ب' && (e.t === 'inna' || e.t === 'nasb') && e.key === 'ان')) continue;
         if (e.only && e.only !== stripMarks(word).replace(/^[وف]/, '')) continue;
+        if (e.t === 'excepNoun' && /[ءأ]/.test(word)) continue; // سُوء "evil" is not سِوى
         let ar = e.ar;
         if (e.key === 'ان' && e.t === 'inna' && (sp.prep || /أ/.test(word))) ar = 'أَنَّ';
         if (e.key === 'ان' && e.t === 'jazm2' && /أ/.test(word)) continue;
@@ -428,6 +429,18 @@ export function readingsFor(word) {
   if (/[ًٌٍ]/.test(word)) {
     all = all.filter(r => r.pos !== 'verb');
     if (!all.some(r => r.pos === 'noun' || r.pos === 'prop')) all.push(...guessNoun(word));
+  }
+  // تَفْعَل is both "she does" and "you do"; the analyzer may give only one of them
+  for (const r of [...all]) {
+    if (r.pos !== 'verb' || r.aspect !== 'impf' || r.src !== 'bw' || r.five || r.femPl || r.nu !== 's') continue;
+    const is3f = r.p === 3 && r.g === 'f', is2m = r.p === 2 && r.g === 'm';
+    if (!is3f && !is2m) continue;
+    const twin = is3f ? { p: 2, g: 'm' } : { p: 3, g: 'f' };
+    if (!all.some(x => x.voc === r.voc && x.cat === r.cat && x.p === twin.p && x.g === twin.g)) all.push({ ...r, ...twin, rank: r.rank + 0.5 });
+  }
+  // A whole word that starts with و/ف (وَشِيمَة "malice") is rarer than wa-/fa- + a word (وَ+شِيمَة "trait").
+  if (all.some(r => r.conj && r.src !== 'guess' && (r.pos === 'noun' || r.pos === 'verb'))) {
+    for (const r of all) if (!r.conj && r.src === 'bw' && /^[وف]/.test(stripMarks(r.voc || ''))) r.pen = (r.pen || 0) + 0.6;
   }
   // Drop Buckwalter function-word readings the lexicon covers better.
   const lexKeys = new Set(lex.map(r => (r.conj || '') + (r.prep || '') + r.lex.key + (r.pron?.key || '')));

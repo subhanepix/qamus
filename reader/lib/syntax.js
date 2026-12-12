@@ -250,7 +250,7 @@ function nominalOptions(st, i, r, opts) {
     }
     // wāw al-istiʾnāf: a new nominal sentence (or a fronted ẓarf / khabar)
     const st2 = clone(st); fresh(st2);
-    for (const o of slotOptions(st2, i, r, opts)) out.push({ ...o, delta: o.delta - (st.f.complete ? 0.2 : 1.0), mut: s => { fresh(s); o.mut?.(s); } });
+    for (const o of slotOptions(st2, i, r, opts)) out.push({ ...o, delta: o.delta - (st.f.complete || i === st.f.start ? 0.2 : 1.0), mut: s => { fresh(s); o.mut?.(s); } });
     return out;
   }
 
