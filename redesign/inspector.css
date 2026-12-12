@@ -17,10 +17,10 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .hw-actions { flex: none; display: flex; align-items: center; gap: 2px; padding-top: 2px; }
 .hw-actions .btn { margin-right: 2px; }
 .hw-actions .saved svg path { fill: currentColor; }
-.hw-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-4); font-size: var(--text-sm); color: var(--ink-3); }
+.hw-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-3); font-size: var(--text-sm); color: var(--ink-3); }
 .hw-facts .ar { font-size: 18px; line-height: 1.5; }
 /* The line is as tall with Arabic in it as without, so nothing below it moves */
-.hw-facts::before { content: "\200b"; width: 0; margin-right: calc(-1 * var(--sp-4)); font: 18px/1.5 var(--ar); }
+.hw-facts::before { content: "\200b"; width: 0; margin-right: calc(-1 * var(--sp-3)); font: 18px/1.5 var(--ar); }
 .entry-view .hw-facts::before { margin-right: calc(-1 * var(--sp-5)); font-size: 20px; }
 .hw-tr { color: var(--ink-2); }
 .fact-root { color: var(--ink-2); border-radius: var(--r-xs); }
@@ -67,7 +67,8 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .phrases summary::-webkit-details-marker, .phrases details[open] > summary { display: none; }
 .answer.clamp:not(.open) .senses + .phrases { display: none; }
 .def.answer-forms { margin-bottom: 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-5); line-height: 1.8; font-size: var(--text-sm); color: var(--ink-2); }
-.answer-forms .ar, .answer-forms [lang="ar"] { font-size: 19px; color: var(--ink-1); }
+.answer-forms i { margin-right: 2px; font-style: normal; color: var(--ink-3); }
+.answer-forms .ar, .answer-forms [lang="ar"] { margin: 0 5px 0 8px; font-size: 19px; color: var(--ink-1); }
 .entry-view .answer-forms { margin: 2px 0 var(--sp-2); font-size: var(--text-base); }
 .entry-view .answer-forms .ar, .entry-view .answer-forms [lang="ar"] { font-size: 21px; }
 .senses li { position: relative; padding: 2px 0; text-wrap: pretty; } /* the dot hangs in the margin, so every meaning starts on one edge */
@@ -89,8 +90,8 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .mseg .gl { font-size: var(--text-sm); color: var(--ink-3); max-width: 170px; text-align: center; line-height: 1.35; }
 .mseg.stem .gl { color: var(--ink-2); }
 .parse-alt-h { margin: var(--sp-4) 0 2px; font-size: var(--text-sm); font-weight: 400; color: var(--ink-3); }
-.parse-alt li { display: flex; align-items: baseline; gap: 10px; font-size: var(--text-sm); color: var(--ink-2); }
-.parse-alt .ar { font-size: 20px; line-height: 1.8; }
+.parse-alt li + li { margin-top: var(--sp-2); }
+.parse-alt .mseg .ar { font-size: 20px; color: var(--ink-2); }
 .word-btn[aria-current="true"] { background: var(--fill-2); }
 .context-quote { font-family: var(--ar); font-size: 24px; line-height: var(--ar-lh); direction: rtl; text-align: right; }
 .trip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--ink-3); }
@@ -131,7 +132,7 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .entry-view .save-mini { margin-right: -8px; }
 .entry-view .hw-word { font-size: var(--text-xl); }
 .entry-view .hw-word[lang="ar"] { margin-bottom: 6px; font-size: var(--ar-hero); }
-.entry-view .phrases li:has(.ph-ar) { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: var(--sp-4); align-items: baseline; }
+.entry-view .phrases li:has(.ph-ar) { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: var(--sp-4); align-items: baseline; padding: 5px 0 6px; } /* stacked Arabic needs room, or a kasra lands on the next line's fatha */
 .entry-view .hw-facts { font-size: var(--text-base); gap: 2px var(--sp-5); }
 .entry-view .hw-facts .ar { font-size: 20px; }
 .entry-view .hw-answers { margin-top: var(--sp-6); gap: var(--sp-6); }
@@ -141,10 +142,11 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .form-row > :last-child { text-align: right; }
 .form-row .row-meta .ar { font-size: 19px; }
 .form-row .row-main { white-space: nowrap; color: var(--ink-2); }
-.en-row { grid-template-columns: 104px 108px minmax(0, 1fr) 84px; min-height: 56px; align-items: baseline; padding-top: 9px; padding-bottom: 5px; }
+.en-row { grid-template-columns: 104px 108px minmax(0, 1fr) 84px; min-height: 50px; align-items: baseline; padding-top: 5px; padding-bottom: 7px; }
 .en-row .row-main { color: var(--ink-2); }
 .en-row .row-meta { text-align: right; }
 .en-row .def { font-size: var(--text-base); line-height: var(--lh-ui); color: inherit; }
+.en-idiom { margin-right: 10px; color: var(--ink-3); }
 .en-row .def b { font-weight: 400; color: var(--ink-1); }
 .entry-view .hw-head + .hw-facts + .list { margin-top: var(--sp-5); }
 
@@ -165,6 +167,7 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .steps [aria-current] { color: var(--ink-1); font-weight: 600; }
 .steps [aria-current] i { background: var(--ink-1); box-shadow: none; }
 .gate .gate-actions:has(> .btn.ghost) { margin-left: -9px; }
+.gate .gate-actions:has(> .btn.sm:not(.ghost)) { margin-left: 0; }
 .gate .gate-actions.exits { margin-top: var(--sp-1); padding-top: var(--sp-3); position: relative; }
 .gate .exits::before { content: ""; position: absolute; inset: 0 0 auto 9px; height: 1px; background: var(--line); }
 .gate .btn.ghost kbd { margin-left: 3px; padding: 0 5px; background: var(--fill-1); opacity: 1; }

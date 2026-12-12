@@ -50,15 +50,29 @@ test('short readings of an entry', () => {
   assert.equal(wordKind({ source: 'hw', head: 'مدرسة', tr: 'madrasa', html: 'madrasa school' }), 'Noun');
   assert.equal(wordKind({ source: 'form', label: 'Form IV' }), 'Verb, Form IV');
   assert.equal(spellOut('to write (هـ s.th.)'), 'to write <span class="obj">(something)</span>');
-  assert.equal(spellOut('to prescribe (<span lang="ar">ل هـ</span> s.th. to s.o.)'), 'to prescribe <span class="obj">(<span lang="ar">ل</span> something to someone)</span>');
+  assert.equal(spellOut('to prescribe (<span lang="ar">ل هـ</span> s.th. to s.o.)'), 'to prescribe <span class="obj">(something, <span class="ar" lang="ar">ل</span> to someone)</span>');
   assert.equal(spellOut('to write (<span lang="ar">هـ</span> s.th.)'), 'to write <span class="obj">(something)</span>');
   assert.equal(wordKind({ source: 'hw', head: 'ربط', tr: 'rabaṭa', html: 'ربط على قلبه' }), 'Verb, Form I');
   assert.equal(spellOut('to take away (هـ s.th., عن from s.o.)'), 'to take away <span class="obj">(something, عن from someone)</span>');
 });
 
 test('phrases and present tenses are only vowelled when they line up', () => {
-  assert.equal(vowelPhrase(['كتاب', 'الطلاق'], ['kitāb', 'aṭ-ṭalāq']), 'كِتَاب الطَلَاق');
+  assert.equal(vowelPhrase(['كتاب', 'الطلاق'], ['kitāb', 'aṭ-ṭalāq']).normalize('NFC'), 'كِتَاب الطَّلَاق'.normalize('NFC'));
   assert.equal(vowelPhrase(['كتاب', 'الطلاق'], ['kitāb']), '');
   assert.deepEqual(presentI('كتب', 'kataba', 'u'), ['يَكْتُبُ', 'yaktubu']);
   assert.equal(presentI('قول', 'qāla', 'u'), null);
+});
+
+test('what a verb takes is said beside the thing it belongs to', () => {
+  const plain = h => spellOut(h).replace(/<[^>]*>/g, '');
+  assert.equal(plain('to foreordain (<b>ل</b> or <b>على هـ</b> s.th. to s.o.; of God)'), 'to foreordain (something, ل or على to someone; of God)');
+  assert.equal(plain('to begin (ب or هـ s.th.)'), 'to begin (something, or with ب)');
+  assert.equal(plain('to trace (الى هـ s.th. to an origin)'), 'to trace (something, إلى to an origin)');
+  assert.equal(plain('to go (الى to)'), 'to go (إلى “to”)');
+  assert.equal(plain('to take (هـ s.th., عن from s.o.)'), 'to take (something, عن from someone)');
+});
+
+test('endings that are heard but not written the usual way', () => {
+  assert.equal(vowelWord('اناة', 'anāh'), 'أَنَاة');
+  assert.equal(vowelWord('كتابه', 'kitābahū'), 'كِتَابَهُ');
 });

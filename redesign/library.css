@@ -13,6 +13,7 @@
 .is-book .desk-title[lang="ar"] { font-size: 30px; text-align: left; }
 .desk-excerpt { margin: var(--sp-2) 0 var(--sp-5); font-family: var(--ar); font-size: 24px; line-height: var(--ar-lh); color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .desk-resume-foot { display: flex; align-items: center; gap: var(--sp-4); }
+.desk-kicker.by-ar ~ .desk-resume-foot { flex-direction: row-reverse; } /* under the passage it continues */
 .track + .desk-resume-foot { margin-top: var(--sp-4); }
 .desk-page .sec { margin-top: var(--sp-8); }
 .desk-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 0 var(--sp-12); }
@@ -22,6 +23,7 @@
 .desk-page .page-head:has(+ .desk-resume) { margin-bottom: var(--sp-5); }
 .row.wd { grid-template-columns: var(--word-col) minmax(0, 1fr) auto; }
 .row.wd .row-main { white-space: nowrap; }
+.folder-row .times { font-weight: 400; }
 .times { margin-left: var(--sp-3); font-size: var(--text-sm); color: var(--ink-3); }
 /* A short window: keep the words you looked up in sight */
 @media (max-height: 780px) { .desk-excerpt { -webkit-line-clamp: 1; margin-bottom: var(--sp-4); } .desk-page .sec { margin-top: var(--sp-6); } .desk-page .page-head:has(+ .desk-resume) { margin-bottom: var(--sp-2); } }
@@ -41,25 +43,25 @@
 .h-save { width: 24px; height: 24px; margin: 0 -4px; opacity: 0; }
 .h-row:is(:hover, :focus-within, :focus-visible) .h-save { opacity: 1; }
 @media (hover: none) { .h-save { opacity: 1; } }
-.clear-hist { margin-left: var(--sp-4); color: var(--ink-3); }
+.clear-hist { margin: var(--sp-8) 0 0 -9px; color: var(--ink-3); font-weight: 400; }
 .clear-hist:hover { color: var(--miss); }
 .date-group .sec-title { margin-bottom: var(--sp-2); color: var(--ink-3); font-weight: 400; font-size: var(--text-sm); }
 
 .tx-group { margin-top: var(--sp-8); }
 .tx-group .sec-title { margin-bottom: var(--sp-1); color: var(--ink-3); font-weight: 400; font-size: var(--text-sm); }
 /* As in every other list: the Arabic at the left edge, the facts about it at the right. */
-.tx-row { grid-template-columns: minmax(0, 1fr) 132px; padding-top: 8px; padding-bottom: 8px; }
+.tx-row { grid-template-columns: minmax(0, 1fr) 140px; grid-template-rows: auto auto; row-gap: 0; padding-top: 8px; padding-bottom: 8px; }
 .tx-row .row-meta { text-align: right; }
-.tx-kind { display: block; }
-.tx-main { min-width: 0; display: flex; flex-direction: column; }
+.tx-row .row-meta { display: grid; grid-template-rows: subgrid; grid-row: 1 / -1; align-items: baseline; }
+.tx-main { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: 1 / -1; align-items: baseline; } /* the date sits on the title's line, the kind on the passage's */
 .tx-title { font-weight: 510; white-space: nowrap; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; }
 .tx-title.row-ar { font-weight: 400; text-align: left; }
 .tx-snippet { font-family: var(--ar); font-size: 17px; line-height: 1.95; color: var(--ink-3); white-space: nowrap; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .tx-rename { width: 100%; font-size: var(--text-md); margin-bottom: 4px; }
 
 /* ---------- Books ---------- */
-.book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: var(--sp-8) var(--sp-6); align-items: start; }
-.book-card { position: relative; border-radius: var(--r-sm); cursor: pointer; }
+.book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 0 var(--sp-6); align-items: start; }
+.book-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 4; margin-bottom: var(--sp-8); border-radius: var(--r-sm); cursor: pointer; } /* titles, tracks and facts line up along a row of books */
 .book-top { position: relative; }
 .book-cover { width: 100%; aspect-ratio: 5 / 7; border-radius: var(--r-xs); overflow: hidden; display: grid; place-items: center; background: var(--fill-1); box-shadow: var(--shadow-sheet); transition: opacity var(--dur-fast) var(--ease-out); }
 .book-cover img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
@@ -69,17 +71,16 @@
 .book-blank::before, .book-blank::after { content: ""; width: 40px; height: 1px; background: var(--line-2); }
 .book-blank span { font-size: 27px; line-height: var(--ar-lh-row); text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .book-blank span:not([lang]) { font-size: var(--text-md); line-height: var(--lh-ui); }
-.book-card > .track { margin-top: var(--sp-3); }
-.book-title { margin-top: 2px; font-size: var(--text-base); font-weight: 510; line-height: 1.4; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.book-card:has(.book-blank) .book-title { -webkit-line-clamp: 1; } /* the cover already carries the whole title */
-.book-title[lang="ar"] { font-size: 20px; font-weight: 400; line-height: 1.65; text-align: left; unicode-bidi: plaintext; }
+.book-card > .track { margin-top: var(--sp-2); }
+.book-title { margin-top: var(--sp-2); font-size: var(--text-base); font-weight: 510; line-height: 1.4; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.book-title[lang="ar"] { font-size: 20px; font-weight: 400; line-height: 1.65; text-align: left; unicode-bidi: plaintext; text-wrap: wrap; }
 .book-rename-input { width: 100%; margin-top: var(--sp-3); }
 .book-meta { margin-top: var(--sp-2); font-size: var(--text-sm); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .book-actions { position: absolute; right: 8px; top: 8px; padding: 2px; border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-pop); opacity: 0; }
 .book-card:hover .book-actions, .book-card:focus-within .book-actions { opacity: 1; }
 
 /* ---------- Vocabulary ---------- */
-.back-link { display: flex; width: fit-content; align-items: center; gap: 3px; margin: -6px 0 var(--sp-2) -4px; color: var(--ink-3); }
+.back-link { display: flex; width: fit-content; align-items: center; gap: 3px; height: 18px; margin: -20px 0 2px -4px; color: var(--ink-3); } /* above the title without moving it */
 .back-link svg { width: 14px; height: 14px; }
 .folder-row { min-height: 48px; padding-top: 0; padding-bottom: 0; grid-template-columns: 17px minmax(0, 1fr) 110px 76px 92px; padding-left: calc(var(--sp-3) + var(--depth, 0) * 26px); }
 .folder-row > svg { color: var(--ink-3); }
@@ -100,9 +101,9 @@
 .v-ctx { margin-top: 5px; font-family: var(--ar); font-size: 17px; line-height: 1.75; color: var(--ink-3); white-space: nowrap; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; unicode-bidi: plaintext; text-align: left; }
 .v-ctx mark { background: none; color: var(--ink-1); }
 .v-row .tag { justify-content: flex-end; }
-.select-dock { position: sticky; bottom: var(--sp-5); z-index: 5; width: fit-content; max-width: 100%; margin: auto auto 0; padding: 6px 6px 6px 16px; display: flex; align-items: center; gap: var(--sp-2); border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-pop); }
+.select-dock { position: sticky; bottom: var(--sp-5); z-index: 5; width: fit-content; max-width: 100%; margin: var(--sp-8) auto 0; padding: 6px 6px 6px 16px; display: flex; align-items: center; gap: var(--sp-2); border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-pop); }
 .sd-count { font-size: var(--text-sm); margin-right: var(--sp-3); white-space: nowrap; }
-.select-dock .field { max-width: 150px; font-weight: 510; }
+.select-dock .field { width: 108px; }
 .select-dock .btn.ghost { margin-left: calc(-1 * var(--sp-2)); margin-right: var(--sp-2); }
 
 @media (max-width: 760px) {

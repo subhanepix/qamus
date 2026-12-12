@@ -59,6 +59,8 @@ struct ContentView: View {
                     }
 
                     QamusWebView(url: serverURL, controller: webBridge)
+                        // Each split pane applies the title bar's safe area again. The Desk lays out under it instead.
+                        .ignoresSafeArea(.container, edges: webBridge.isDesk ? .top : [])
                         .frame(minWidth: 560, maxWidth: .infinity, minHeight: 300, maxHeight: .infinity)
                 }
                 .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
@@ -263,6 +265,10 @@ struct ContentView: View {
         .onChange(of: webBridge.importBookTrigger) { _, _ in
             importPDFBookWithPanel()
         }
+        // Desk: the New text page's own Paste picture button.
+        .onChange(of: webBridge.pasteScanTrigger) { _, _ in
+            pasteAndScanFromClipboard()
+        }
         // Desk: grammar help is off and the reader wants to pick another engine, so open the panel that holds the choice.
         .onChange(of: webBridge.chooseEngineTrigger) { _, _ in
             showInspector = true
@@ -277,6 +283,7 @@ struct ContentView: View {
         }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
+            ToolbarSpacer(.flexible)
             ToolbarItemGroup(placement: .primaryAction) {
                 if webBridge.isDesk {
                     Button {

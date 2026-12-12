@@ -111,6 +111,8 @@ export function vowelWord(letters, tr) {
       if (t === 'a' && (T[k + 1] === 'i' && l === 'ي' || T[k + 1] === 'u' && l === 'و')) { const r = walk(next + 1, k + 2); if (r !== fail) return base + SHORT.a + l + SUKUN + r; }
       if (t === 'a' && l === 'ة' && next === L.length - 1 && k === T.length - 1) return base + SHORT.a + l;
       if (t === 'a' && l === 'ى' && next === L.length - 1 && k === T.length - 1) return base + SHORT.a + l;
+      // kitābahū, bihī: the pronoun's long vowel is heard but not written.
+      if (base === 'ه' && next === L.length && k === T.length - 1 && (t === 'ū' || t === 'ī')) return base + SHORT[t === 'ū' ? 'u' : 'i'];
       if (SHORT[t]) { const r = walk(next, k + 1); if (r !== fail) return base + SHORT[t] + r; }
       if (k === T.length) return next === L.length ? base : fail;
       const r = walk(next, k);
@@ -127,6 +129,7 @@ export function vowelWord(letters, tr) {
       // Hamza on the alif is only certain for a; i and u may be a joining alif, so those stay as printed.
       return r === fail ? fail : (t === 'a' ? 'أ' : c) + SHORT[t] + r;
     }
+    if (c === 'ة' && i === L.length - 1 && T[j] === 'h' && j === T.length - 1) return c; // anāh, ṣalāh
     const want = CONS[c];
     if (!want || T[j] !== want) return fail;
     if (T[j + 1] === want) { const r = vowelled(c + SHADDA, j + 2); if (r !== fail) return r; }
@@ -143,7 +146,8 @@ export function vowelPhrase(list, say) {
     const m = say[i].match(/^a[^aiu\s]-(.+)$/);
     if (/^ال/.test(w) !== !!m) return '';
     const v = vowelWord(m ? w.slice(2) : w, m ? m[1] : say[i]);
-    return v && (m ? 'ال' : '') + v;
+    // aṭ-ṭalāq: before a sun letter the l of the article is swallowed and the letter doubles, so it carries a shadda.
+    return v && (!m ? v : `ال${say[i][1] === 'l' ? v : v[0] + SHADDA + v.slice(1)}`);
   });
   return out.every(Boolean) ? out.join(' ') : '';
 }
@@ -208,15 +212,28 @@ export function wordKind({ source, label = '', head = '', tr = '', html = '' }) 
   return 'Noun'; // in the Arabic sense, ism, which takes in adjectives
 }
 
+// Hans Wehr prints "(ل هـ s.th. to s.o.)": هـ stands for the thing, and ل goes with the person. Put each beside its
+// own English, "(something, ل to someone)", and drop the bare هـ, which the English already says.
+const AR_BIT = '(?:<[a-z][^>]*>)?[\\u0600-\\u06FF][\\u0600-\\u06FF ]*(?:</[a-z]+>)?';
+const OBJECT_NOTE = new RegExp(`([(,]\\s*)(${AR_BIT}(?:\\s+(?:or\\s+)?${AR_BIT})*)\\s+(something|someone)((?:[^(),;<>]|<[^>]*>)*)`, 'g');
+const PREP_NOTE = new RegExp(`\\((${AR_BIT}(?:\\s+or\\s+${AR_BIT})*)\\s+(to|with|from|on|in|for|at|by|of|about|against|into|over|upon|toward)\\)`, 'g');
+function objectNote(m, open, ar, obj, rest) {
+  const parts = ar.replace(/<[^>]*>/g, '').trim().split(/\s+/), isObj = w => /^(هـ|ه)$/.test(w);
+  if (!parts.some(isObj)) return m;
+  const either = parts.length > 2 && parts.at(-2) === 'or' && isObj(parts.at(-1)); // "(ب or هـ s.th.)": with or without it
+  const preps = (either ? parts.slice(0, -2) : parts).filter(w => !isObj(w));
+  while (preps.at(-1) === 'or') preps.pop();
+  const said = preps.map(w => (w === 'or' ? w : `<span class="ar" lang="ar">${w}</span>`)).join(' ');
+  return !preps.length ? `${open}${obj}${rest}` : `${open}${obj}, ${either ? 'or with ' : ''}${said}${rest}`;
+}
+
 // "(هـ s.th.)" tells you what the verb takes. Spelled out, and quieter than the meaning beside it.
 export const spellOut = html => String(html || '')
   .replace(/\bs\.th\./g, 'something').replace(/\bs\.o\./g, 'someone').replace(/\bo\.s\./g, 'oneself')
   .replace(/\bpass\. (?=[a-z\u0100-\u1EFF])/g, 'passive ').replace(/\bi\.e\., /g, 'that is, ').replace(/\besp\. /g, 'especially ')
-  // هـ and ه stand for the object, which the English already says: "(ل هـ something to someone)" → "(ل something to someone)"
-  .replace(/(<[a-z][^>]*>)?([\u0600-\u06FF][\u0600-\u06FF ]*?)(<\/[a-z]+>)?(\s+)(?=something|someone)/g, (m, open = '', ar, close = '', gap) => {
-    if (!open !== !close) return m;
-    const kept = ar.trim().split(/\s+/).filter(w => !/^(هـ|ه)$/.test(w)).join(' ');
-    return kept ? `${open}${kept}${close}${gap}` : '';
-  })
+  .replace(/(^|[^\u0600-\u06FF])الى(?![\u0600-\u06FF])/g, '$1إلى')
+  .replace(/([(,\s])A (?=something|someone)/g, '$1هـ ') // a scan slip for هـ
+  .replace(OBJECT_NOTE, objectNote)
   .replace(/\bpassive ([a-z‘’\u0100-\u1EFF]+[aā])(?= )/g, 'passive <span class="tr">$1</span>')
+  .replace(PREP_NOTE, (m, ar, en) => `<span class="obj">(${ar} “${en}”)</span>`)
   .replace(/\((?=(?:[^()<>]|<[^>]*>)*(?:something|someone|oneself))(?:[^()<>]|<[^>]*>){1,240}\)/g, m => `<span class="obj">${m}</span>`);

@@ -402,7 +402,7 @@ export const BUCKETS = [
   {
     id: 'fem-dual',
     title: 'Feminine & dual endings',
-    arTitle: 'التأنيث والمثنى',
+    arTitle: 'التَّأْنِيثُ وَالْمُثَنَّى',
     explanation: 'Dual -ā / -tā (كَتَبَا / كَتَبَتَا) and feminine plural -na (يَكْتُبْنَ / كَتَبْنَ) put the subject\'s number and gender on the end of the verb. The fem. pl. -na never drops; the dual -āni drops its ن after لَنْ / لَمْ (لَنْ يَكْتُبَا).',
     paradigm: [
       { ar: 'كَتَبَتْ', en: 'she wrote (3f.sg.)' },
@@ -415,7 +415,7 @@ export const BUCKETS = [
   {
     id: 'fem-2sg',
     title: 'Addressing a woman',
-    arTitle: 'ياء المخاطبة',
+    arTitle: 'يَاءُ الْمُخَاطَبَةِ',
     explanation: 'Speaking to one woman: past -ti (كَتَبْتِ), present -īna (تَكْتُبِينَ), imperative -ī (اُكْتُبِي). The ي is the subject, not an object pronoun. The ن of -īna drops after لَنْ / لَمْ (لَمْ تَكْتُبِي).',
     paradigm: [
       { ar: 'كَتَبْتِ', en: 'you (f.sg.) wrote' },
@@ -428,7 +428,7 @@ export const BUCKETS = [
   {
     id: 'passive',
     title: 'Passive voice',
-    arTitle: 'المبني للمجهول',
+    arTitle: 'الْمَبْنِيُّ لِلْمَجْهُولِ',
     explanation: 'Past passive has u–i (فُعِلَ), present passive u–a (يُفْعَلُ). The doer is dropped and the object becomes the subject (نائب الفاعل).',
     paradigm: [
       { ar: 'كُتِبَ', en: 'it was written (past passive)' },
@@ -441,7 +441,7 @@ export const BUCKETS = [
   {
     id: 'hollow',
     title: 'Hollow verbs',
-    arTitle: 'الأجوف',
+    arTitle: 'الْأَجْوَفُ',
     explanation: 'In Form I (and IV, VII, VIII, X) a middle و or ي becomes a long vowel (قَالَ، يَقُولُ), shortens when the next letter has sukūn (قُلْتُ، لَمْ يَقُلْ), and becomes ī in the past passive (قِيلَ). In Forms II, III, V and VI it stays a normal consonant (قَوَّمَ).',
     paradigm: [
       { ar: 'قَالَ / قُلْتُ', en: 'he said / I said' },
@@ -454,7 +454,7 @@ export const BUCKETS = [
   {
     id: 'defective',
     title: 'Defective verbs',
-    arTitle: 'الناقص',
+    arTitle: 'النَّاقِصُ',
     explanation: 'A final و or ي shows up before vowels, is cut short in the jussive and imperative (ادْعُ، لَمْ يَدْعُ), and merges with the plural ending (يَدْعُونَ).',
     paradigm: [
       { ar: 'دَعَا / يَدْعُو', en: 'he called / calls' },
@@ -467,7 +467,7 @@ export const BUCKETS = [
   {
     id: 'assimilated',
     title: 'Assimilated verbs',
-    arTitle: 'المثال',
+    arTitle: 'الْمِثَالُ',
     explanation: 'In Form I, an initial و usually drops in the active present of the يَفْعِلُ type (وَجَدَ → يَجِدُ، وَعَدَ → يَعِدُ) but stays in verbs like وَجِلَ → يَوْجَلُ and in the passive (يُوجَدُ). Initial ي stays (يَسَرَ → يَيْسِرُ).',
     paradigm: [
       { ar: 'وَجَدَ / يَجِدُ', en: 'he found / finds' },
@@ -479,7 +479,7 @@ export const BUCKETS = [
   {
     id: 'doubled',
     title: 'Doubled (geminate) verbs',
-    arTitle: 'المضاعف',
+    arTitle: 'الْمُضَاعَفُ',
     explanation: 'When the 2nd and 3rd radicals are the same, they merge with a shadda (مَرَّ) and come apart before a consonant suffix (مَرَرْتُ).',
     paradigm: [
       { ar: 'مَرَّ / مَرَرْتُ', en: 'he passed / I passed' },
@@ -503,7 +503,7 @@ export const BUCKETS = [
   {
     id: 'form-v-x',
     title: 'Derived Forms V–X',
-    arTitle: 'تَفَعَّلَ إلى اسْتَفْعَلَ',
+    arTitle: 'تَفَعَّلَ إِلَى اسْتَفْعَلَ',
     explanation: 'Reflexive, reciprocal and "seeking" patterns built with تَـ، انْـ، ـتَـ، اسْتَـ. In Form VIII the infixed ت assimilates after some letters (اتَّخَذَ، اصْطَبَرَ، ازْدَادَ، ادَّعَى).',
     paradigm: [
       { ar: 'تَقَدَّمَ', en: 'Form V (came forward)' },
@@ -515,7 +515,7 @@ export const BUCKETS = [
   {
     id: 'imperative',
     title: 'Imperative commands',
-    arTitle: 'فعل الأمر',
+    arTitle: 'فِعْلُ الْأَمْرِ',
     explanation: 'Take the jussive and drop the prefix. If what remains starts with sukūn, add a connecting hamza (همزة الوصل) with ḍamma or kasra: اُكْتُبْ، اِجْلِسْ، اِسْتَغْفِرْ. Form IV brings back its own أَ (أَكْرِمْ، أَفْتُونَا), and hollow verbs need no hamza (قُلْ).',
     paradigm: [
       { ar: 'اُكْتُبْ / اُكْتُبُوا', en: 'write! (m.sg. / m.pl.)' },
@@ -527,7 +527,7 @@ export const BUCKETS = [
   {
     id: 'jussive-subj',
     title: 'Jussive & subjunctive endings',
-    arTitle: 'المجزوم والمنصوب',
+    arTitle: 'الْمَجْزُومُ وَالْمَنْصُوبُ',
     explanation: 'Jussive (after لَمْ، لَمَّا، the command لْـ، prohibitive لَا، conditional إِنْ): final ـُ becomes sukūn, the ن of ـونَ/ـانِ/ـينَ drops, and weak stems shorten (لَمْ يَقُلْ، لَمْ يَدْعُ). Subjunctive (after أَنْ، لَنْ، كَيْ، لِـ "so that"، حَتَّى): final ـُ becomes fatḥa and the ن drops, but weak stems stay long (لَنْ يَقُولَ، أَنْ يَدْعُوَ).',
     paradigm: [
       { ar: 'لِيَقْرَأَ', en: 'so that he reads (subjunctive)' },
@@ -540,7 +540,7 @@ export const BUCKETS = [
   {
     id: 'attached-pron',
     title: 'Attached pronouns',
-    arTitle: 'الضمائر المتصلة',
+    arTitle: 'الضَّمَائِرُ الْمُتَّصِلَةُ',
     explanation: 'Object pronouns on verbs (رَحِمَكُمْ "had mercy on you") and possessive pronouns on nouns (دَفْعِهَا "repelling it") hang off the end of a familiar stem. Subject endings like ـتُ، ـنَا "we", ـوا and the ي of تَكْتُبِينَ are not attached object pronouns.',
     paradigm: [
       { ar: 'دَفْعِهَا', en: 'repelling it/her (ـهَا)' },
@@ -552,7 +552,7 @@ export const BUCKETS = [
   {
     id: 'proclitics',
     title: 'Prefixed particles (لِ / بِ / كَ / فَ)',
-    arTitle: 'السوابق (حروف المعاني المتصلة)',
+    arTitle: 'السَّوَابِقُ',
     explanation: 'One-letter particles join the next word: بِـ by/with, كَـ like, سَـ will, فَـ / وَ so/and, لِـ for/belonging to (on nouns) or so that (before a subjunctive verb). After فَ / وَ a sukūn-ed لْـ is the command lām: "let him…" + jussive (فَلْيَكْتُبْ). لَـ with fatḥa is emphatic (لَقَدْ، لَيَقُولُنَّ).',
     paradigm: [
       { ar: 'لِيَقْرَأَ', en: 'لِ + يَقْرَأَ (so that he reads)' },
