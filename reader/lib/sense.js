@@ -287,7 +287,11 @@ export function chooseSense(words, j) {
 /** chooseSense, loading the Hans Wehr chunks it needs first. */
 export async function senseFor(words, j) {
   const r = words[j]?.reading;
-  const e0 = r && entryFor(r);
+  if (!r) return null;
+  // entry texts arrive per chunk, so load the root's chunk before choosing an entry
+  const first = (r.hw || []).map(id => state.byId?.get(id)?.[4] ?? id);
+  if (first.length) await loadHw(first.slice(0, 2)).catch(() => {});
+  const e0 = entryFor(r);
   if (e0) await loadHw([e0.root ?? state.byId.get(e0.id)?.[4] ?? e0.id]).catch(() => {});
   let c = chooseSense(words, j);
   if (c?.needs != null) { await loadHw([c.needs]).catch(() => {}); c = chooseSense(words, j); }

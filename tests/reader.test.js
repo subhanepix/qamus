@@ -72,3 +72,25 @@ test('iʿrāb text for a verse names the hidden subject and the fronted khabar',
   const dac = analyzeText('دَعِ الأَيَّامَ تَفْعَلُ مَا تَشَاءُ').sentences[0].words[0];
   assert.match(dac.iarab, /أنت/);
 });
+
+test('meaning follows the preposition and context', async () => {
+  const { senseFor, shortGloss } = await import('../reader/lib/sense.js');
+  const meaningOf = async (text, j) => {
+    const words = analyzeText(text).sentences[0].words;
+    return shortGloss((await senseFor(words, j))?.sense?.en || '', 3);
+  };
+  assert.match(await meaningOf('ذَهَبَ الرَجُلُ إِلى السوقِ', 0), /\bgo\b/);
+  assert.match(await meaningOf('ذَهَبَ السَيلُ بِالبَيتِ', 0), /carry/);
+  assert.match(await meaningOf('رَغِبَ في العِلمِ', 0), /desire|wish|crave/);
+  assert.match(await meaningOf('رَغِبَ عَنِ الدُنيا', 0), /prefer|averse|dislike|without/);
+});
+
+test('OCR clean-up suggests dot-swapped words but changes nothing by itself', async () => {
+  const { fixOcrText, fixWord } = await import('../reader/lib/ocrfix.js');
+  assert.equal(fixWord('نفسا'), null);
+  assert.equal(fixWord('تفساً')?.to, 'نفساً');
+  const r = fixOcrText('وطب تفساً إذا حكم القضاء');
+  assert.equal(r.text, 'وطب تفساً إذا حكم القضاء');
+  assert.deepEqual(r.changes.map(c => c.to), ['نفساً']);
+  assert.equal(fixOcrText('وطب تفساً', { apply: true }).text, 'وطب نفساً');
+});

@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 rm -rf dist && mkdir dist
 cp index.html style.css app.js engine.js particles.js tour.js merge.js sync.js sw.js manifest.webmanifest icon-512.png dist/
 cp -R data dist/data
+# Qāriʾ, the deterministic reader, lives at /reader/ and shares engine.js and data/
+cp -R reader dist/reader
 # every file sw.js caches up front must be in dist/
 node -e "
 const fs = require('fs');
