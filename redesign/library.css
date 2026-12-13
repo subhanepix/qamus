@@ -85,7 +85,7 @@
 /* ---------- Vocabulary ---------- */
 .back-link { display: flex; width: fit-content; align-items: center; gap: 3px; height: 18px; margin: -20px 0 2px -4px; color: var(--ink-3); } /* above the title without moving it */
 .back-link svg { width: 14px; height: 14px; }
-.folder-row { min-height: 48px; padding-top: 0; padding-bottom: 0; grid-template-columns: 17px minmax(0, 1fr) 110px 76px 92px; padding-left: calc(var(--sp-3) + var(--depth, 0) * 26px); }
+.folder-row { min-height: 48px; padding-top: 0; padding-bottom: 0; grid-template-columns: 17px minmax(0, 1fr) 110px 76px 92px; padding-left: calc(var(--sp-3) + var(--depth, 0) * (17px + var(--sp-4))); }
 .folder-row > svg { color: var(--ink-3); }
 .folder-row .row-main { white-space: nowrap; }
 .folder-row .row-meta { text-align: right; }
@@ -93,9 +93,11 @@
 .folder-state { justify-content: flex-end; }
 .nf-form { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-4); }
 .sub-title { margin: var(--sp-8) 0 var(--sp-2); }
-.v-row { grid-template-columns: var(--word-col) minmax(0, 1fr) auto 84px; min-height: 64px; }
+.v-row { --root-col: 64px; grid-template-columns: var(--word-col) minmax(0, 1fr) var(--root-col) 84px; min-height: 64px; }
+.vocab-list.paths .v-row { --root-col: auto; }
+.v-row .row-meta { text-align: right; }
 /* The tick box gets its own column inside the row */
-.v-row.selecting { grid-template-columns: 16px var(--word-col) minmax(0, 1fr) auto 84px; cursor: default; }
+.v-row.selecting { grid-template-columns: 16px var(--word-col) minmax(0, 1fr) var(--root-col) 84px; cursor: default; }
 .v-row.selecting input { pointer-events: none; }
 .v-row .row-meta .ar { font-size: 18px; }
 .col:has(> .select-dock) { min-height: 100%; display: flex; flex-direction: column; padding-bottom: var(--sp-5); }
@@ -103,7 +105,7 @@
 .v-gloss { white-space: nowrap; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; }
 .v-row:has(.v-ctx) { min-height: 88px; align-items: baseline; padding-top: 12px; }
 .v-row:has(.v-ctx) > .row-acts { align-self: center; }
-.v-row:has(.v-ctx) > input { align-self: start; margin-top: 15px; }
+.v-row:has(.v-ctx) > input { align-self: start; margin-top: 12px; }
 .v-ctx { margin-top: 6px; font-family: var(--ar); font-size: var(--ar-ui); line-height: 1.7; color: var(--ink-2); white-space: nowrap; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .v-ctx mark { background: none; color: var(--ink-1); }
 .v-row .tag { justify-content: flex-end; }

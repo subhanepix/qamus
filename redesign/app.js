@@ -1445,7 +1445,7 @@ function renderGrammarTray() {
     const off = /11434|ollama|econnrefused|could not connect|offline/i.test(a.error);
     return show(
       bar({ note: shut ? `<b>${!off ? 'Grammar help couldn’t run' : /11434|ollama/i.test(a.error) ? 'Grammar help needs Ollama, and it isn’t running' : 'The grammar model isn’t answering'}</b>` : '', right: !shut ? '' : native() && /11434|ollama/i.test(a.error) ? '<button type="button" class="btn sm" data-act="open-ollama">Start Ollama</button>' : '<button type="button" class="btn sm" data-act="analyze">Try again</button>' }),
-      `<div class="gt-error" role="alert"><p>${!off ? 'Grammar help couldn’t run this time.' : /11434|ollama/i.test(a.error) ? 'Grammar help needs Ollama, the app that runs the model on your Mac. Start it, then try again.' : 'Grammar help needs its model, and it isn’t answering. Wait a moment, then try again.'} Dictionary lookups still work.</p><div class="toolbar">${native() && /11434|ollama/i.test(a.error) ? '<button type="button" class="btn sm" data-act="open-ollama">Start Ollama</button><button type="button" class="btn ghost sm" data-act="analyze">Try again</button>' : '<button type="button" class="btn sm" data-act="analyze">Try again</button>'}${native() ? '<button type="button" class="btn ghost sm" data-act="choose-engine">Choose another model</button>' : ''}</div><details><summary>${ICON.next}Details</summary><p class="muted small">${esc(a.error)}</p></details></div>`,
+      `<div class="gt-error" role="alert"><p>${!off ? 'Grammar help couldn’t run this time.' : /11434|ollama/i.test(a.error) ? 'Grammar help needs Ollama, the app that runs the model on your Mac, and it isn’t running.' : 'Grammar help needs its model, and it isn’t answering. Wait a moment, then try again.'} Dictionary lookups still work.</p><div class="toolbar">${native() && /11434|ollama/i.test(a.error) ? '<button type="button" class="btn sm" data-act="open-ollama">Start Ollama</button><button type="button" class="btn ghost sm" data-act="analyze">Try again</button>' : '<button type="button" class="btn sm" data-act="analyze">Try again</button>'}${native() ? '<button type="button" class="btn ghost sm" data-act="choose-engine">Choose another model</button>' : ''}</div><details><summary>${ICON.next}Details</summary><p class="muted small">${esc(a.error)}</p></details></div>`,
     );
   }
 
@@ -1553,7 +1553,7 @@ function phraseHtml(x, tr, head) {
   const asHead = tr && bareHead && vowelWord(head, tr);
   if (!n) {
     // No reading printed. The entry's own word is still known, alone or behind the article.
-    if (!asHead || /</.test(tr)) return [first.length > 1 ? `<span class="ar" lang="ar">${vowelSmall(first).join(' ')}</span>` : ar.trim(), rest];
+    if (!asHead || /</.test(tr)) { const seen = vowelSmall(first), by = first.length > 1 ? sayPhrase(seen) : ''; return [first.length > 1 ? `<span class="ar" lang="ar">${seen.join(' ')}</span>${by ? ` <span class="tr">${by}</span>` : ''}` : ar.trim(), rest]; }
     if (first.length === 1 && first[0] === `ال${head}`) { const sun = /^[tṯdḏrzsšṣḍṭẓnl]/.test(tr), t = `a${sun ? tr[0] : 'l'}-${tr}`; return [`<span class="ar" lang="ar">${vowelPhrase(first, [t])}</span> <span class="tr">${t}</span>`, rest]; }
     if (first[0] === head) first[0] = asHead;
     const said = vowelSmall(first), tr2 = sayPhrase(said);
@@ -1611,7 +1611,7 @@ function splitAnswer(a) {
 function answerHtml(a, { lead, full, sameHead, hasSave }) {
   const [forms, html] = splitAnswer(a);
   // "عن from someone" stays on one line: a preposition left alone at the end of a line says nothing.
-  const body = sensesHtml(spellOut(html).replace(/([\u0600-\u06FF](?:<\/[a-z]+>)?) (?=(?:from|to|with|on|in|for|at|by|of) (?:some|one)|“)/g, '$1\u00A0'), { tr: a.tr, head: a.head, full });
+  const body = sensesHtml(spellOut(html).replace(/([\u0600-\u06FF](?:<\/[a-z]+>)?) (?=(?:from|to|with|on|in|for|at|by|of) (?:some|one)|“)/g, '$1\u00A0'), { tr: a.tr, head: a.head, full }).replace(/\bKoran(ic)?\b/g, 'Qur’an$1'); // one spelling throughout
   const n = (body.match(/<li>/g) || []).length;
   const tr = a.tr || (a.source === 'form' ? translit(a.head) : '');
   const long = !full && (n > SENSES_SHOWN || (!n && plain(a.html).length > 320));
@@ -1663,13 +1663,13 @@ function entryHtml(m, { full, highlightForm = '' }) {
     if (m.tr && !isRoot) facts.push(`<span class="hw-tr">${esc(m.tr)}</span>`);
     const lead0 = m.answers[0], leadKind = full && !isRoot && lead0?.head === m.word ? wordKind(lead0) || lead0.label : '';
     if (leadKind) facts.push(`<span${lead0.label ? ` title="${esc(lead0.label)}"` : ''}>${esc(leadKind)}</span>`);
-    if (!isRoot) for (const r of m.roots) facts.push(`<button type="button" class="fact-root" data-q="${esc(r.letters)}" title="Open the root">Root <span class="ar" lang="ar">${esc(r.letters)}</span>${ICON.next}</button>${r.quran ? `<span class="fact-n" title="Every word from this root, counted together">${full ? 'Root occurs ' : ''}${r.quran}× in the Qur’an</span>` : ''}`);
+    if (!isRoot) for (const r of m.roots) facts.push(`<button type="button" class="fact-root" data-q="${esc(r.letters)}" title="Open the root">Root <span class="ar" lang="ar">${esc(r.letters)}</span>${r.quran ? `<span class="fact-n" title="Every word from this root, counted together">(${r.quran}× in the Qur’an)</span>` : ''}${full ? ICON.next : ''}</button>`);
     // The first answer below already says "Verb, Form IV"; saying it twice costs the header a line.
     const formSaid = !full && rf?.formInfo && m.answers[0] && wordKind(m.answers[0]) === `Verb, Form ${rf.formInfo.roman}`;
     if (rf?.formInfo && !isGated && !formSaid) facts.push(`<span title="${esc(rf.formInfo.sense || '')}">Form ${esc(rf.formInfo.roman)} <span class="ar" lang="ar">${esc(rf.formInfo.wazn)}</span></span>`);
     if (isRoot && m.roots[0].quran) facts.push(`<span>${m.roots[0].quran}× in the Qur’an</span>`);
     if (m.sources.particles?.[0]) facts.push(`<span class="ar" lang="ar">${esc(m.sources.particles[0].arCat)}</span>`);
-    if (prof?.badge && (full || !m.roots[0]?.quran) && prof.tone !== 'muted' && !/qur/i.test(prof.badge)) facts.push(`<span title="${esc(prof.guidance || '')}">${esc({ Core: 'Core word', 'Multi-sense': 'Many senses', Uncommon: 'Uncommon word' }[prof.badge] || prof.badge)}</span>`);
+    if (prof?.badge && (full || !m.roots[0]?.quran) && prof.tone !== 'muted' && !/qur/i.test(prof.badge)) facts.push(`<span title="${esc(prof.guidance || '')}">${esc({ Core: `Core ${isRoot ? 'root' : 'word'}`, 'Multi-sense': 'Many senses', Uncommon: `Uncommon ${isRoot ? 'root' : 'word'}` }[prof.badge] || prof.badge)}</span>`);
     if (m.exactHarakat) facts.push('<span>Vowels match</span>');
     if (prof?.isSticky) facts.push(`<span title="You keep coming back to this word">Looked up ${prof.lookups}×</span>`);
   }
@@ -1716,7 +1716,7 @@ function entryHtml(m, { full, highlightForm = '' }) {
     </section>`);
   }
 
-  if (full && open) parts.push(entryFormsMapHtml(m, highlightForm || (isRoot ? 'I' : '')));
+  if (full && open) parts.push(entryFormsMapHtml(m, highlightForm));
   if (open && rf && rf.familyChips.length > 1) {
     const stat = [rf.knownCount ? `${rf.knownCount} saved` : '', plural(rf.totalDerivatives, 'derivative')].filter(Boolean).join(', ');
     parts.push(`<section class="block"><h3 class="block-title">Same root<span>${stat}</span></h3>
@@ -1803,7 +1803,7 @@ function englishHtml(m) {
     const at = all.findIndex(has);
     if (at < 1 || idiom(e) || all.slice(0, at + 1).some(x => /^(?:I{2,3}|IV|VI{0,3}|IX|X)\s*\(/.test(x))) return '';
     const first = all[0].replace(/^[-\s]+/, '').split(/,\s+/).slice(0, 3).join(', ');
-    return /^[a-z][a-z ,'’-]{2,58}$/i.test(first) ? `<span class="en-main">; also ${esc(first)}</span>` : '';
+    return /^[a-z][a-z ,'’-]{2,58}$/i.test(first) ? `<span class="en-main">; also ${esc(spellOut(first))}</span>` : '';
   };
   const list = m.english.map((e, i) => [i + 3 * Math.max(0, [...norm(e[1])].length - 4) + (idiom(e) ? 100 : 0), e]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   return `<header class="hw-head"><h2 class="hw-word">${esc(m.query)}</h2></header>
@@ -2039,7 +2039,7 @@ function entryFormsMapHtml(m, highlightForm = '') {
   if (r && !rows.some(f => f.roman === 'I')) rows.unshift({ roman: 'I', arabic: r[1], show: vowelFormI(r[1], r[6]), wazn: VERB_PATTERNS.I?.wazn || '', sense: VERB_PATTERNS.I?.sense || '', gloss: plain(formICut(r)), tr: r[6], active: highlightForm.toUpperCase() === 'I' });
   return `<section class="block"><h3 class="block-title">Verb forms</h3><div class="list forms-list">
     <div class="list-head form-row" aria-hidden="true"><span></span><span>Verb</span><span>Meaning</span><span>Pattern</span></div>
-    ${rows.map(f => `<button type="button" class="row form-row${f.active ? ' picked' : ''}" data-q="${esc(f.arabic || m.word)}">
+    ${rows.map(f => `<button type="button" class="row form-row${f.active && highlightForm ? ' picked' : ''}" data-q="${esc(f.arabic || m.word)}">
       <span class="rom">${esc(f.roman)}</span><span class="row-ar" lang="ar">${esc(f.show || f.arabic)}</span><span class="row-main">${mixAr(senseLine(f.html ? plain(f.html) : f.gloss || '', f.tr || '', 46) || f.sense)}</span><span class="row-meta"><span class="ar" lang="ar">${esc(f.wazn)}</span></span>
     </button>`).join('')}</div></section>`;
 }
@@ -3164,11 +3164,12 @@ function renderComposer(editing = null) {
   const draft = editing ? null : (() => { try { return JSON.parse(lsGet(DRAFT_KEY) || 'null'); } catch { return null; } })();
   const val = editing || draft || {};
   setBar(editing ? 'Edit text' : 'New text', '', `<button type="button" class="btn ghost" data-act="cancel-compose">Cancel</button>
-    <button type="button" class="btn primary" id="c-submit" data-act="${editing ? 'save-edit' : 'create-text'}" ${editing ? `data-id="${editing.id}"` : ''} title="${editing ? 'Save' : 'Start reading'} (⌘↵)">${editing ? 'Save' : 'Start reading'}</button>`);
+    <button type="button" class="btn primary" id="c-submit" data-act="${editing ? 'save-edit' : 'create-text'}" ${editing ? `data-id="${editing.id}"` : ''} title="${editing ? 'Save' : 'Start reading'} (⌘↵)">${editing ? 'Save' : 'Start reading'} <kbd>⌘↵</kbd></button>`);
   view.innerHTML = `<div class="col narrow composer">
     <input type="text" id="c-title" aria-label="Title" placeholder="Title (optional)" value="${esc(val.title || '')}" dir="auto">
     <div class="paste"><textarea id="c-body" rows="1" aria-label="Arabic text" placeholder="الصق النص العربي هنا" lang="ar" dir="rtl" spellcheck="false">${esc(val.body || '')}</textarea>
-      <p class="paste-tip">Paste or type Arabic text. Every word becomes clickable.</p></div>
+    </div>
+    <p class="paste-tip">Paste or type Arabic text. Every word becomes clickable.</p>
     <div class="composer-tips" id="c-tips">${native() ? '<p><span>Have a picture of the page? Copy it, and Qamus reads the text from it.</span><button type="button" class="btn sm" data-act="paste-scan">Paste picture <kbd>⇧⌘V</kbd></button></p><p><span>Have the whole book as a PDF? Import it and read it page by page.</span><button type="button" class="btn sm" data-act="import-book">Import PDF <kbd>⌘O</kbd></button></p>' : ''}</div>
     <p class="composer-note" id="c-count"></p>
   </div>`;
@@ -3223,6 +3224,8 @@ function renderEntry(q) {
   const pref = hlForm ? $('details.src[data-src="forms"]', view) : null;
   const first = pref || $('details.src[data-src="hw"]', view) || $('details.src', view);
   if (first) first.open = true;
+  const lane = route().params?.get('src') === 'lane' && $('details.src[data-src="lane"]', view);
+  if (lane) { lane.open = true; fillSource(lane); requestAnimationFrame(() => lane.scrollIntoView({ block: 'start' })); }
 }
 
 // ---------- Vocab: folders, like alqamus.pages.dev (synced with live QamusStore) ----------
@@ -3314,7 +3317,7 @@ function fitSentences() {
 
 function cardListHtml(list, T, { showFolder = false, select = false } = {}) {
   queueMicrotask(fitSentences); // once the list is on the page
-  return `<div class="list vocab-list">${list.map(c => {
+  return `<div class="list vocab-list${showFolder ? ' paths' : ''}">${list.map(c => {
     const st = cardState(c, T), from = c.ctx ? { text: c.ctx, w: c.w } : sentenceFor(c);
     const picked = select && vocabUi.picked.has(c.id);
     return `<div class="row v-row${select ? ' selecting' : ''}${picked ? ' picked' : ''}" ${select ? `data-pick="${esc(c.id)}" role="checkbox" aria-checked="${picked}"` : `data-go="#/entry/${encodeURIComponent(c.head)}" role="link"`} tabindex="0">
@@ -3477,7 +3480,7 @@ function renderReview() {
       : folder && T.paused(scope) ? ['Reviews are paused', 'You paused this folder on the Qamus website.']
       : pool.length ? ['Nothing to review', 'Every card is scheduled for later.']
       : folder ? ['This folder is empty', 'Move words here, or save new ones while you read.']
-      : ['No cards yet', 'Save a word while you read and it comes back here, just before you would forget it.'];
+      : ['No cards yet', `${db.texts.length ? 'Save words as you read.' : 'Add a text and save words as you read.'} Each one comes back here, just before you would forget it.`];
     // After a session this is a full stop in the middle of the page. Otherwise it is an ordinary page with nothing on it.
     const ended = !!session.reviewed || !!folder;
     view.innerHTML = `<div class="col${ended ? ' narrow' : ''}">${ended ? '' : pageHead('Review')}${emptyState(session.reviewed ? ICON.check : ICON.review, head, `${body}${next ? ` The next one is due ${dueLabel(next)}.` : ''}`,
@@ -3493,7 +3496,7 @@ function renderReview() {
       `<button type="button" class="grade${g === 3 ? ' primary' : ''}" data-grade="${g}"><b>${l}</b><span>${whenLabel(preview(card, g))}</span><kbd>${g}${g === 3 ? ` ${ICON.ret}` : ''}</kbd></button>`).join('')}</div>` : flipBtn}</div>
   </div>`;
 }
-const drillTop = (pct, note, extra = '') => `<div class="drill-top"><span class="track" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="muted small num" style="min-width:${(note.split(' of ')[1] || '').length * 2 + 3}ch">${note}</span>${extra}</div>`;
+const drillTop = (pct, note, extra = '') => `<div class="drill-top"><span class="track" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="muted small num" >${note}</span>${extra}</div>`;
 
 // ---------- Learn (Weak-Spot Training: Root Essence, Ṣarf Patterns, Tashkīl in Context) ----------
 let learnUi = { mode: 'mixed', atlasFilter: 'all' };
@@ -3629,7 +3632,7 @@ function finishLearnItem() {
 }
 
 // One answer button for every quiz. Once answered, the right one and your pick stay marked.
-const clearOfKaf = t => String(t).replace(/([بتثنيئسشصضطظعغفقلمهحجخ][\u064B-\u0652]+)(?=ك)/g, '$1ـ'); // a short join, so the kaf's stroke doesn't cover the vowel you are asked about
+const clearOfKaf = t => String(t).replace(/([بتثنيئسشصضطظعغفقلمهحجخ][\u064B-\u0652]+)(?=ك)/g, '$1ــ'); // a short join, so the kaf's stroke doesn't cover the vowel you are asked about
 const choiceBtn = (i, label, attrs, { ar = false, state: st = '', off = false } = {}) =>
   `<button type="button" class="choice${st ? ' ' + st : ''}" ${attrs} ${off ? 'disabled' : ''}><kbd>${i + 1}</kbd><span${ar ? ' class="ar" lang="ar"' : ''}>${esc(ar ? clearOfKaf(label) : label)}</span>${st === 'right' ? ICON.check : st === 'wrong' ? ICON.close : ''}</button>`;
 const pickList = (choices, correct, { ar = false } = {}) => {
@@ -3639,7 +3642,7 @@ const pickList = (choices, correct, { ar = false } = {}) => {
 const cap = t => String(t || '').replace(/^\p{Ll}/u, c => c.toUpperCase()).replace(/\.$/, '');
 // Guessing teaches the scheduler the wrong thing, so there is always a way to say "I don't know".
 const unsureBtn = '<button type="button" class="btn lg" data-act="drill-pick" data-choice="" data-unsure>Not sure, show me <kbd>0</kbd></button>';
-const flagBtn = enc => (enc ? `<button type="button" class="btn ghost sm" data-act="drill-flag" data-enc="${esc(enc)}" title="The app got this example wrong. Leave it out of Learn">${ICON.flag}Report example</button>` : '');
+const flagBtn = enc => (enc ? `<button type="button" class="btn ghost sm" data-act="drill-flag" data-enc="${esc(enc)}" title="The app got this example wrong. Leave it out of Learn">${ICON.flag}Leave out</button>` : '');
 const arSpan = w => `<span class="ar" lang="ar">${esc(w)}</span>`;
 
 function decodeBody(it) {
@@ -3664,7 +3667,7 @@ function decodeBody(it) {
     <p class="d-word" lang="ar">${esc(it.word)}</p>
     <p class="d-sub">${[it.translit ? `<span>${esc(it.translit)}</span>` : '', finished ? '' : `<span>${it.kind === 'verb' ? 'Verb' : 'Noun or adjective'}</span>`, it.inTexts ? '<span>In your texts</span>' : ''].filter(Boolean).join('')}</p>
     <ol class="dc-steps">
-      ${part('root', 'Root', it.stage !== 'solo' || ans.root !== undefined, `${arSpan(it.letters)}${core ? `<span class="muted">${mixAr(cap(clip(core, 140)))}</span>` : ''}`, 'What is its root?')}
+      ${part('root', 'Root', it.stage !== 'solo' || ans.root !== undefined, `${arSpan(it.letters)}${core ? `<span class="muted">${mixAr(clip(core, 140).replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase()).replace(/\.$/, ''))}</span>` : ''}`, 'What is its root?')}
       ${part('pattern', 'Pattern', it.stage === 'worked' || ans.pattern !== undefined, `${arSpan(it.pattern.wazn)}<span class="muted">Often ${esc(it.pattern.tendency)}</span>`, 'Which pattern is it built on?')}
       ${part('meaning', 'Meaning', finished, `<strong class="dc-mean">${esc(it.gloss)}</strong>`, 'So what does it mean?')}
     </ol>
@@ -3809,7 +3812,7 @@ function sparkline(points, w = 132, h = 32) {
   if (points.length < 4) return ''; // two or three days make a dash, not a trend
   const lo = Math.min(...points, 90) - 2, y = v => (h - 2) - ((v - lo) / (100 - lo)) * (h - 4);
   const d = points.map((v, i) => `${i ? 'L' : 'M'}${((i / (points.length - 1)) * w).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="How this estimate has moved over 30 days; the dashed line is 98%"><line x1="0" x2="${w}" y1="${y(98).toFixed(1)}" y2="${y(98).toFixed(1)}"/><path d="${d}"/></svg><span class="spark-note"><span>Last 30 days</span><span><svg viewBox="0 0 15 2" width="15" height="2" aria-hidden="true"><line x1="0" x2="15" y1="1" y2="1"/></svg>98%</span></span>`;
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="How this estimate has moved over 30 days; the dashed line is 98%"><line x1="0" x2="${w}" y1="${y(98).toFixed(1)}" y2="${y(98).toFixed(1)}"/><path d="${d}"/><circle cx="${w - 2.5}" cy="${y(points.at(-1)).toFixed(1)}" r="2.5"/></svg><span class="spark-note"><span>${points.at(-1)}% now</span><span><svg viewBox="0 0 15 2" width="15" height="2" aria-hidden="true"><line x1="0" x2="15" y1="1" y2="1"/></svg>98%</span></span>`;
 }
 
 function coverageHeroHtml() {
@@ -3885,15 +3888,16 @@ function renderLearn() {
   const goal = weeklyProgress();
   const start = `<section class="learn-start">
     <div class="seg" role="group" aria-label="What to practise">${modes.map(([m, l]) => `<button type="button" aria-pressed="${learnUi.mode === m}" data-act="learn-mode" data-mode="${m}">${l}</button>`).join('')}</div>
-    <div class="learn-go">${n ? `<button type="button" class="btn primary lg" data-act="learn-start">Start <kbd aria-label="Return">${ICON.ret}</kbd></button><span class="muted small">${plural(n, 'item')}${dueN && learnUi.mode === 'mixed' ? `, ${Math.min(dueN, n)} due` : ''}</span>${goal.on ? `<span class="muted small learn-goal" title="Practice sessions this week. Resets on Monday. Missing a day costs nothing">${goal.met ? 'Weekly goal met' : `${Math.min(goal.done, goal.size)} of ${goal.size} sessions`}</span>` : ''}` : `<span class="muted">${learnUi.mode === 'mixed' ? 'Nothing to practise yet. Look up a few more words as you read.' : 'Nothing of this kind yet. Try Mixed.'}</span>`}</div>
+    <div class="learn-go">${n ? `<button type="button" class="btn primary lg" data-act="learn-start">Start <kbd aria-label="Return">${ICON.ret}</kbd></button><span class="muted small">${plural(n, 'item')}${dueN && learnUi.mode === 'mixed' ? `<span class="wide">, ${Math.min(dueN, n)} due</span>` : ''}</span>${goal.on ? `<span class="muted small learn-goal" title="Practice sessions this week. Resets on Monday. Missing a day costs nothing">${goal.met ? 'Weekly goal met' : `${Math.min(goal.done, goal.size)} of ${goal.size} sessions this week`}</span>` : ''}` : `<span class="muted">${learnUi.mode === 'mixed' ? 'Nothing to practise yet. Look up a few more words as you read.' : 'Nothing of this kind yet. Try Mixed.'}</span>`}</div>
   </section>`;
 
   const sec = (title, note, body, extra = '') => `<section class="sec"><div class="sec-head"><h3 class="sec-title">${title}</h3>${extra}</div>${note ? `<p class="sec-note">${note}</p>` : ''}<div class="list">${body}</div></section>`;
   // "he/it + trade" is how the analyser glues a word's parts together; the root's own meaning reads better than that.
   const eqGloss = d => cleanGloss((/ \+ /.test(d.gloss || '') && d.rootCore?.replace(/^[IVX]+ /, '')) || d.gloss || d.rootCore || '').replace(/\bo\.s\./g, 'oneself').replace(/…$|\.{3}$/, '');
+  const openPair = w => String(w).replace(/^([يتنب]ُ)(?=[يتنبث]َ)/, '$1ـ'); // damma then fatha on two short letters print on top of each other
   const eqRow = (d, tag, cls) => `<button type="button" class="row spot-row" data-q="${esc(d.headword || d.word)}" data-full="1">
-      <span class="row-ar" lang="ar">${esc(d.word)}</span>
-      <span class="row-main">${mixAr(eqGloss(d))}<span class="spot-ev">Root ${arSpan(d.rootLetters)}${d.form ? `<span class="spot-form">Form ${esc(d.form)}</span>` : ''}</span></span>
+      <span class="row-ar" lang="ar">${esc(openPair(d.word))}</span>
+      <span class="row-main">${mixAr(eqGloss(d))}<span class="spot-ev">Root&ensp;${arSpan(d.rootLetters)}${d.form ? `<span class="spot-form">Form ${esc(d.form)}</span>` : ''}</span></span>
       <span class="tag ${cls}">${tag}${ICON.next}</span></button>`;
   const slip = d => (!d.rootOk ? 'root' : d.formOk === false ? 'form' : d.conjOk === false ? 'pronoun' : '');
   const missedWords = new Set(feed.missed.map(m => norm(m.word)));
@@ -3904,7 +3908,7 @@ function renderLearn() {
     feed.missed.length ? sec('Words that caught you out', '', feed.missed.map(m => eqRow(m, `Missed the ${slip(m)}`, 'miss')).join(''), `<button type="button" class="btn sm" data-act="learn-missed">Practise ${feed.missed.length === 1 ? 'it' : 'these'}</button>`) : '',
     decoded.length ? sec('Worked out while reading', '', decoded.map(d => eqRow(d, d.bypassed ? 'Skipped' : slip(d) ? `Missed the ${slip(d)}` : 'Got it', d.bypassed ? '' : slip(d) ? 'miss' : 'known')).join('')) : '',
     feed.unlocks.length ? sec('Words you nearly know', `New words built from roots you already have${oneWazn ? `, all on the pattern ${arSpan(oneWazn)}` : ''}.`, feed.unlocks.map(u => `<button type="button" class="row spot-row" data-q="${esc(u.word)}" data-full="1">
-      <span class="row-ar" lang="ar">${esc(u.word)}</span><span class="row-main">${mixAr(u.gloss)}<span class="spot-ev">${u.knownSib ? `Same root as ${arSpan(u.knownSib)}` : `Root ${arSpan(u.letters)}`}</span></span>
+      <span class="row-ar" lang="ar">${esc(u.word)}</span><span class="row-main">${mixAr(u.gloss)}<span class="spot-ev">${u.knownSib ? `Same root as ${arSpan(u.knownSib)}` : `Root&ensp;${arSpan(u.letters)}`}</span></span>
       <span class="tag">${oneWazn ? '' : `Pattern ${arSpan(u.wazn)}`}${ICON.next}</span></button>`).join('')) : '',
   ].join('');
 
@@ -3967,7 +3971,7 @@ function renderBrowse() {
   if (!browse || browse.scope !== scope) browse = { scope, i: 0, flipped: false };
   browse.i = Math.max(0, Math.min(browse.i, pool.length - 1));
   const backHref = folder ? `#/vocab/${encodeURIComponent(scope)}` : '#/vocab';
-  setBar('Flashcards', folder ? `<bdi>${esc(folder.name)}</bdi>` : '', `<a class="btn ghost" href="${backHref}">Done</a>`);
+  setBar('Flashcards', `${folder ? `<bdi>${esc(folder.name)}</bdi>, ` : ''}not graded`, `<a class="btn ghost" href="${backHref}">Done</a>`);
   if (!pool.length) {
     view.innerHTML = `<div class="col narrow">${emptyState(ICON.vocab, 'Nothing to browse yet', 'Words you save while reading can be leafed through here, without grading.', `${readBtn()}<a class="btn" href="${backHref}">Back</a>`, { centered: true })}</div>`;
     return;
@@ -4358,7 +4362,7 @@ function updatePalette() {
       } else if (r[2] === 'f') {
         const f = state.HW.forms[+r[3]];
         Object.assign(it, { tr: translit(f[2] || ''), g: senseLine(plain(f[3] || ''), '', 44), k: `Verb, Form ${f[1]}` });
-      } else if (r[2] === 'l') Object.assign(it, { sec: 'Lane’s Lexicon', ar: [...r[3]].join(' '), g: 'Read the full article', k: 'Root' });
+      } else if (r[2] === 'l') Object.assign(it, { sec: 'Lane’s Lexicon', ar: [...r[3]].join(' '), g: 'Read the full article', k: 'Root', lane: true });
       items.push(it);
     });
     // Three letters that make a root: say so, under the words.
@@ -4421,6 +4425,7 @@ function runPal(i) {
   closePalette();
   if (it.type === 'go') return go(it.href);
   if (it.type === 'cmd') return command(it.id, it.payload);
+  if (it.lane) { go(`#/entry/${encodeURIComponent(it.q)}?src=lane`); return; }
   if (it.type === 'root-form') { go(`#/entry/${encodeURIComponent(it.q)}?form=${encodeURIComponent(it.form)}`); return; }
   openWord(it.q);
 }

@@ -275,6 +275,7 @@ function objectNote(m, open, ar, obj, rest) {
 
 // "(هـ s.th.)" tells you what the verb takes. Spelled out, and quieter than the meaning beside it.
 export const spellOut = html => String(html || '')
+  .replace(/\benduranos\b/g, 'endurance') // a scanning slip
   .replace(/\bs\.th\./g, 'something').replace(/\bs\.o\./g, 'someone').replace(/\bo\.s\./g, 'oneself')
   .replace(/\bpass\. (?=[a-z\u0100-\u1EFF])/g, 'passive ').replace(/\bi\.e\., /g, 'that is, ').replace(/\besp\. /g, 'especially ')
   .replace(/(^|[^\u0600-\u06FF])الى(?![\u0600-\u06FF])/g, '$1إلى')

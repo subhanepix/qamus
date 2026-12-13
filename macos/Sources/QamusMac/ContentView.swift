@@ -71,6 +71,7 @@ struct ContentView: View {
                         ai: ai,
                         scanDock: scanDock
                     )
+                    .ignoresSafeArea(.container, edges: webBridge.isDesk ? .top : []) // it leaves its own room for the toolbar
                     .frame(minWidth: 340, idealWidth: 400, maxWidth: 500, maxHeight: .infinity)
                 }
             }

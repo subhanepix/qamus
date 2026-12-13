@@ -8,8 +8,8 @@
 .choice .ar { font-size: 24px; line-height: 1.6; }
 /* Arabic answers are compared by eye, so they sit large in the middle of their tile */
 .choices.big .choice { position: relative; min-height: 88px; padding-top: 10px; justify-content: center; }
-.choices.big .choice > kbd { position: absolute; left: 14px; }
-.choices.big .choice > svg { position: absolute; right: 14px; }
+.choices.big .choice > kbd { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); }
+.choices.big .choice > svg { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); }
 .choice.on { background: var(--fill-3); }
 .choice:disabled { color: var(--ink-3); cursor: default; }
 .choice.right, .choice.right:disabled { background: var(--known-soft); color: var(--known); }
@@ -63,7 +63,7 @@
 .d-head { position: relative; min-height: 26px; display: flex; align-items: center; justify-content: center; gap: var(--sp-4); margin: clamp(20px, 12vh - 56px, 72px) 0 var(--sp-5); font-size: var(--text-sm); color: var(--ink-3); }
 /* On a tall window the answer stays near the question instead of at the far edge */
 .d-body { min-height: min(52vh, 400px); padding-bottom: var(--sp-3); }
-.d-body:has(.choices):not(:has(.d-after)) { min-height: min(40vh, 300px); }
+.d-body:has(.choices):not(:has(.d-after)) { min-height: min(52vh, 400px); }
 .d-head .btn.ghost { margin-right: -9px; font-weight: 400; color: var(--ink-3); }
 .d-head .btn.ghost:hover { color: var(--ink-1); }
 .learn-page .drill-foot, .card + .drill-foot { margin-top: 0; }
@@ -172,3 +172,9 @@
   .root-forms, .root-row .row-acts, .learn-side { display: none; }
   .choices.two { grid-template-columns: minmax(0, 1fr); }
 }
+
+.drill-top > .num { min-width: 52px; }
+.learn-go .wide { display: none; }
+@media (min-width: 1200px) { .learn-go .wide { display: inline; } }
+.spark { overflow: visible; }
+.spark circle { fill: var(--ink-1); }

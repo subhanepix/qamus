@@ -213,9 +213,12 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .entry-view .answer-head .ar { font-size: 29px; line-height: 1.5; }
 .entry-view .answer + .answer { margin-top: var(--sp-10, 40px); }
 
-.hw-actions .btn .ar { font-size: 19px; line-height: 1; }
+.hw-actions .btn .ar { position: relative; top: 3px; font-size: 17px; line-height: 1; }
 .hw-actions .btn.had svg { color: var(--known); }
 .entry-view .phrases.stacked .ph-ar .tr { display: block; margin: 0; }
 .en-row .en-main { color: var(--ink-3); }
 .gate .exits .btn kbd { margin-left: 3px; }
 .hw-head .hw-word { overflow-wrap: normal; word-break: keep-all; } /* a joined word never breaks in two */
+.fact-n { margin-left: 7px; color: var(--ink-3); }
+.gate .exits { gap: 6px; }
+.gate .exits .btn.sm { padding: 0 7px; }

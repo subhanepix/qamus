@@ -93,7 +93,7 @@ sup { font-size: 0.72em; line-height: 0; color: var(--ink-3); }
   z-index: 5;
   transition: transform var(--dur-panel) var(--ease-spring), opacity var(--dur-base) var(--ease-out), visibility 0s;
 }
-html.mac-native .side { background: transparent; }
+html.mac-native .side { background: color-mix(in srgb, var(--bg-side) 72%, transparent); } /* the Mac's own material shows through, but grey labels must stay readable on it */
 .desk.focus-mode .side { transform: translate3d(-24px, 0, 0); opacity: 0; visibility: hidden; transition: transform var(--dur-panel) var(--ease-spring), opacity var(--dur-fast) var(--ease-out), visibility 0s var(--dur-base); }
 
 .stage-bar, .side { -webkit-user-select: none; user-select: none; } /* a double-click on a bar zooms the window */
@@ -276,7 +276,7 @@ html.mac-native .desk.focus-mode .stage-bar { padding-left: 84px; }
 .toolbar select.field { font-size: var(--text-sm); }
 select.field, .pop select { appearance: none; padding-right: 26px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23808080' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 8 10 4.5 13.5 8M6.5 12l3.5 3.5 3.5-3.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 7px center; background-size: 14px; }
 input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
-input[type="checkbox"] { appearance: none; display: grid; place-items: center; width: 16px; height: 16px; margin: 0; border-radius: var(--r-xs); box-shadow: inset 0 0 0 1.5px var(--ink-4); }
+input[type="checkbox"] { appearance: none; display: grid; place-items: center; width: 16px; height: 16px; margin: 0; border-radius: var(--r-xs); box-shadow: inset 0 0 0 1px var(--ink-3); }
 input[type="checkbox"]:checked { background: var(--solid); box-shadow: none; }
 input[type="checkbox"]:checked::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid var(--solid-ink); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .search { position: relative; flex: 1; min-width: 0; display: flex; }
@@ -508,3 +508,5 @@ button.pill:hover { color: var(--ink-1); text-decoration: underline; text-underl
   .pop-row { grid-template-columns: minmax(0, 1fr); padding: 8px 0; }
 }
 @media (hover: none), (pointer: coarse) { .key-hint { display: none; } }
+
+@media (max-height: 760px) { .palette-wrap { padding-top: 8vh; } .palette-list { max-height: 70vh; } }
