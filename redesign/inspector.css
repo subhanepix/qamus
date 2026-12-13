@@ -155,7 +155,7 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .form-row > :last-child { text-align: right; }
 .form-row > .row-ar { padding-top: 4px; }
 .form-row .row-meta .ar { font-size: 19px; }
-.form-row .row-main { white-space: nowrap; color: var(--ink-2); }
+.form-row .row-main { white-space: nowrap; color: var(--ink-1); }
 .en-row { grid-template-columns: 104px 108px minmax(0, 1fr) 84px; min-height: 50px; align-items: baseline; padding-top: 9px; padding-bottom: 3px; }
 .en-row .row-main { color: var(--ink-2); }
 .en-row .row-meta { text-align: right; }

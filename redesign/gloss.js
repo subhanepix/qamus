@@ -295,5 +295,5 @@ export const spellOut = html => String(html || '')
   .replace(/([(,\s])A (?=something|someone)/g, '$1هـ ') // a scan slip for هـ
   .replace(/\bin\(to\)/g, 'into').replace(/\(((?:[^()<>]|<[^>]*>){1,240})\)/g, takesNote)
   .replace(/\bpassive ([a-z‘’\u0100-\u1EFF]+[aā])(?= )/g, 'passive <span class="tr">$1</span>')
-  .replace(/(\b(?:for|marry) someone )\((?:to )?someone(?: or something)?, (using [^()]+)\)/g, '$1($2)') // the meaning already names the person
+  .replace(/(\b(?:for|marry) someone )((?:<span class="obj">)?)\((?:to )?someone(?: or something)?, (using [^()]+)\)/g, '$1$2($3)') // the meaning already names the person
   .replace(/(?<!<span class="obj">)\((?=(?:[^()<>]|<[^>]*>)*(?:something|someone|oneself))(?:[^()<>]|<[^>]*>){1,240}\)/g, m => `<span class="obj">${m}</span>`);

@@ -3862,7 +3862,7 @@ function sparkline(points, w = 132, h = 32) {
 function coverageHeroHtml() {
   const pct = coverageState.pct;
   return `<header class="page-head learn-head">
-    <div><h2 class="page-title">${pct == null ? 'Learn' : `You know about ${pct}% of your next page`}</h2>
+    <div><h2 class="page-title">${pct == null ? 'Learn' : `You know about ${pct}% of ${/^text:/.test(coverageState.key || '') ? 'this text' : 'your next page'}`}</h2>
       <p class="page-sub">${pct == null
         ? (coverageState.loading ? 'Working out how much of your next page you can read.' : (db.texts || []).length ? 'Practise the roots and forms that stop you, in words from your own reading.' : 'Practise the roots of words you saved. Add a text and the examples come from your own reading.')
         : `An estimate for <bdi${isAr(coverageState.label) ? ' class="ar" lang="ar"' : ''}>${esc(coverageState.label)}</bdi>. At 98% a page reads without help. Practising here raises it.`}</p></div>

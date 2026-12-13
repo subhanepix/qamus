@@ -1,8 +1,8 @@
 # Design audit
 
-Every screen was photographed before any change, in light and dark, at 1600×1000 and 1100×700. 258 problems were written down and each screen was scored. After the redesign the same screens were photographed and scored again, 11 times.
+Every screen was photographed before any change, in light and dark, at 1600×1000 and 1100×700. 258 problems were written down and each screen was scored. After the redesign the same screens were photographed and scored again, 17 times.
 
-The scores come from four AI reviewers working from screenshots and source, asked to judge like a strict Apple designer. They are a tool for finding flaws, not a measure of taste. The raw notes of every round are in [`work/`](work/).
+The scores come from AI reviewers (two to four a round, one in the last) working from screenshots and source, asked to judge like a strict Apple designer. They are a tool for finding flaws, not a measure of taste. The raw notes of every round are in [`work/`](work/).
 
 ## Where each screen started and ended
 
@@ -12,42 +12,42 @@ Lowest score of six (hierarchy, spacing, typography, consistency, polish, usabil
 |---|---|---|---|---|
 | Reading a text | 3 | 4.0 | 8 | 8.4 |
 | Word panel and grammar | 3 | 3.3 | 8 | 8.2 |
-| Study mode, typed root | 3 | 3.5 | 7.5 | 7.9 |
-| Study mode, choices | 3 | 3.7 | 7.5 | 7.8 |
+| Study mode, typed root | 3 | 3.5 | 8 | 8.3 |
+| Study mode, choices | 3 | 3.7 | 8 | 8.4 |
 | Focus mode | 3 | 3.5 | 8.5 | 8.6 |
-| Reading a book page | 4 | 4.5 | 8 | 8.4 |
+| Reading a book page | 4 | 4.5 | 8 | 8.2 |
 | A word on a book page | 3 | 3.3 | 8 | 8.2 |
 | Loading | 3 | 3.7 | 8 | 8.4 |
-| Error | 2 | 3.2 | 8.5 | 8.6 |
-| Dictionary entry, a word | 4 | 4.2 | 8 | 8.1 |
-| Dictionary entry, a root | 3 | 3.8 | 7.5 | 7.9 |
-| English search | 2 | 3.5 | 8 | 8.0 |
-| Desk | 3 | 4.2 | 8 | 8.2 |
-| Desk, first run | 3 | 3.7 | 8 | 8.3 |
-| Texts | 4 | 4.3 | 8 | 8.1 |
-| Texts, empty | new shot |  | 8 | 8.2 |
-| Books | 4 | 4.3 | 8 | 8.0 |
-| Books, empty | new shot |  | 8 | 8.3 |
-| New text | 4 | 4.2 | 7.5 | 7.9 |
-| Vocabulary | 3 | 4.2 | 8 | 8.3 |
-| Vocabulary folder | 3 | 3.8 | 7 | 7.7 |
-| Vocabulary, selecting | 3 | 3.8 | 7.5 | 7.8 |
-| Vocabulary, empty | new shot |  | 8 | 8.2 |
-| History | 4 | 4.3 | 8 | 8.3 |
-| History, empty | new shot |  | 8 | 8.2 |
-| Nothing found | 3 | 4.0 | 8 | 8.3 |
-| Look up, with results | 4 | 4.3 | 8 | 8.2 |
-| Look up, just opened | 3 | 3.7 | 8 | 8.2 |
-| Settings | 3 | 3.5 | 8 | 8.1 |
+| Error | 2 | 3.2 | 8 | 8.3 |
+| Dictionary entry, a word | 4 | 4.2 | 8 | 8.4 |
+| Dictionary entry, a root | 3 | 3.8 | 8 | 8.2 |
+| English search | 2 | 3.5 | 8.1 | 8.3 |
+| Desk | 3 | 4.2 | 8 | 8.4 |
+| Desk, first run | 3 | 3.7 | 8.5 | 8.5 |
+| Texts | 4 | 4.3 | 8.5 | 8.5 |
+| Texts, empty | new shot |  | 8.5 | 8.5 |
+| Books | 4 | 4.3 | 8 | 8.2 |
+| Books, empty | new shot |  | 8.5 | 8.5 |
+| New text | 4 | 4.2 | 8 | 8.0 |
+| Vocabulary | 3 | 4.2 | 8 | 8.4 |
+| Vocabulary folder | 3 | 3.8 | 8 | 8.2 |
+| Vocabulary, selecting | 3 | 3.8 | 8 | 8.2 |
+| Vocabulary, empty | new shot |  | 8 | 8.4 |
+| History | 4 | 4.3 | 8 | 8.4 |
+| History, empty | new shot |  | 8.5 | 8.5 |
+| Nothing found | 3 | 4.0 | 8.5 | 8.5 |
+| Look up, with results | 4 | 4.3 | 8 | 8.4 |
+| Look up, just opened | 3 | 3.7 | 8.5 | 8.5 |
+| Settings | 3 | 3.5 | 8 | 8.2 |
 | Learn | 3 | 3.3 | 8 | 8.2 |
 | Learn, empty | 2 | 3.3 | 8 | 8.5 |
 | Learn session, question | 3 | 3.2 | 8.5 | 8.5 |
-| Learn session, answer | 3 | 3.2 | 8 | 8.4 |
+| Learn session, answer | 3 | 3.2 | 8 | 8.2 |
 | Review, question | 4 | 4.5 | 8.5 | 8.6 |
 | Review, answer | 4 | 4.2 | 8.5 | 8.7 |
-| Review, empty | new shot |  | 8.5 | 8.6 |
-| Flashcards | 4 | 4.3 | 7.5 | 8.2 |
-| Style guide | 2 | 3.3 | 8 | 8.0 |
+| Review, empty | new shot |  | 8 | 8.6 |
+| Flashcards | 4 | 4.3 | 8 | 8.1 |
+| Style guide | 2 | 3.3 | 8 | 8.2 |
 
 ## Score log
 
@@ -67,57 +67,80 @@ Screens where all six scores are 8 or more, round by round.
 | 9 | 38 | 35 | 8.35 |
 | 10 | 38 | 31 | 8.31 |
 | 11 | 38 | 31 | 8.23 |
+| 12 | 38 | 36 | 8.46 |
+| 13 | 38 | 32 | 8.33 |
+| 14 | 16 | 10 | 8.23 |
+| 15 | 9 | 3 | 7.96 |
+| 16 | 6 | 4 | 8.07 |
+| 17 | 4 | 4 | 8.23 |
 
+## Reading these numbers
+
+- **The reviewers are AI models.** Their scores are useful for finding flaws and for spotting a screen that is clearly weaker than the rest. They are not a promise that you will like it.
+- **Scores move by about half a point on their own.** Round 9 passed 35 of 38 screens, round 10 passed 31, with few changes in between. Each round was told to judge fresh, so new remarks appear on screens that did not change.
+- **Rounds 1 to 13 scored every screen. Rounds 14 to 17 scored only the screens that had changed or were below 8.** The tables use each screen's latest score.
+- **Some advice went back and forth.** Reviewers asked for the study exits to be outlined, then filled, then plain text. The same happened with the wording of "Save here", the root's Qur'an count, and the fade behind the selection bar. Where two choices were both sound, one was kept.
+- A few small corrections were made after round 17 and were checked by eye and by the tests, not scored again.
+
+## Known and left as they are
+
+- In a small window, the first word you click opens the panel beside the text, so the lines re-break once. Closing the panel would undo it; the panel stays open while you read.
+- While you select words in a small window, the bar at the bottom covers part of the last visible row. Scrolling brings the row clear of it.
+- Hans Wehr has about 530 notes with unusual shorthand that are still printed as the dictionary has them.
+- Phrases show a transliteration only where the dictionary prints one.
+- "Missed" and "Practise these" in Learn start the same practice. Both were there before, so both stayed.
 
 
 ## Final scores
 
 | Screen | Hierarchy | Spacing | Typography | Consistency | Polish | Usability |
 |---|---|---|---|---|---|---|
-| Reading a text | 8.5 | 8.5 | 9 | 8 | 8.5 | 8 |
+| Reading a text | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 | 8 |
 | Word panel and grammar | 8.5 | 8 | 8.5 | 8 | 8 | 8.5 |
-| Study mode, typed root | 7.5 | 8 | 8.5 | 7.5 | 8 | 8 |
-| Study mode, choices | 7.5 | 8 | 8.5 | 7.5 | 7.5 | 8 |
-| Focus mode | 8.5 | 8.5 | 9 | 8.5 | 8.5 | 8.5 |
-| Reading a book page | 8.5 | 8.5 | 8.5 | 8 | 8.5 | 8.5 |
-| A word on a book page | 8 | 8 | 8.5 | 8 | 8 | 8.5 |
+| Study mode, typed root | 8.5 | 8.5 | 8.5 | 8 | 8 | 8.5 |
+| Study mode, choices | 8.5 | 8.5 | 8.5 | 8 | 8.5 | 8.5 |
+| Focus mode | 9 | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 |
+| Reading a book page | 8.5 | 8 | 8.5 | 8 | 8 | 8.5 |
+| A word on a book page | 8.3 | 8 | 8.2 | 8 | 8.1 | 8.3 |
 | Loading | 8.5 | 8.5 | 8.5 | 8.5 | 8 | 8.5 |
-| Error | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 | 9 |
-| Dictionary entry, a word | 8 | 8 | 8.5 | 8 | 8 | 8 |
-| Dictionary entry, a root | 8 | 8 | 8 | 7.5 | 8 | 8 |
-| English search | 8 | 8 | 8 | 8 | 8 | 8 |
-| Desk | 8.5 | 8 | 8.5 | 8 | 8 | 8.5 |
-| Desk, first run | 8.5 | 8 | 8.5 | 8.5 | 8 | 8.5 |
-| Texts | 8 | 8 | 8 | 8 | 8 | 8.5 |
-| Texts, empty | 8.5 | 8 | 8.5 | 8.5 | 8 | 8 |
-| Books | 8 | 8 | 8 | 8 | 8 | 8 |
-| Books, empty | 8.5 | 8 | 8.5 | 8.5 | 8 | 8.5 |
-| New text | 8 | 8 | 8 | 7.5 | 8 | 8 |
-| Vocabulary | 8.5 | 8.5 | 8 | 8.5 | 8 | 8.5 |
-| Vocabulary folder | 8 | 7 | 7.5 | 8 | 7.5 | 8 |
-| Vocabulary, selecting | 8 | 7.5 | 7.5 | 8 | 7.5 | 8.5 |
-| Vocabulary, empty | 8.5 | 8 | 8.5 | 8 | 8 | 8.5 |
-| History | 8.5 | 8 | 8.5 | 8.5 | 8 | 8.5 |
-| History, empty | 8.5 | 8 | 8.5 | 8.5 | 8 | 8 |
-| Nothing found | 8.5 | 8 | 8.5 | 8.5 | 8 | 8.5 |
-| Look up, with results | 8.5 | 8 | 8.5 | 8 | 8 | 8.5 |
-| Look up, just opened | 8.5 | 8 | 8 | 8 | 8.5 | 8 |
-| Settings | 8 | 8 | 8 | 8 | 8 | 8.5 |
+| Error | 8.5 | 8 | 8.5 | 8.5 | 8 | 8.5 |
+| Dictionary entry, a word | 8.5 | 8 | 8.5 | 8.5 | 8.5 | 8.5 |
+| Dictionary entry, a root | 8.5 | 8 | 8.5 | 8 | 8 | 8.5 |
+| English search | 8.5 | 8.2 | 8.4 | 8.1 | 8.3 | 8.2 |
+| Desk | 8.5 | 8.5 | 8.5 | 8 | 8.5 | 8.5 |
+| Desk, first run | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 |
+| Texts | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 |
+| Texts, empty | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 |
+| Books | 8 | 8.5 | 8 | 8 | 8.5 | 8.5 |
+| Books, empty | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 |
+| New text | 8 | 8 | 8 | 8 | 8 | 8 |
+| Vocabulary | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 | 8 |
+| Vocabulary folder | 8.5 | 8 | 8.5 | 8 | 8.5 | 8 |
+| Vocabulary, selecting | 8.5 | 8 | 8.5 | 8 | 8 | 8.5 |
+| Vocabulary, empty | 8.5 | 8.5 | 8.5 | 8 | 8.5 | 8.5 |
+| History | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 | 8 |
+| History, empty | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 |
+| Nothing found | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 |
+| Look up, with results | 8.5 | 8.5 | 8.5 | 8 | 8.5 | 8.5 |
+| Look up, just opened | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 |
+| Settings | 8.5 | 8 | 8.5 | 8.5 | 8 | 8 |
 | Learn | 8.5 | 8 | 8.5 | 8 | 8 | 8 |
-| Learn, empty | 8.5 | 8.5 | 8.5 | 9 | 8.5 | 8 |
+| Learn, empty | 8.5 | 8 | 8.5 | 9 | 8.5 | 8.5 |
 | Learn session, question | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 |
-| Learn session, answer | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 | 8 |
+| Learn session, answer | 8.5 | 8 | 8.5 | 8.5 | 8 | 8 |
 | Review, question | 9 | 8.5 | 8.5 | 8.5 | 8.5 | 8.5 |
 | Review, answer | 9 | 8.5 | 8.5 | 8.5 | 8.5 | 9 |
-| Review, empty | 8.5 | 8.5 | 8.5 | 9 | 8.5 | 8.5 |
-| Flashcards | 8.5 | 8.5 | 7.5 | 8 | 8 | 8.5 |
-| Style guide | 8 | 8 | 8 | 8 | 8 | 8 |
+| Review, empty | 8.5 | 8 | 8.5 | 9 | 8.5 | 9 |
+| Flashcards | 8.5 | 8 | 8 | 8 | 8 | 8 |
+| Style guide | 8.5 | 8.5 | 8 | 8 | 8 | 8 |
 
 ## What was wrong before
 
 Line numbers refer to the code at the tag `pre-pro-redesign-2`.
 
 ### Reading a text
+
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/text-reader.jpg), [light, 1100×700](shots/before/light/1100x700/text-reader.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/text-reader.jpg), [dark, 1100×700](shots/before/dark/1100x700/text-reader.jpg)
 
 Scores: hierarchy 4, spacing 5, typography 5, consistency 3, polish 3, usability 4
 
@@ -133,6 +156,8 @@ Scores: hierarchy 4, spacing 5, typography 5, consistency 3, polish 3, usability
 
 ### Word panel and grammar
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/inspector-grammar.jpg), [light, 1100×700](shots/before/light/1100x700/inspector-grammar.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/inspector-grammar.jpg), [dark, 1100×700](shots/before/dark/1100x700/inspector-grammar.jpg)
+
 Scores: hierarchy 3, spacing 3, typography 4, consistency 3, polish 3, usability 4
 
 - **Bug.** At 1100x700 the grammar tray opens over the very word you clicked and slices the highlighted word in half, with no scroll to bring it back into view. _(light/1100x700/inspector-grammar.jpg y=420-445; style.css:1239-1246; app.js:2821 (scrolls only when stepping))_
@@ -147,6 +172,8 @@ Scores: hierarchy 3, spacing 3, typography 4, consistency 3, polish 3, usability
 
 ### Study mode, typed root
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/study-mode.jpg), [light, 1100×700](shots/before/light/1100x700/study-mode.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/study-mode.jpg), [dark, 1100×700](shots/before/dark/1100x700/study-mode.jpg)
+
 Scores: hierarchy 3, spacing 4, typography 4, consistency 4, polish 3, usability 3
 
 - **Interaction.** The global key handler takes Enter even when a study button has focus, so tabbing to 'Check' or a root choice and pressing Enter opens the full dictionary entry and gives away the answer. _(app.js:5159-5183 (only text fields are exempt; Enter goes to #/entry with no study guard))_
@@ -160,6 +187,8 @@ Scores: hierarchy 3, spacing 4, typography 4, consistency 4, polish 3, usability
 
 ### Study mode, choices
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/study-mode-2.jpg), [light, 1100×700](shots/before/light/1100x700/study-mode-2.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/study-mode-2.jpg), [dark, 1100×700](shots/before/dark/1100x700/study-mode-2.jpg)
+
 Scores: hierarchy 4, spacing 4, typography 5, consistency 3, polish 3, usability 3
 
 - **Interaction.** The four root choices cannot be picked by keyboard: Enter on a focused choice opens the full entry, Space advances past the question, and there are no 1-4 shortcuts although Review has them. _(light/1600x1000/study-mode-2.jpg; app.js:5172-5183 versus 5196-5199)_
@@ -170,6 +199,8 @@ Scores: hierarchy 4, spacing 4, typography 5, consistency 3, polish 3, usability
 - **Spacing.** The exercise is squeezed into a tinted card in a side pane while the centre shows about 150px of empty canvas, so the main task of study mode looks like a sidebar widget. _(light/1600x1000/study-mode-2.jpg; style.css:2972)_
 
 ### Focus mode
+
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/focus-mode.jpg), [light, 1100×700](shots/before/light/1100x700/focus-mode.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/focus-mode.jpg), [dark, 1100×700](shots/before/dark/1100x700/focus-mode.jpg)
 
 Scores: hierarchy 3, spacing 4, typography 5, consistency 3, polish 3, usability 3
 
@@ -182,6 +213,8 @@ Scores: hierarchy 3, spacing 4, typography 5, consistency 3, polish 3, usability
 - **Spacing.** The tray stays docked with a filled 'Explain' button, and the toast lands on top of it, adding two bottom layers in the mode meant to be quiet. _(light/1100x700/focus-mode.jpg y=637-700)_
 
 ### Reading a book page
+
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/book-reader.jpg), [light, 1100×700](shots/before/light/1100x700/book-reader.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/book-reader.jpg), [dark, 1100×700](shots/before/dark/1100x700/book-reader.jpg)
 
 Scores: hierarchy 5, spacing 5, typography 5, consistency 4, polish 4, usability 4
 
@@ -196,6 +229,8 @@ Scores: hierarchy 5, spacing 5, typography 5, consistency 4, polish 4, usability
 
 ### A word on a book page
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/book-reader-lookup.jpg), [light, 1100×700](shots/before/light/1100x700/book-reader-lookup.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/book-reader-lookup.jpg), [dark, 1100×700](shots/before/dark/1100x700/book-reader-lookup.jpg)
+
 Scores: hierarchy 3, spacing 3, typography 4, consistency 4, polish 3, usability 3
 
 - **Performance.** Clicking a word resizes the page you are reading: the sheet drops from 740px to 680px at 1600 and to about 402px at 1100, so every line moves just as you are looking at one word. _(light/1600x1000 book-reader.jpg versus book-reader-lookup.jpg; light/1100x700/book-reader-lookup.jpg; app.js:2882)_
@@ -206,6 +241,8 @@ Scores: hierarchy 3, spacing 3, typography 4, consistency 4, polish 3, usability
 - **Inconsistency.** The inspector gains a close button in books but has none in texts, so the same panel behaves differently between the two readers. _(light/1600x1000/book-reader-lookup.jpg x=1561 versus inspector-grammar.jpg; app.js:1602)_
 
 ### Loading
+
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/states-loading.jpg), [light, 1100×700](shots/before/light/1100x700/states-loading.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/states-loading.jpg), [dark, 1100×700](shots/before/dark/1100x700/states-loading.jpg)
 
 Scores: hierarchy 3, spacing 4, typography 5, consistency 3, polish 3, usability 4
 
@@ -218,6 +255,8 @@ Scores: hierarchy 3, spacing 4, typography 5, consistency 3, polish 3, usability
 
 ### Error
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/states-error.jpg), [light, 1100×700](shots/before/light/1100x700/states-error.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/states-error.jpg), [dark, 1100×700](shots/before/dark/1100x700/states-error.jpg)
+
 Scores: hierarchy 4, spacing 3, typography 4, consistency 3, polish 2, usability 3
 
 - **Bug.** At 1600px the error text is pushed to the far right, about 130px from its warning icon, because the tray omits the wrapper the banner's space-between layout needs. _(light/1600x1000/states-error.jpg y=961; app.js:1475 versus 2018; style.css:687-704)_
@@ -228,6 +267,8 @@ Scores: hierarchy 4, spacing 3, typography 4, consistency 3, polish 2, usability
 - **Accessibility.** The tray error has no alert role, although the same error on the entry page has one. _(app.js:1475 versus 2018)_
 
 ### Dictionary entry, a word
+
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/entry.jpg), [light, 1100×700](shots/before/light/1100x700/entry.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/entry.jpg), [dark, 1100×700](shots/before/dark/1100x700/entry.jpg)
 
 Scores: hierarchy 4, spacing 4, typography 4, consistency 4, polish 4, usability 5
 
@@ -242,6 +283,8 @@ Scores: hierarchy 4, spacing 4, typography 4, consistency 4, polish 4, usability
 
 ### Dictionary entry, a root
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/entry-root.jpg), [light, 1100×700](shots/before/light/1100x700/entry-root.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/entry-root.jpg), [dark, 1100×700](shots/before/dark/1100x700/entry-root.jpg)
+
 Scores: hierarchy 4, spacing 4, typography 4, consistency 3, polish 4, usability 4
 
 - **Hierarchy.** A root page uses the same template as a single word, so the root's derivatives and verb forms start at y=625 under a long Form I definition instead of leading the page. _(light/1600x1000/entry-root.jpg versus light/1600x1000/entry.jpg; app.js:1545-1724)_
@@ -253,6 +296,8 @@ Scores: hierarchy 4, spacing 4, typography 4, consistency 3, polish 4, usability
 - **Inconsistency.** There are two save controls for the same word, a labelled 'Save' button top right and a bookmark icon in the meaning card, with nothing to say how they differ. _(light/1600x1000/entry-root.jpg x=1280 y=100 and x=1343 y=372; app.js:1601, 1650)_
 
 ### English search
+
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/entry-english.jpg), [light, 1100×700](shots/before/light/1100x700/entry-english.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/entry-english.jpg), [dark, 1100×700](shots/before/dark/1100x700/entry-english.jpg)
 
 Scores: hierarchy 3, spacing 5, typography 4, consistency 4, polish 2, usability 3
 
@@ -292,6 +337,8 @@ Scores: hierarchy 4, spacing 4, typography 5, consistency 3, polish 4, usability
 
 ### Desk
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/desk.jpg), [light, 1100×700](shots/before/light/1100x700/desk.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/desk.jpg), [dark, 1100×700](shots/before/dark/1100x700/desk.jpg)
+
 Scores: hierarchy 3, spacing 5, typography 4, consistency 4, polish 4, usability 5
 
 - **Hierarchy.** The page repeats itself: the 12 due cards appear five times (subtitle, badge, number, Vocabulary line, sidebar), the 9 texts six times, and the five Recent shelf rows are the same texts in the same order as the sidebar, with the first one also in the big card. _(light/1600x1000/desk.jpg; app.js:2369-2373, 2420-2470)_
@@ -306,6 +353,8 @@ Scores: hierarchy 3, spacing 5, typography 4, consistency 4, polish 4, usability
 
 ### Desk, first run
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/desk-empty.jpg), [light, 1100×700](shots/before/light/1100x700/desk-empty.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/desk-empty.jpg), [dark, 1100×700](shots/before/dark/1100x700/desk-empty.jpg)
+
 Scores: hierarchy 3, spacing 4, typography 4, consistency 4, polish 3, usability 4
 
 - **State.** With no cards at all the page still shows the full stats row ('0, Queue caught up', '0 roots', '0 scheduled, 0 due, 0 new'), presenting emptiness as an achievement instead of telling the learner to click a word and save it. _(light/1600x1000/desk-empty.jpg; app.js:2420-2453)_
@@ -316,6 +365,8 @@ Scores: hierarchy 3, spacing 4, typography 4, consistency 4, polish 3, usability
 - **Spacing.** The two lower panels size to their content, so the right one ends at y 657 and the left at y 889, leaving a ragged hole on the right. _(light/1600x1000/desk-empty.jpg; style.css:872-877 (align-items start))_
 
 ### Texts
+
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/texts.jpg), [light, 1100×700](shots/before/light/1100x700/texts.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/texts.jpg), [dark, 1100×700](shots/before/dark/1100x700/texts.jpg)
 
 Scores: hierarchy 4, spacing 4, typography 5, consistency 4, polish 4, usability 5
 
@@ -330,6 +381,8 @@ Scores: hierarchy 4, spacing 4, typography 5, consistency 4, polish 4, usability
 
 ### Books
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/books.jpg), [light, 1100×700](shots/before/light/1100x700/books.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/books.jpg), [dark, 1100×700](shots/before/dark/1100x700/books.jpg)
+
 Scores: hierarchy 4, spacing 4, typography 5, consistency 4, polish 4, usability 5
 
 - **Bug.** Covers are forced into a 276x196 landscape box and cropped from the bottom, which slices the subtitle 'الميسر' in half and removes the lower frame, so a portrait book no longer looks like a book. _(light/1600x1000/books.jpg y 265; style.css:1934-1942)_
@@ -342,6 +395,8 @@ Scores: hierarchy 4, spacing 4, typography 5, consistency 4, polish 4, usability
 
 ### New text
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/new-text.jpg), [light, 1100×700](shots/before/light/1100x700/new-text.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/new-text.jpg), [dark, 1100×700](shots/before/dark/1100x700/new-text.jpg)
+
 Scores: hierarchy 4, spacing 4, typography 5, consistency 4, polish 4, usability 4
 
 - **State.** 'Open in reader' is solid blue and clickable while the box is empty, and clicking it only moves focus back to the box, so it feels broken. _(light/1600x1000/new-text.jpg; app.js:3245, 4666-4668)_
@@ -353,6 +408,8 @@ Scores: hierarchy 4, spacing 4, typography 5, consistency 4, polish 4, usability
 - **Spacing.** The text area is a 320px box inside a card inside a page with a heavy 4px focus frame, leaving about 430px of empty window below instead of giving the passage the space. _(light/1600x1000/new-text.jpg; style.css:2047-2079; tokens.css:137 at commit 49da6ca)_
 
 ### Vocabulary
+
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/vocab.jpg), [light, 1100×700](shots/before/light/1100x700/vocab.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/vocab.jpg), [dark, 1100×700](shots/before/dark/1100x700/vocab.jpg)
 
 Scores: hierarchy 4, spacing 5, typography 4, consistency 3, polish 4, usability 5
 
@@ -367,6 +424,8 @@ Scores: hierarchy 4, spacing 5, typography 4, consistency 3, polish 4, usability
 
 ### Vocabulary folder
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/vocab-folder.jpg), [light, 1100×700](shots/before/light/1100x700/vocab-folder.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/vocab-folder.jpg), [dark, 1100×700](shots/before/dark/1100x700/vocab-folder.jpg)
+
 Scores: hierarchy 4, spacing 3, typography 5, consistency 4, polish 3, usability 4
 
 - **Bug.** The whole row shows a hand cursor and hover tint, but only the Arabic word's cell opens the entry; clicking the meaning, the sentence or the blank space around them does nothing. _(light/1600x1000/vocab-folder.jpg; app.js:3342-3346; style.css:2153, 2157)_
@@ -380,6 +439,8 @@ Scores: hierarchy 4, spacing 3, typography 5, consistency 4, polish 3, usability
 
 ### Vocabulary, selecting
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/vocab-select.jpg), [light, 1100×700](shots/before/light/1100x700/vocab-select.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/vocab-select.jpg), [dark, 1100×700](shots/before/dark/1100x700/vocab-select.jpg)
+
 Scores: hierarchy 4, spacing 4, typography 5, consistency 4, polish 3, usability 3
 
 - **Accessibility.** Cards cannot be picked one by one from the keyboard: the checkboxes are taken out of the tab order and the rows have no tab stop, leaving only Select all. _(app.js:3342-3343 (tabindex=-1), 4613-4618)_
@@ -391,6 +452,8 @@ Scores: hierarchy 4, spacing 4, typography 5, consistency 4, polish 3, usability
 - **Interaction.** There is no Shift-click to pick a range, so clearing out twenty neighbouring words takes twenty clicks. _(app.js:4613-4618)_
 
 ### History
+
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/history.jpg), [light, 1100×700](shots/before/light/1100x700/history.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/history.jpg), [dark, 1100×700](shots/before/dark/1100x700/history.jpg)
 
 Scores: hierarchy 4, spacing 5, typography 5, consistency 4, polish 4, usability 4
 
@@ -404,6 +467,8 @@ Scores: hierarchy 4, spacing 5, typography 5, consistency 4, polish 4, usability
 
 ### Nothing found
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/states-empty.jpg), [light, 1100×700](shots/before/light/1100x700/states-empty.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/states-empty.jpg), [dark, 1100×700](shots/before/dark/1100x700/states-empty.jpg)
+
 Scores: hierarchy 4, spacing 4, typography 5, consistency 4, polish 3, usability 4
 
 - **State.** The empty folder offers no button at all, while other empty pages (Texts, Vocabulary, History, Books) have one, so a new user is stuck with only 'All folders'. _(light/1600x1000/states-empty.jpg; app.js:3426-3430 versus 3384-3389)_
@@ -414,6 +479,8 @@ Scores: hierarchy 4, spacing 4, typography 5, consistency 4, polish 3, usability
 - **Inconsistency.** With no texts the sidebar shows only a grey 'No texts yet' styled inline at its own size and padding, not a link to add one. _(light/1600x1000/states-empty.jpg y 437; app.js:2241)_
 
 ### Look up, with results
+
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/palette.jpg), [light, 1100×700](shots/before/light/1100x700/palette.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/palette.jpg), [dark, 1100×700](shots/before/dark/1100x700/palette.jpg)
 
 Scores: hierarchy 4, spacing 5, typography 4, consistency 4, polish 4, usability 5
 
@@ -427,6 +494,8 @@ Scores: hierarchy 4, spacing 5, typography 4, consistency 4, polish 4, usability
 
 ### Look up, just opened
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/palette-home.jpg), [light, 1100×700](shots/before/light/1100x700/palette-home.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/palette-home.jpg), [dark, 1100×700](shots/before/dark/1100x700/palette-home.jpg)
+
 Scores: hierarchy 3, spacing 4, typography 4, consistency 4, polish 3, usability 4
 
 - **Bug.** Command names and their descriptions are drawn in identical bold black 13.5px ('New text' / 'Paste a passage to read'), so each command looks like two commands; the intended small grey style is overridden. _(light/1600x1000/palette-home.jpg y 437-690; style.css:2666-2684)_
@@ -438,6 +507,8 @@ Scores: hierarchy 3, spacing 4, typography 4, consistency 4, polish 3, usability
 - **Hierarchy.** 'esc' is shown twice in one small window and the key hints are spread to three corners, while no command shows its own shortcut such as ⌘N. _(light/1600x1000/palette-home.jpg; index.html:168, 171-175)_
 
 ### Settings
+
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/settings.jpg), [light, 1100×700](shots/before/light/1100x700/settings.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/settings.jpg), [dark, 1100×700](shots/before/dark/1100x700/settings.jpg)
 
 Scores: hierarchy 3, spacing 4, typography 4, consistency 3, polish 3, usability 4
 
@@ -453,6 +524,8 @@ Scores: hierarchy 3, spacing 4, typography 4, consistency 3, polish 3, usability
 
 ### Learn
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/learn.jpg), [light, 1100×700](shots/before/light/1100x700/learn.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/learn.jpg), [dark, 1100×700](shots/before/dark/1100x700/learn.jpg)
+
 Scores: hierarchy 3, spacing 4, typography 4, consistency 3, polish 3, usability 3
 
 - **Bug.** The page gives away its own quiz: the 'Words you already almost know' cards show ذُهُوب with its pattern and 'going', then session item 1 presents the same word with 'You haven't met this word yet', so decode items test what was just read. _(light/1600x1000/learn.jpg then learn-session.jpg; both use decodeCandidates (learn.js:2753, learn.js:2036); cards at app.js:4087-4094)_
@@ -467,6 +540,8 @@ Scores: hierarchy 3, spacing 4, typography 4, consistency 3, polish 3, usability
 
 ### Learn, empty
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/learn-empty.jpg), [light, 1100×700](shots/before/light/1100x700/learn-empty.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/learn-empty.jpg), [dark, 1100×700](shots/before/dark/1100x700/learn-empty.jpg)
+
 Scores: hierarchy 3, spacing 4, typography 4, consistency 4, polish 3, usability 2
 
 - **State.** A new user never sees the proper empty state: two roots in the atlas make hasAnything true, so 'Decoding unlocks as you read' and its 'Open a text to read' button are suppressed and the page gives no way forward. _(light/1600x1000/learn-empty.jpg; app.js:4134, 4146-4151)_
@@ -477,6 +552,8 @@ Scores: hierarchy 3, spacing 4, typography 4, consistency 4, polish 3, usability
 - **Hierarchy.** Root cards here carry no meaning, only letters, a frequency and Roman numerals, so someone new to the app cannot tell what ن ب أ is or what 'II IV V X' stand for except by hovering for a tooltip. _(light/1600x1000/learn-empty.jpg; app.js:4125-4129 (title attribute only); style.css:3307-3314 (10.5px numerals))_
 
 ### Learn session, question
+
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/learn-session.jpg), [light, 1100×700](shots/before/light/1100x700/learn-session.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/learn-session.jpg), [dark, 1100×700](shots/before/dark/1100x700/learn-session.jpg)
 
 Scores: hierarchy 3, spacing 3, typography 4, consistency 3, polish 3, usability 3
 
@@ -492,6 +569,8 @@ Scores: hierarchy 3, spacing 3, typography 4, consistency 3, polish 3, usability
 
 ### Learn session, answer
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/learn-session-2.jpg), [light, 1100×700](shots/before/light/1100x700/learn-session-2.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/learn-session-2.jpg), [dark, 1100×700](shots/before/dark/1100x700/learn-session-2.jpg)
+
 Scores: hierarchy 3, spacing 3, typography 3, consistency 4, polish 3, usability 3
 
 - **Bug.** The word you must vowel is not marked in the sentence: the code searches the unvowelled line for the vowelled spelling, finds nothing, and prints the line plain, so the learner has to hunt for it. _(light/1600x1000/learn-session-2.jpg y 290; app.js:3981 markWord(it.unvoweledSentence, it.word) with app.js:346-350 exact indexOf)_
@@ -504,6 +583,8 @@ Scores: hierarchy 3, spacing 3, typography 3, consistency 4, polish 3, usability
 
 ### Review, question
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/review.jpg), [light, 1100×700](shots/before/light/1100x700/review.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/review.jpg), [dark, 1100×700](shots/before/dark/1100x700/review.jpg)
+
 Scores: hierarchy 5, spacing 4, typography 5, consistency 4, polish 4, usability 5
 
 - **Interaction.** Keyboard users cannot operate the card normally: it is a focusable 'button' that ignores Enter, and every flip rebuilds the view and drops focus, so each card means tabbing back from the start. _(app.js:3454 (div role=button), 5163 (Enter only for [data-go]), 3494 (innerHTML rebuild))_
@@ -514,6 +595,8 @@ Scores: hierarchy 5, spacing 4, typography 5, consistency 4, polish 4, usability
 - **Accessibility.** The only instruction is an 11px grey line with Space as plain text, while Browse draws its arrow keys as keycaps, and nothing says you can click the card or grade with 1-4. _(light/1600x1000/review.jpg y 317; style.css:2329 (--text-xs 11px); app.js:3496 vs 4218)_
 
 ### Review, answer
+
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/review-answer.jpg), [light, 1100×700](shots/before/light/1100x700/review-answer.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/review-answer.jpg), [dark, 1100×700](shots/before/dark/1100x700/review-answer.jpg)
 
 Scores: hierarchy 4, spacing 4, typography 5, consistency 4, polish 4, usability 4
 
@@ -527,6 +610,8 @@ Scores: hierarchy 4, spacing 4, typography 5, consistency 4, polish 4, usability
 
 ### Flashcards
 
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/browse.jpg), [light, 1100×700](shots/before/light/1100x700/browse.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/browse.jpg), [dark, 1100×700](shots/before/dark/1100x700/browse.jpg)
+
 Scores: hierarchy 5, spacing 4, typography 5, consistency 4, polish 4, usability 4
 
 - **Interaction.** Arrow keys run the opposite way to the reader: here Right means next, while in a text Left moves forward, so the hand has to relearn direction between two screens of the same Arabic app. _(app.js:5200-5201 vs 5173-5181)_
@@ -538,6 +623,8 @@ Scores: hierarchy 5, spacing 4, typography 5, consistency 4, polish 4, usability
 - **Spacing.** The fixed 612px card sits at the top of a 1600x1000 window with more than half the stage empty, so the larger window gives no larger Arabic and no extra context. _(light/1600x1000/browse.jpg vs light/1100x700/browse.jpg (same card size); style.css:613-617)_
 
 ### Style guide
+
+Screenshots: [light, 1600×1000](shots/before/light/1600x1000/styleguide.jpg), [light, 1100×700](shots/before/light/1100x700/styleguide.jpg), [dark, 1600×1000](shots/before/dark/1600x1000/styleguide.jpg), [dark, 1100×700](shots/before/dark/1100x700/styleguide.jpg)
 
 Scores: hierarchy 4, spacing 5, typography 4, consistency 2, polish 2, usability 3
 

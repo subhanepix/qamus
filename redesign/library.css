@@ -97,7 +97,7 @@
 .vocab-list.paths .v-row { --root-col: auto; }
 .v-row .row-meta { text-align: right; }
 /* The tick box gets its own column inside the row */
-.v-row.selecting { grid-template-columns: 16px var(--word-col) minmax(0, 1fr) var(--root-col) 92px; cursor: default; }
+.v-row.selecting { grid-template-columns: 16px calc(var(--word-col) - 32px) minmax(0, 1fr) var(--root-col) 92px; cursor: default; }
 .v-row.selecting input { pointer-events: none; }
 .v-row .row-meta .ar { font-size: 18px; }
 .col:has(> .select-dock) { min-height: 100%; display: flex; flex-direction: column; padding-bottom: var(--sp-5); }
