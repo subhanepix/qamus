@@ -93,11 +93,11 @@
 .folder-state { justify-content: flex-end; }
 .nf-form { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-4); }
 .sub-title { margin: var(--sp-8) 0 var(--sp-2); }
-.v-row { --root-col: 64px; grid-template-columns: var(--word-col) minmax(0, 1fr) var(--root-col) 84px; min-height: 64px; }
+.v-row { --root-col: 64px; grid-template-columns: var(--word-col) minmax(0, 1fr) var(--root-col) 92px; min-height: 64px; }
 .vocab-list.paths .v-row { --root-col: auto; }
 .v-row .row-meta { text-align: right; }
 /* The tick box gets its own column inside the row */
-.v-row.selecting { grid-template-columns: 16px var(--word-col) minmax(0, 1fr) var(--root-col) 84px; cursor: default; }
+.v-row.selecting { grid-template-columns: 16px var(--word-col) minmax(0, 1fr) var(--root-col) 92px; cursor: default; }
 .v-row.selecting input { pointer-events: none; }
 .v-row .row-meta .ar { font-size: 18px; }
 .col:has(> .select-dock) { min-height: 100%; display: flex; flex-direction: column; padding-bottom: var(--sp-5); }
@@ -132,6 +132,7 @@
   .vocab-list:not(.paths) .v-ctx { margin-right: calc(-1 * (var(--root-col) + 84px + 2 * var(--sp-4))); }
   .vocab-list:not(.paths) .v-row:has(.v-ctx) > .row-acts { top: 26px; }
 }
-.v-known { display: inline-grid; margin-right: 6px; vertical-align: -2px; color: var(--known); }
+.v-known { position: absolute; left: 0; top: 50%; transform: translateY(-50%); display: grid; color: var(--known); } /* a column of its own */
 .v-known svg { width: 13px; height: 13px; stroke-width: 2; }
-.v-row > .tag { padding-left: var(--sp-3); }
+.v-row > .tag { position: relative; align-items: baseline; }
+.select-dock .field { padding-left: 12px; font-weight: 500; }

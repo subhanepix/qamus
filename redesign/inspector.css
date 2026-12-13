@@ -236,7 +236,8 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .entry-view .phrases li:has(.ph-ar)::before { top: calc(0.82em + 6px); }
 .entry-view .answer-forms .pr { margin-right: 22px; }
 .entry-view .save-btn .ar { margin-left: 4px; }
-.fact-saved { display: inline-flex; align-items: center; gap: 4px; }
-.fact-saved svg { width: 12px; height: 12px; color: var(--known); }
+.fact-saved svg { width: 12px; height: 12px; margin-right: 3px; vertical-align: -1.5px; color: var(--known); }
 .fact-root svg { margin: 0 2px 0 4px; }
 .en-row:has(.en-idiom) > .row-ar { color: var(--ink-2); }
+.hw-actions .btn .lbl .ar { margin-left: 4px; }
+.hw-answers > .block { margin-top: var(--sp-4); padding-top: 0; }

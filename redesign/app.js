@@ -1464,7 +1464,8 @@ function renderGrammarTray() {
     const acting = (a.actingOnIt || []).map(g => rel(g.particle, g.role, g.effect)).join('');
     const args = (a.arguments || []).map(g => rel(g.arabic, g.relation, g.note)).join('');
     const wait = '<span class="skel skel-lg"></span><span class="skel skel-sm"></span>';
-    const kind = String(a.partOfSpeech || '').split(/\s*·\s*/).filter(Boolean).map((x, n) => (n ? x.replace(/\b(?!Form\b|[IVX]+\b)[A-Z](?=[a-z])/g, c => c.toLowerCase()) : x)).join(', ');
+    const kind = String(a.partOfSpeech || '').split(/\s*·\s*/).filter(Boolean).map((x, n) => (n ? x.replace(/\b(?!Form\b|[IVX]+\b)[A-Z](?=[a-z])/g, c => c.toLowerCase()) : x)).join(', ')
+      .replace(/\bactive\b/i, '').replace(/\b(?=(?:jussive|subjunctive|indicative)\b)/i, /مضارع/.test(a.arabicTag || '') && !/\b(?:present|imperfect)\b/i.test(a.partOfSpeech || '') ? 'present ' : '').replace(/\s+(?=,|$)/g, '').replace(/,\s*$/, '');
     const note = a.partial ? 'Working out the iʿrāb' : shut && a.syntaxRole ? `<b>${esc(plain(roleHtml(a.syntaxRole)).match(/^[^\u0600-\u06FF(]+/)?.[0].trim() || kind)}</b>${((plain(roleHtml(a.syntaxRole)).match(/[\u0600-\u06FF][\u0600-\u06FF\s]*/) || [''])[0].trim().replace(/^.{32,}$/, '')).replace(/^.+$/, m => `<span class="ar" lang="ar">${esc(m)}</span>`)}` : [kind && `<span>${esc(kind)}</span>`, a.arabicTag && `<span class="ar" lang="ar">${esc(a.arabicTag)}</span>`].filter(Boolean).join('');
     return show(
       bar({ note, right: done ? `${analysisBadgeHtml(a)}<button type="button" class="icon-btn sm" data-act="analyze" title="Explain again" aria-label="Explain again">${ICON.refresh}</button>` : '' }),
@@ -1486,7 +1487,7 @@ function renderGrammarTray() {
   if (a === 'pending') {
     renderGrammarTray.slow = setTimeout(() => { const n = $('.gt-note', grammarTray); if (n && cur?.analysis === 'pending') n.textContent = 'Still working. The dictionary meanings are ready beside the text'; }, 6000);
     const sk = (...w) => w.map(x => `<span class="skel skel-${x}"></span>`).join('');
-    return show(bar({ note: '<span class="working">Reading the sentence…</span>' }), `<div class="gt-clause" aria-hidden="true"><p>${sk('lg')}</p></div><div class="gt-grid" aria-label="Working out the grammar">${sec('Role in the sentence', sk('lg', 'sm'))}${sec('Why this meaning', sk('lg', 'md'))}${sec('Acting on it', sk('md'))}${sec('Goes with', sk('md'))}</div>`);
+    return show(bar({ note: '<span class="working">Reading the sentence…</span>' }), `<div class="gt-clause" aria-hidden="true"><p>${sk('lg')}</p></div><div class="gt-grid" aria-label="Working out the grammar">${sec('Role in the sentence', sk('lg', 'sm'))}${sec('Why this meaning', sk('lg', 'md'))}${sec('Acting on it', sk('sm', 'md'))}${sec('Goes with', sk('sm', 'md'))}</div>`);
   }
   show(bar({ toggle: false, note: native() ? '' : 'Explained on-device in the Mac app', right: native() ? `<button type="button" class="btn sm" data-act="analyze">Explain this word</button>` : '' }));
 }
@@ -1677,7 +1678,7 @@ function entryHtml(m, { full, highlightForm = '' }) {
     if (m.sources.particles?.[0]) facts.push(`<span class="ar" lang="ar">${esc(m.sources.particles[0].arCat)}</span>`);
     if (prof?.badge && (full || !m.roots[0]?.quran) && prof.tone !== 'muted' && !/qur/i.test(prof.badge)) facts.push(`<span title="${esc(prof.guidance || '')}">${esc({ Core: `Core ${isRoot ? 'root' : 'word'}`, 'Multi-sense': 'Many senses', Uncommon: `Uncommon ${isRoot ? 'root' : 'word'}` }[prof.badge] || prof.badge)}</span>`);
     if (m.exactHarakat) facts.push('<span>Vowels match</span>');
-    if (elsewhere) facts.push(`<span class="fact-saved" title="You have this word from another sentence">${ICON.saved}Saved elsewhere</span>`);
+    if (elsewhere) facts.push(`<span class="fact-saved" title="You have this word from another sentence">${ICON.saved}Saved before</span>`);
     else if (prof?.isSticky) facts.push(`<span title="You keep coming back to this word">Looked up ${prof.lookups}×</span>`);
   }
 
@@ -1705,23 +1706,26 @@ function entryHtml(m, { full, highlightForm = '' }) {
     else if (raw?.error) parts.push(`<section class="hw-here off"><h3>In this sentence</h3><p>${/11434|ollama/i.test(raw.error) ? 'Not available while Ollama is off' : 'Couldn’t be worked out this time'}</p></section>`);
   }
 
-  if (m.answers.length && open) {
-    parts.push(`<section class="hw-answers">${m.answers.map((x, i) => (i !== 1 ? '' : !full ? '<h3 class="answers-more">Also from these letters</h3>' : isRoot ? '' : '<h3 class="block-title answers-same">Same letters, another word</h3>') + answerHtml(x, { lead: i === 0, full, sameHead: !isRoot && x.head === m.word, hasSave: i === 0 && primaryTarget?.key === x.key })).join('')}</section>`);
-  }
-  if (open && prof?.saveNudge && !primarySaved) {
-    parts.push(`<p class="hw-nudge"><span>${esc(prof.saveNudge)}</span><button type="button" class="btn sm" data-act="save-primary"><span class="lbl">Save</span></button></p>`);
-  }
-
+  let built = '', builtShown = false;
   if (m.parses.length && (!isGated || scaf.hintLevel >= 1) && (!layered || studyStep >= 2)) {
     // The word is printed with its vowels, so they decide: each piece wears them, and readings they rule out are left off.
     const written = readMarks([ctx.word, m.word].find(w => w && hasTashkeel(w)) || ''), fits = m.parses.filter(p => !clashes(p, written));
     const [p0, ...rest] = (fits.length ? fits : m.parses).map(p => dress(p, written));
     const strip = p => p.segments.map(x => `<span class="mseg${x.role === 'stem' ? ' stem' : ''}"><span class="ar" lang="ar">${esc(x.ar)}</span><span class="gl" dir="ltr">${esc(open ? x.gloss : x.role)}</span></span>`).join('');
-    if (p0.segments.length > 1 || rest.length) parts.push(`<section class="block"><h3 class="block-title">How it’s built</h3>
+    if (p0.segments.length > 1 || rest.length) built = (`<section class="block"><h3 class="block-title">How it’s built</h3>
       <div class="parse" dir="rtl">${strip(p0)}</div>
       ${open && rest.length ? `<h4 class="parse-alt-h">Other readings of these letters</h4><ul class="parse-alt">${rest.map(p => `<li class="parse" dir="rtl">${strip(p)}</li>`).join('')}</ul>` : ''}
     </section>`);
   }
+
+  if (m.answers.length && open) {
+    parts.push(`<section class="hw-answers">${m.answers.map((x, i) => (i !== 1 ? '' : !full ? (builtShown = true, `${built}<h3 class="answers-more">Also from these letters</h3>`) : isRoot ? '' : '<h3 class="block-title answers-same">Same letters, another word</h3>') + answerHtml(x, { lead: i === 0, full, sameHead: !isRoot && x.head === m.word, hasSave: i === 0 && primaryTarget?.key === x.key })).join('')}</section>`);
+  }
+  if (open && prof?.saveNudge && !primarySaved) {
+    parts.push(`<p class="hw-nudge"><span>${esc(prof.saveNudge)}</span><button type="button" class="btn sm" data-act="save-primary"><span class="lbl">Save</span></button></p>`);
+  }
+
+  if (built && !builtShown) parts.push(built);
 
   if (full && open) parts.push(entryFormsMapHtml(m, highlightForm));
   if (open && rf && rf.familyChips.length > 1) {
@@ -1815,7 +1819,7 @@ function englishHtml(m) {
   const list = m.english.map((e, i) => [i + 3 * Math.max(0, [...norm(e[1])].length - 4) + (idiom(e) ? 100 : 0), e]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   return `<header class="hw-head"><h2 class="hw-word">${esc(m.query)}</h2></header>
     <p class="hw-facts"><span>${m.total ? `${plural(m.total, 'match')} in Hans Wehr` : 'No matches in Hans Wehr'}</span></p>
-    ${list.length ? `<div class="list">${list.map(e => `<button type="button" class="row en-row" data-q="${esc(e[1])}"><span class="row-ar" lang="ar">${esc(withVowels(e[1], e[6]))}</span><span class="tr">${esc(e[6] || '')}</span><span class="row-main"><span class="def">${sense(e)}${firstSense(e)}</span></span><span class="row-meta">${kindOf(e) === 'Phrase' ? `Phrase under <span class="ar" lang="ar">${esc(e[1])}</span>` : kindOf(e)}</span></button>`).join('')}</div>` : '<p class="muted">Try a simpler or broader word.</p>'}`;
+    ${list.length ? `<div class="list">${list.map(e => `<button type="button" class="row en-row" data-q="${esc(e[1])}"${idiom(e) ? ` title="A phrase in the entry for ${esc(withVowels(e[1], e[6]))}"` : ''}><span class="row-ar" lang="ar">${esc(withVowels(e[1], e[6]))}</span><span class="tr">${esc(e[6] || '')}</span><span class="row-main"><span class="def">${sense(e)}${firstSense(e)}</span></span><span class="row-meta">${kindOf(e)}</span></button>`).join('')}</div>` : '<p class="muted">Try a simpler or broader word.</p>'}`;
 }
 
 function freshStudyState(ch) {
@@ -3916,7 +3920,7 @@ function renderLearn() {
   const goal = weeklyProgress();
   const start = `<section class="learn-start">
     <div class="seg" role="group" aria-label="What to practise">${modes.map(([m, l]) => `<button type="button" aria-pressed="${learnUi.mode === m}" data-act="learn-mode" data-mode="${m}">${l}</button>`).join('')}</div>
-    <div class="learn-go">${n ? `<button type="button" class="btn primary lg" data-act="learn-start">Start <kbd aria-label="Return">${ICON.ret}</kbd></button><span class="muted small">${plural(n, 'item')}${dueN && learnUi.mode === 'mixed' ? `<span class="wide">, ${Math.min(dueN, n)} due</span>` : ''}</span>${goal.on ? `<span class="muted small learn-goal" title="Practice sessions this week. Resets on Monday. Missing a day costs nothing">${goal.met ? 'Weekly goal met' : `${Math.min(goal.done, goal.size)} of ${goal.size} sessions this week`}</span>` : ''}` : `<span class="muted">${learnUi.mode === 'mixed' ? 'Nothing to practise yet. Look up a few more words as you read.' : 'Nothing of this kind yet. Try Mixed.'}</span>`}</div>
+    <div class="learn-go">${n ? `<button type="button" class="btn primary lg" data-act="learn-start">Start <kbd aria-label="Return">${ICON.ret}</kbd></button><span class="muted small">${plural(n, 'item')}${dueN && learnUi.mode === 'mixed' ? `<span class="wide">, ${Math.min(dueN, n)} due</span>` : ''}</span>${goal.on ? `<span class="muted small learn-goal" title="Practice sessions this week. Resets on Monday. Missing a day costs nothing">${goal.met ? 'Weekly goal met' : `${Math.min(goal.done, goal.size)} of ${goal.size} <span class="wide">sessions </span>this week`}</span>` : ''}` : `<span class="muted">${learnUi.mode === 'mixed' ? 'Nothing to practise yet. Look up a few more words as you read.' : 'Nothing of this kind yet. Try Mixed.'}</span>`}</div>
   </section>`;
 
   const sec = (title, note, body, extra = '') => `<section class="sec"><div class="sec-head"><h3 class="sec-title">${title}</h3>${extra}</div>${note ? `<p class="sec-note">${note}</p>` : ''}<div class="list">${body}</div></section>`;

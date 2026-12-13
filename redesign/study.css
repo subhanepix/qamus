@@ -197,3 +197,7 @@
 .learn-head p { text-wrap: pretty; }
 .c-ctx { margin-top: 34px; }
 .spark-98 { font-size: var(--text-xs); fill: var(--ink-3); stroke: none; }
+.c-ctx mark { padding-inline: 0.13em; margin-inline: -0.13em; }
+.learn-goal .wide { display: none; }
+@media (min-width: 1200px) { .learn-goal .wide { display: inline; } }
+@media (max-width: 1199px) { .learn-goal { margin-right: 12px; } }

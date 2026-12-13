@@ -80,7 +80,8 @@
 .gt-body { min-height: 0; overflow-y: auto; padding: var(--sp-1) var(--sp-6) var(--sp-5); }
 .grammar-tray.settled:not(.collapsed) { min-height: min(44%, 296px); } /* the same height while it thinks; a long answer may take a little more */
 .gt-sec .skel, .gt-clause .skel { margin: 7px 0; }
-.gt-sec .skel-sm:last-child { margin-bottom: 21px; }
+.gt-sec .skel-sm:last-child { margin-bottom: 14px; }
+.gt-clause .skel { margin: 6px 0; }
 .gt-clause { display: grid; grid-template-columns: minmax(200px, 1fr) fit-content(60%); gap: var(--sp-6); align-items: baseline; padding-bottom: var(--sp-3); margin-bottom: var(--sp-3); border-bottom: 1px solid var(--line); }
 .gt-clause p { font-size: var(--text-md); line-height: var(--lh-read); color: var(--ink-2); text-wrap: pretty; }
 .gt-clause .gt-diac { font-family: var(--ar); font-size: 23px; line-height: var(--ar-lh); color: var(--ink-1); direction: rtl; }
@@ -200,5 +201,8 @@
 .gt-clause .gt-diac { word-spacing: 0.16em; }
 .gt-bar .gt-title { font-weight: 500; color: var(--ink-3); }
 .gt-roles { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
-.gt-sec > h3 + p::before { content: "\200b"; font: 20px/var(--ar-lh-row) var(--ar); } /* the same first line as a row that holds an Arabic term */
+.gt-sec p:not(.gt-role) { line-height: 22px; }
+.gt-sec > h3 + p { padding-top: 7px; } /* level with a row that holds an Arabic term */
+.gt-sec p .ar { line-height: 0; }
+.gt-sec h3 + .gt-rels { margin-top: 3px; }
 .gt-term .ar { margin-left: 6px; font-size: 20px; line-height: 1; color: var(--ink-2); }
