@@ -200,3 +200,5 @@
 .gt-clause .gt-diac { word-spacing: 0.16em; }
 .gt-bar .gt-title { font-weight: 500; color: var(--ink-3); }
 .gt-roles { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.gt-sec > h3 + p::before { content: "\200b"; font: 20px/var(--ar-lh-row) var(--ar); } /* the same first line as a row that holds an Arabic term */
+.gt-term .ar { margin-left: 6px; font-size: 20px; line-height: 1; color: var(--ink-2); }

@@ -274,10 +274,9 @@ function takesPart(part) {
   for (const w of ar) if (!IS_OBJ.test(w) && !words.includes(w)) words.push(w);
   const bare = new RegExp(`^(?:${PREP})$`).test(en), obj = ar.some(w => w === 'ه') ? 'someone' : 'something';
   // "someone, from something" is one thing after another; "with someone, with something" is a choice.
-  const said = bare ? (words.length ? '' : `${en} ${obj}`) : en.replace(new RegExp(`^(something|someone), (?=(?:${PREP}) )`), '$1 ');
+  const said = bare ? `${en} ${words.length && !ar.some(w => IS_OBJ.test(w)) ? 'someone or something' : obj}` : en.replace(new RegExp(`^(something|someone), (?=(?:${PREP}) )`), '$1 ');
   if (!words.length) return said;
   const names = words.map(w => `<span class="ar" lang="ar">${w === 'فى' ? 'في' : w === 'ان' ? 'أن' : w}</span>`);
-  if (bare) return `takes ${names.join(either ? ' or ' : ' and ')} for “${en}”`; // "to go (takes إلى for “to”)"
   return either && ar.some(w => IS_OBJ.test(w)) && words.length === 1 ? `${said}, with or without ${names[0]}` : `${said}, using ${names.join(either ? ' or ' : ' and ')}`;
 }
 function takesNote(m, inner) {

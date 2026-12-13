@@ -112,7 +112,6 @@
 .select-dock { position: sticky; bottom: var(--sp-5); z-index: 5; width: fit-content; max-width: 100%; margin: var(--sp-8) auto 0; padding: 6px 6px 6px 16px; display: flex; align-items: center; gap: var(--sp-2); border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-pop); }
 .sd-count { font-size: var(--text-base); margin-right: var(--sp-3); white-space: nowrap; }
 .select-dock .field { width: 108px; }
-.select-dock .btn.ghost { margin-left: calc(-1 * var(--sp-2)); margin-right: var(--sp-2); }
 
 @media (max-width: 760px) {
   .v-row.selecting { grid-template-columns: 16px 96px minmax(0, 1fr) auto; }
@@ -133,3 +132,6 @@
   .vocab-list:not(.paths) .v-ctx { margin-right: calc(-1 * (var(--root-col) + 84px + 2 * var(--sp-4))); }
   .vocab-list:not(.paths) .v-row:has(.v-ctx) > .row-acts { top: 26px; }
 }
+.v-known { display: inline-grid; margin-right: 6px; vertical-align: -2px; color: var(--known); }
+.v-known svg { width: 13px; height: 13px; stroke-width: 2; }
+.v-row > .tag { padding-left: var(--sp-3); }

@@ -68,7 +68,7 @@ test('what a verb takes is said beside the thing it belongs to', () => {
   assert.equal(plain('to foreordain (<b>ل</b> or <b>على هـ</b> s.th. to s.o.; of God)'), 'to foreordain (something to someone, using ل or على; of God)');
   assert.equal(plain('to begin (ب or هـ s.th.)'), 'to begin (something, with or without ب)');
   assert.equal(plain('to trace (الى هـ s.th. to an origin)'), 'to trace (something to an origin, using إلى)');
-  assert.equal(plain('to go (الى to)'), 'to go (takes إلى for “to”)');
+  assert.equal(plain('to go (الى to)'), 'to go (to someone or something, using إلى)');
   assert.equal(plain('to deal (ه with s.o.)'), 'to deal (with someone)');
   assert.equal(plain('to agree (ه with)'), 'to agree (with someone)');
   assert.equal(plain('to speak (هـ, ه of s.o., of s.th.)'), 'to speak (of someone, of something)');

@@ -433,7 +433,8 @@ button.pill:hover { color: var(--ink-1); text-decoration: underline; text-underl
 /* ---------- Toast, scrim ---------- */
 .toast { position: absolute; z-index: 60; left: 50%; bottom: 60px; translate: -50% 0; width: max-content; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 14px; padding: 9px 14px; border-radius: var(--r-md); background: var(--solid); color: var(--solid-ink); font-size: var(--text-sm); box-shadow: var(--shadow-pop); animation: arrive var(--dur-base) var(--ease-spring); }
 .toast kbd { background: color-mix(in srgb, var(--solid-ink) 18%, transparent); color: inherit; }
-.toast button { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.toast button { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
+.toast button > span { text-decoration: underline; text-underline-offset: 3px; }
 .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 20; animation: fade var(--dur-base) var(--ease-out); }
 
 /* ---------- Style guide (#/styleguide) ---------- */
