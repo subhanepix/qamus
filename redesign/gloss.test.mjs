@@ -50,10 +50,10 @@ test('short readings of an entry', () => {
   assert.equal(wordKind({ source: 'hw', head: 'مدرسة', tr: 'madrasa', html: 'madrasa school' }), 'Noun');
   assert.equal(wordKind({ source: 'form', label: 'Form IV' }), 'Verb, Form IV');
   assert.equal(spellOut('to write (هـ s.th.)'), 'to write <span class="obj">(something)</span>');
-  assert.equal(spellOut('to prescribe (<span lang="ar">ل هـ</span> s.th. to s.o.)'), 'to prescribe <span class="obj">(something, <span class="ar" lang="ar">ل</span> to someone)</span>');
+  assert.equal(spellOut('to prescribe (<span lang="ar">ل هـ</span> s.th. to s.o.)'), 'to prescribe <span class="obj">(something to someone, using <span class="ar" lang="ar">ل</span>)</span>');
   assert.equal(spellOut('to write (<span lang="ar">هـ</span> s.th.)'), 'to write <span class="obj">(something)</span>');
   assert.equal(wordKind({ source: 'hw', head: 'ربط', tr: 'rabaṭa', html: 'ربط على قلبه' }), 'Verb, Form I');
-  assert.equal(spellOut('to take away (هـ s.th., عن from s.o.)'), 'to take away <span class="obj">(something, عن from someone)</span>');
+  assert.equal(spellOut('to take away (هـ s.th., عن from s.o.)'), 'to take away <span class="obj">(something from someone, using <span class="ar" lang="ar">عن</span>)</span>');
 });
 
 test('phrases and present tenses are only vowelled when they line up', () => {
@@ -65,11 +65,14 @@ test('phrases and present tenses are only vowelled when they line up', () => {
 
 test('what a verb takes is said beside the thing it belongs to', () => {
   const plain = h => spellOut(h).replace(/<[^>]*>/g, '');
-  assert.equal(plain('to foreordain (<b>ل</b> or <b>على هـ</b> s.th. to s.o.; of God)'), 'to foreordain (something, ل or على to someone; of God)');
-  assert.equal(plain('to begin (ب or هـ s.th.)'), 'to begin (something, or with ب)');
-  assert.equal(plain('to trace (الى هـ s.th. to an origin)'), 'to trace (something, إلى to an origin)');
-  assert.equal(plain('to go (الى to)'), 'to go (إلى to …)');
-  assert.equal(plain('to take (هـ s.th., عن from s.o.)'), 'to take (something, عن from someone)');
+  assert.equal(plain('to foreordain (<b>ل</b> or <b>على هـ</b> s.th. to s.o.; of God)'), 'to foreordain (something to someone, using ل or على; of God)');
+  assert.equal(plain('to begin (ب or هـ s.th.)'), 'to begin (something, with or without ب)');
+  assert.equal(plain('to trace (الى هـ s.th. to an origin)'), 'to trace (something to an origin, using إلى)');
+  assert.equal(plain('to go (الى to)'), 'to go (takes إلى for “to”)');
+  assert.equal(plain('to deal (ه with s.o.)'), 'to deal (with someone)');
+  assert.equal(plain('to agree (ه with)'), 'to agree (with someone)');
+  assert.equal(plain('to speak (هـ, ه of s.o., of s.th.)'), 'to speak (of someone, of something)');
+  assert.equal(plain('to take (هـ s.th., عن from s.o.)'), 'to take (something from someone, using عن)');
 });
 
 test('endings that are heard but not written the usual way', () => {

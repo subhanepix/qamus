@@ -192,7 +192,7 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .root-form .btn { height: 44px; padding: 0 16px; }
 .root-form .btn:disabled { background: var(--fill-1); color: var(--ink-3); box-shadow: none; }
 /* Help with the question is offered more quietly than the answer is asked for */
-.btn.sm.help { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 400; }
+.btn.sm.help { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 500; color: var(--ink-1); }
 .btn.sm.help:hover { background: var(--fill-1); }
 .fb { font-size: var(--text-sm); line-height: var(--lh-read); color: var(--ink-2); }
 .fb.miss { color: var(--miss); }
@@ -221,7 +221,7 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .fact-n { margin-left: 7px; color: var(--ink-3); }
 .gate .gate-actions.exits { gap: var(--sp-1); margin-left: -9px; }
 .gate .exits::before { left: 9px; }
-.gate .exits .btn { font-weight: 500; color: var(--ink-1); }
+.gate .exits .btn { font-weight: 400; color: var(--ink-2); }
 
 .answers-same { margin-top: var(--sp-4); }
 .entry-view .phrases h4 { margin-bottom: 7px; }
@@ -232,3 +232,7 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .entry-view .answer-head { gap: 12px; }
 .entry-view .answer-src { font-size: var(--text-base); }
 .gate .choices.two { gap: var(--sp-2); }
+.entry-view .phrases li:has(.ph-ar) { padding: 7px 0 10px; }
+.entry-view .phrases li:has(.ph-ar)::before { top: calc(0.82em + 6px); }
+.entry-view .answer-forms .pr { margin-right: 22px; }
+.entry-view .save-btn .ar { margin-left: 4px; }

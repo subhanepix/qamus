@@ -258,19 +258,33 @@ export function wordKind({ source, label = '', head = '', tr = '', html = '' }) 
   return 'Noun'; // in the Arabic sense, ism, which takes in adjectives
 }
 
-// Hans Wehr prints "(ل هـ s.th. to s.o.)": هـ stands for the thing, and ل goes with the person. Put each beside its
-// own English, "(something, ل to someone)", and drop the bare هـ, which the English already says.
-const AR_BIT = '(?:<[a-z][^>]*>)?[\\u0600-\\u06FF][\\u0600-\\u06FF ]*(?:</[a-z]+>)?';
-const OBJECT_NOTE = new RegExp(`([(,]\\s*)(${AR_BIT}(?:\\s+(?:or\\s+)?${AR_BIT})*)\\s+(something|someone)((?:[^(),;<>]|<[^>]*>)*)`, 'g');
-const PREP_NOTE = new RegExp(`\\((${AR_BIT}(?:\\s+or\\s+${AR_BIT})*)\\s+(to|with|from|on|in|for|at|by|of|about|against|into|over|upon|toward)\\)`, 'g');
-function objectNote(m, open, ar, obj, rest) {
-  const parts = ar.replace(/<[^>]*>/g, '').trim().split(/\s+/), isObj = w => /^(هـ|ه)$/.test(w);
-  if (!parts.some(isObj)) return m;
-  const either = parts.length > 2 && parts.at(-2) === 'or' && isObj(parts.at(-1)); // "(ب or هـ s.th.)": with or without it
-  const preps = (either ? parts.slice(0, -2) : parts).filter(w => !isObj(w));
-  while (preps.at(-1) === 'or') preps.pop();
-  const said = preps.map(w => (w === 'or' ? w : `<span class="ar" lang="ar">${w}</span>`)).join(' ');
-  return !preps.length ? `${open}${obj}${rest}` : `${open}${obj}, ${either ? 'or with ' : ''}${said}${rest}`;
+// Hans Wehr prints "(ل هـ s.th. to s.o.)": هـ and ه stand for the thing and the person, ل is the preposition the verb
+// takes. Say it in English first and name the preposition last: "(something to someone, using ل)".
+const TAKES_WORD = /^(?:من|عن|على|في|فى|ب|ل|إلى|مع|بين|ان|أن|هـ|ه)$/, IS_OBJ = /^(?:هـ|ه)$/;
+const PREP = 'to|with|from|on|in|for|at|by|of|about|against|into|over|upon|toward|between|after|before|through';
+function takesPart(part) {
+  const words = [], ar = part.match(/[\u0600-\u06FF]+/g) || [];
+  if (!ar.length) return part.trim();
+  if (!ar.every(w => TAKES_WORD.test(w))) return null;
+  const either = /[\u0600-\u06FF]\s+or\s+[\u0600-\u06FF]/.test(part);
+  const en = part.replace(/([\u0600-\u06FF])\s+or\s+(?=[\u0600-\u06FF])/g, '$1 ').replace(/[\u0600-\u06FF]+/g, ' ')
+    .replace(/\s+/g, ' ').replace(/(?:\s*,)+/g, ',').replace(/^[\s,]+|[\s,]+$/g, '')
+    .replace(/\b(something|someone) (something|someone)\b/, '$1, $2');
+  if (!/^[a-z][a-z ,.’'-]*$/i.test(en) || /\b(?:or|and|also|rarely|frequently)$/.test(en) || /^(?:or|and|also)\b/.test(en)) return null;
+  for (const w of ar) if (!IS_OBJ.test(w) && !words.includes(w)) words.push(w);
+  const bare = new RegExp(`^(?:${PREP})$`).test(en), obj = ar.some(w => w === 'ه') ? 'someone' : 'something';
+  // "someone, from something" is one thing after another; "with someone, with something" is a choice.
+  const said = bare ? (words.length ? '' : `${en} ${obj}`) : en.replace(new RegExp(`^(something|someone), (?=(?:${PREP}) )`), '$1 ');
+  if (!words.length) return said;
+  const names = words.map(w => `<span class="ar" lang="ar">${w === 'فى' ? 'في' : w === 'ان' ? 'أن' : w}</span>`);
+  if (bare) return `takes ${names.join(either ? ' or ' : ' and ')} for “${en}”`; // "to go (takes إلى for “to”)"
+  return either && ar.some(w => IS_OBJ.test(w)) && words.length === 1 ? `${said}, with or without ${names[0]}` : `${said}, using ${names.join(either ? ' or ' : ' and ')}`;
+}
+function takesNote(m, inner) {
+  const t = inner.replace(/<[^>]*>/g, '');
+  if (!/[\u0600-\u06FF]/.test(t)) return m;
+  const out = t.split(';').map(takesPart);
+  return out.includes(null) ? m : `<span class="obj">(${out.join('; ')})</span>`;
 }
 
 // "(هـ s.th.)" tells you what the verb takes. Spelled out, and quieter than the meaning beside it.
@@ -280,7 +294,6 @@ export const spellOut = html => String(html || '')
   .replace(/\bpass\. (?=[a-z\u0100-\u1EFF])/g, 'passive ').replace(/\bi\.e\., /g, 'that is, ').replace(/\besp\. /g, 'especially ')
   .replace(/(^|[^\u0600-\u06FF])الى(?![\u0600-\u06FF])/g, '$1إلى')
   .replace(/([(,\s])A (?=something|someone)/g, '$1هـ ') // a scan slip for هـ
-  .replace(OBJECT_NOTE, objectNote)
+  .replace(/\bin\(to\)/g, 'into').replace(/\(((?:[^()<>]|<[^>]*>){1,240})\)/g, takesNote)
   .replace(/\bpassive ([a-z‘’\u0100-\u1EFF]+[aā])(?= )/g, 'passive <span class="tr">$1</span>')
-  .replace(PREP_NOTE, (m, ar, en) => `<span class="obj">(${ar} ${en} …)</span>`)
-  .replace(/\((?=(?:[^()<>]|<[^>]*>)*(?:something|someone|oneself))(?:[^()<>]|<[^>]*>){1,240}\)/g, m => `<span class="obj">${m}</span>`);
+  .replace(/(?<!<span class="obj">)\((?=(?:[^()<>]|<[^>]*>)*(?:something|someone|oneself))(?:[^()<>]|<[^>]*>){1,240}\)/g, m => `<span class="obj">${m}</span>`);

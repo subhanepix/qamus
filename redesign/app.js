@@ -385,7 +385,7 @@ const newTextBtn = '<button type="button" class="btn primary" data-act="new-text
 const importPdfBtn = () => (native() ? '<button type="button" class="btn" data-act="import-book">Import PDF <kbd>⌘O</kbd></button>' : '');
 function toast(msg, action) {
   const t = $('#toast');
-  t.innerHTML = `<span>${esc(msg).replace(/\bEsc\b/, '<kbd>esc</kbd>')}</span>${action ? `<button type="button">${esc(action.label)}</button>` : ''}`;
+  t.innerHTML = `<span>${esc(msg).replace(/\bEsc\b/, '<kbd>esc</kbd>')}</span>${action ? `<button type="button">${esc(action.label)}${action.key ? ` <kbd>${action.key}</kbd>` : ''}</button>` : ''}`;
   t.hidden = false;
   if (action) t.querySelector('button').onclick = () => { action.run(); t.hidden = true; };
   clearTimeout(toast.t);
@@ -595,7 +595,7 @@ function toggleFocus() {
   if (route().name === 'text') desk.classList.toggle('insp-off', db.settings.focusMode && selIndex < 0);
   persist();
   applySettings();
-  if (db.settings.focusMode) toast('Press Esc to leave. Move the pointer to the top for the toolbar.', { label: 'Leave focus', run: () => { if (db.settings.focusMode) toggleFocus(); } });
+  if (db.settings.focusMode) toast('Move the pointer to the top for the toolbar', { label: 'Leave focus', key: 'esc', run: () => { if (db.settings.focusMode) toggleFocus(); } });
   if (route().name === 'desk') renderDesk();
 }
 
@@ -1404,7 +1404,7 @@ function analysisBadgeHtml(a) {
 }
 
 // The role in English first, with the Arabic term a student will meet in grammar books beside it.
-const roleHtml = full => { const r = String(full).replace(/^فعل\s+(?:مضارع|ماض[يٍ]?|أمر)(?:\s+(?:مجزوم|مرفوع|منصوب|مبني))?[\s،,]+(?=\S)/, ''); const en = isAr(r) ? roleEnglish(r) : ''; return `${en ? `<p class="gt-role-en">${en}</p>` : ''}<p class="gt-role"${isAr(r) ? ' lang="ar"' : ''}>${esc(r)}</p>`; };
+const roleHtml = full => { const r = String(full).replace(/^فعل\s+(?:مضارع|ماض[يٍ]?|أمر)(?:\s+(?:مجزوم|مرفوع|منصوب|مبني))?[\s،,]+(?=\S)/, ''); const en = isAr(r) ? roleEnglish(r) : ''; return `<div class="gt-roles">${en ? `<p class="gt-role-en">${en}</p>` : ''}<p class="gt-role"${isAr(r) ? ' lang="ar"' : ''}>${esc(r)}</p></div>`; };
 function renderGrammarTray() {
   if (!grammarTray) return;
   const shut = trayShut();
@@ -1611,8 +1611,8 @@ function splitAnswer(a) {
 }
 function answerHtml(a, { lead, full, sameHead, hasSave }) {
   const [forms, html] = splitAnswer(a);
-  // "عن from someone" stays on one line: a preposition left alone at the end of a line says nothing.
-  const body = sensesHtml(spellOut(html).replace(/([\u0600-\u06FF](?:<\/[a-z]+>)?) (?=(?:from|to|with|on|in|for|at|by|of) (?:some|one)|[a-z]+ …)/g, '$1\u00A0'), { tr: a.tr, head: a.head, full }).replace(/\bKoran(ic)?\b/g, 'Qur’an$1'); // one spelling throughout
+  // "using عن" stays on one line: a preposition left alone at the end of a line says nothing.
+  const body = sensesHtml(spellOut(html).replace(/\b(using|without|takes) (?=(?:<[^>]*>)*[\u0600-\u06FF])/g, '$1\u00A0'), { tr: a.tr, head: a.head, full }).replace(/\bKoran(ic)?\b/g, 'Qur’an$1'); // one spelling throughout
   const n = (body.match(/<li>/g) || []).length;
   const tr = a.tr || (a.source === 'form' ? translit(a.head) : '');
   const long = !full && (n > SENSES_SHOWN || (!n && plain(a.html).length > 320));
@@ -1697,7 +1697,7 @@ function entryHtml(m, { full, highlightForm = '' }) {
     const raw = cur.analysis, waiting = raw === 'pending' || (raw?.partial && !raw.meaningHere);
     if (a?.meaningHere) parts.push(`<section class="hw-here"><h3>In this sentence</h3><p>${mixAr(smart(a.meaningHere))}</p></section>`);
     else if (waiting) parts.push('<section class="hw-here wait" aria-busy="true"><h3>In this sentence</h3><p><span class="skel skel-md"></span></p></section>');
-    else if (raw?.error) parts.push('<section class="hw-here off"><h3>In this sentence</h3><p>Dictionary meanings only for now</p></section>');
+    else if (raw?.error) parts.push(`<section class="hw-here off"><h3>In this sentence</h3><p>${/11434|ollama/i.test(raw.error) ? 'Not available while Ollama is off' : 'Couldn’t be worked out this time'}</p></section>`);
   }
 
   if (m.answers.length && open) {
@@ -2303,7 +2303,7 @@ function renderStyleguide() {
       ${seg('Arabic typeface', 'arFont', db.settings.arFont || 'amiri', [['amiri', 'Classical'], ['naskh', 'Clean'], ['system', 'System']])}
       ${seg('Reading size', 'size', db.settings.size || 'm', [['s', 'S'], ['m', 'M'], ['l', 'L'], ['xl', 'XL']])}
     </div>
-    ${sec('Colour', 'Surfaces and controls are neutral. Colour only ever says something about a word: the one you are on, the ones you know, the ones that are due, the ones you missed. The one exception is the keyboard focus ring.',
+    ${sec('Colour', 'Surfaces and controls are neutral. Colour only ever says something about a word: the one you are on, the ones you know, the ones that are due, the ones you missed. Two things outside the text borrow it: the dot that shows sync, and the keyboard focus ring.',
       roles.map(([t, list]) => `<h4 class="sg-sub">${t}</h4><div class="sg-grid">${list.map(([v, l]) => `<div class="sg-swatch"><i style="background:var(${v})"></i><span>${l}</span><small>${v}</small><small>${shade(size(v))}</small></div>`).join('')}</div>`).join(''))}
     ${sec('Type', 'Latin and Arabic have their own scales, paired so that Arabic always reads larger. Vowelled Arabic gets a line height of about two, so no mark is ever cut off.',
       `<div class="sg-type">${latin.map(([v, l, w]) => `<span class="sg-note">${l}<br>${v} ${size(v)}</span><span style="font-size:var(${v});font-weight:${w}">Click a word to see its root</span>`).join('')}
@@ -3171,7 +3171,7 @@ function renderComposer(editing = null) {
     <input type="text" id="c-title" aria-label="Title" placeholder="العنوان (اختياري)" title="Title (optional)" value="${esc(val.title || '')}" dir="${val.title ? 'auto' : 'rtl'}">
     <div class="paste"><textarea id="c-body" rows="1" aria-label="Arabic text" placeholder="الصق النص العربي هنا" lang="ar" dir="rtl" spellcheck="false">${esc(val.body || '')}</textarea>
     </div>
-    <p class="paste-tip">Paste or type Arabic text. Every word becomes clickable.</p>
+    <p class="paste-tip">Paste or type Arabic text. Every word becomes clickable. The title can stay empty.</p>
     <div class="composer-tips" id="c-tips">${native() ? '<p><span>Have a picture of the page? Copy it, and Qamus reads the text from it.</span><button type="button" class="btn sm" data-act="paste-scan">Paste picture <kbd>⇧⌘V</kbd></button></p><p><span>Have the whole book as a PDF? Import it and read it page by page.</span><button type="button" class="btn sm" data-act="import-book">Import PDF <kbd>⌘O</kbd></button></p>' : ''}</div>
     <p class="composer-note" id="c-count"></p>
   </div>`;
@@ -3401,7 +3401,7 @@ function renderFolder(id) {
   const parentLink = `<a class="link back-link" href="#/vocab${where.length ? '/' + encodeURIComponent(where.at(-1).id) : ''}">${ICON.back}<span dir="auto">${where.length ? esc(where.at(-1).name) : 'Vocabulary'}</span></a>`;
   view.innerHTML = `<div class="col">
     ${parentLink}
-    ${pageHead(esc(f.name), deep.length ? `${plural(deep.length, 'word')}, ${paused ? 'reviews paused' : due ? waiting : `${folderStats(deep, T).mastered} known, all reviewed`}` : '', { ar: isAr(f.name) })}
+    ${pageHead(esc(f.name), deep.length ? `${plural(deep.length, 'word')}, ${paused ? 'reviews paused' : `${folderStats(deep, T).mastered} known, ${due ? waiting : 'all reviewed'}`}` : '', { ar: isAr(f.name) })}
     ${paused ? `<p class="note-bar">Reviews for this folder are paused on the Qamus website. You can still browse it.</p>` : ''}
     ${subs.length ? `<div class="list folder-list">${subs.map(r => folderCardHtml(r.f, T, all)).join('')}</div>` : ''}
     ${direct.length ? `${subs.length ? '<h3 class="sec-title sub-title">In this folder</h3>' : ''}
@@ -3652,7 +3652,7 @@ const pickList = (choices, correct, { ar = false } = {}) => {
 const cap = t => String(t || '').replace(/^\p{Ll}/u, c => c.toUpperCase()).replace(/\.$/, '');
 // Guessing teaches the scheduler the wrong thing, so there is always a way to say "I don't know".
 const unsureBtn = '<button type="button" class="btn lg" data-act="drill-pick" data-choice="" data-unsure>Not sure, show me <kbd>0</kbd></button>';
-const flagBtn = enc => (enc ? `<button type="button" class="btn ghost sm" data-act="drill-flag" data-enc="${esc(enc)}" title="The app got this example wrong. Leave it out of Learn">${ICON.flag}Wrong example</button>` : '');
+const flagBtn = enc => (enc ? `<button type="button" class="btn ghost sm" data-act="drill-flag" data-enc="${esc(enc)}" title="The app got this example wrong. Leave it out of Learn">${ICON.flag}Remove example</button>` : '');
 const arSpan = w => `<span class="ar" lang="ar">${esc(w)}</span>`;
 
 function decodeBody(it) {
@@ -3825,7 +3825,7 @@ function sparkline(points, w = 132, h = 32) {
   if (points.length < 4) return ''; // two or three days make a dash, not a trend
   const lo = Math.min(...points, 90) - 2, y = v => (h - 2) - ((v - lo) / (100 - lo)) * (h - 4);
   const d = points.map((v, i) => `${i ? 'L' : 'M'}${((i / (points.length - 1)) * w).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="How this estimate has moved over 30 days; the dashed line is 98%"><line x1="0" x2="${w}" y1="${y(98).toFixed(1)}" y2="${y(98).toFixed(1)}"/><path d="${d}"/><circle cx="${w - 2.5}" cy="${y(points.at(-1)).toFixed(1)}" r="2.5"/></svg><span class="spark-note"><span><svg viewBox="0 0 15 2" width="15" height="2" aria-hidden="true"><line x1="0" x2="15" y1="1" y2="1"/></svg>98%</span><span>${points.at(-1)}% now</span></span>`;
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="How this estimate has moved over 30 days; the dashed line is 98%"><line x1="0" x2="${w}" y1="${y(98).toFixed(1)}" y2="${y(98).toFixed(1)}"/><path d="${d}"/><text class="spark-98" x="-5" y="${(y(98) + 3.5).toFixed(1)}" text-anchor="end">98%</text><circle cx="${w - 2.5}" cy="${y(points.at(-1)).toFixed(1)}" r="2.5"/></svg><span class="spark-note"><span>30 days</span><span>${points.at(-1)}% now</span></span>`;
 }
 
 function coverageHeroHtml() {
@@ -3918,7 +3918,7 @@ function renderLearn() {
   const oneWazn = feed.unlocks.length > 1 && feed.unlocks.every(u => u.wazn === feed.unlocks[0].wazn) ? feed.unlocks[0].wazn : '';
   const homework = [
     feed.missed.length ? sec('Words that caught you out', '', feed.missed.map(m => eqRow(m, `Missed the ${slip(m)}`, 'miss')).join(''), `<button type="button" class="btn sm" data-act="learn-missed">Practise ${feed.missed.length === 1 ? 'it' : 'these'}</button>`) : '',
-    decoded.length ? sec('From study mode', '', decoded.map(d => eqRow(d, d.bypassed ? 'Skipped' : slip(d) ? `Missed the ${slip(d)}` : 'Got it', d.bypassed ? '' : slip(d) ? 'miss' : 'known')).join('')) : '',
+    decoded.length ? sec('Words you worked out while reading', '', decoded.map(d => eqRow(d, d.bypassed ? 'Showed the answer' : slip(d) ? `Missed the ${slip(d)}` : 'Got it', d.bypassed ? '' : slip(d) ? 'miss' : 'known')).join('')) : '',
     feed.unlocks.length ? sec('Words you nearly know', `New words built from roots you already have${oneWazn ? `, all on the pattern ${arSpan(oneWazn)}` : ''}.`, feed.unlocks.map(u => `<button type="button" class="row spot-row" data-q="${esc(u.word)}" data-full="1">
       <span class="row-ar" lang="ar">${esc(u.word)}</span><span class="row-main">${mixAr(u.gloss)}<span class="spot-ev">${u.knownSib ? `Same root as ${arSpan(clearOfKaf(u.knownSib))}` : `Root&ensp;${arSpan(u.letters)}`}</span></span>
       <span class="tag">${oneWazn ? '' : `Pattern ${arSpan(u.wazn)}`}${ICON.next}</span></button>`).join('')) : '',
@@ -3983,7 +3983,7 @@ function renderBrowse() {
   if (!browse || browse.scope !== scope) browse = { scope, i: 0, flipped: false };
   browse.i = Math.max(0, Math.min(browse.i, pool.length - 1));
   const backHref = folder ? `#/vocab/${encodeURIComponent(scope)}` : '#/vocab';
-  setBar('Flashcards', `${folder ? `<bdi>${esc(folder.name)}</bdi>, ` : ''}not graded`, `<a class="btn ghost" href="${backHref}">Done</a>`);
+  setBar('Flashcards', `${folder ? `<bdi>${esc(folder.name)}</bdi> ` : ''}<span class="bar-note">Practice only</span>`, `<a class="btn ghost" href="${backHref}">Done</a>`);
   if (!pool.length) {
     view.innerHTML = `<div class="col narrow">${emptyState(ICON.vocab, 'Nothing to browse yet', 'Words you save while reading can be leafed through here, without grading.', `${readBtn()}<a class="btn" href="${backHref}">Back</a>`, { centered: true })}</div>`;
     return;
@@ -4310,7 +4310,7 @@ function updatePalette() {
   if (!q) {
     palStudyState = { q: '', input: '', feedback: '', misses: 0, challenge: null };
     const seen = new Set(), saved = new Map(liveCards().flatMap(c => [[norm(c.w), c.gloss], [norm(c.head), c.gloss]]));
-    liveHistory().filter(h => !seen.has(norm(h.q)) && seen.add(norm(h.q))).slice(0, innerHeight < 800 ? 3 : 5)
+    liveHistory().filter(h => !seen.has(norm(h.q)) && seen.add(norm(h.q))).slice(0, 3)
       .forEach(h => items.push({ type: 'word', sec: 'Recent', q: h.q, ar: shown(h.q), g: rowGloss(h, saved), k: ago(h.t) }));
     const here = { ...route() }.name;
     COMMANDS.filter(c => (!c.native || native()) && c.id !== `go-${here}` && c.id !== here).forEach(c => items.push({ type: 'cmd', sec: cmdSec(c), ...c, label: cmdLabel(c), icon: cmdIcon(c) }));
