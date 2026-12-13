@@ -46,7 +46,7 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .answer-head .ar, .entry-h > .ar { font-size: 23px; line-height: 1.6; }
 .answer-head .save-mini, .entry-h .save-mini { margin: 0 -5px 0 auto; align-self: center; }
 .answer-src { font-size: var(--text-sm); color: var(--ink-3); }
-.answers-more { margin-top: var(--sp-1); padding-top: var(--sp-4); border-top: 1px solid var(--line); font-size: var(--text-sm); font-weight: 400; color: var(--ink-3); }
+.answers-more { margin-top: var(--sp-1); padding-top: var(--sp-4); border-top: 1px solid var(--line); font-size: var(--text-sm); font-weight: 600; color: var(--ink-1); }
 .answers-more + .answer { margin-top: calc(-1 * var(--sp-3)); }
 .answers-more ~ .answer .answer-head .ar { font-size: 20px; color: var(--ink-2); }
 .tr { font-size: var(--text-sm); color: var(--ink-3); }
@@ -67,6 +67,8 @@ html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
 .def .obj .ar { font-size: 1.12em; color: inherit; }
 .def .tr { margin: 0 4px 0 2px; font-size: 0.9em; }
 .ph-ar .tr { margin-left: 5px; }
+.entry-view .ph-ar .tr { display: inline-block; max-width: 100%; margin: 0 5px 0 0; }
+.entry-view .ph-ar > .ar { margin-right: 5px; }
 .phrases { margin-top: var(--sp-3); }
 .phrases h4 { margin-bottom: 2px; font-size: var(--text-sm); font-weight: 400; color: var(--ink-3); }
 .phrases summary { width: fit-content; margin: 4px 0 0; list-style: none; }
@@ -150,12 +152,12 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .entry-view .hw-answers { margin-top: var(--sp-6); gap: var(--sp-6); }
 .entry-view .block { margin-top: var(--sp-10); }
 .entry-view .block-title { font-size: var(--text-base); }
-.form-row { grid-template-columns: 30px 120px minmax(0, 1fr) 96px; min-height: 42px; padding-top: 2px; padding-bottom: 2px; }
+.form-row { grid-template-columns: 30px 190px minmax(0, 1fr) 96px; min-height: 42px; padding-top: 2px; padding-bottom: 2px; }
 .form-row > :last-child { text-align: right; }
 .form-row > .row-ar { padding-top: 4px; }
 .form-row .row-meta .ar { font-size: 19px; }
 .form-row .row-main { white-space: nowrap; color: var(--ink-2); }
-.en-row { grid-template-columns: 104px 108px minmax(0, 1fr) 84px; min-height: 50px; align-items: baseline; padding-top: 5px; padding-bottom: 7px; }
+.en-row { grid-template-columns: 104px 108px minmax(0, 1fr) 84px; min-height: 50px; align-items: baseline; padding-top: 9px; padding-bottom: 3px; }
 .en-row .row-main { color: var(--ink-2); }
 .en-row .row-meta { text-align: right; }
 .en-row .def { font-size: var(--text-base); line-height: var(--lh-ui); color: inherit; }
@@ -207,3 +209,7 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .gate .choices.two .choice { position: relative; justify-content: center; }
 .gate .choices.two .choice > kbd { position: absolute; left: 12px; }
 @media (max-width: 760px) { .en-row { grid-template-columns: 92px 92px minmax(0, 1fr); } .en-row .row-meta { display: none; } .entry-view .phrases li:has(.ph-ar) { display: list-item; } }
+@media (max-width: 900px) { .form-row { grid-template-columns: 30px 120px minmax(0, 1fr) 96px; } }
+/* Each headword on a full entry page is a new word, so it is set larger than its own plurals and phrases */
+.entry-view .answer-head .ar { font-size: 29px; line-height: 1.5; }
+.entry-view .answer + .answer { margin-top: var(--sp-10, 40px); }

@@ -423,6 +423,23 @@ struct QamusWebView: NSViewRepresentable {
                         default: self.controller.webView?.window?.performZoom(nil)
                         }
                     }
+                case "openOllama":
+                    Task { @MainActor in
+                        let workspace = NSWorkspace.shared
+                        if let app = workspace.urlForApplication(withBundleIdentifier: "com.electron.ollama") {
+                            workspace.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+                        } else if let tool = ["/opt/homebrew/bin/ollama", "/usr/local/bin/ollama"].first(where: FileManager.default.isExecutableFile(atPath:)) {
+                            // Installed from the command line, so there is no app to open: start its server.
+                            let server = Process()
+                            server.executableURL = URL(fileURLWithPath: tool)
+                            server.arguments = ["serve"]
+                            server.standardOutput = FileHandle.nullDevice
+                            server.standardError = FileHandle.nullDevice
+                            try? server.run()
+                        } else if let site = URL(string: "https://ollama.com/download") {
+                            workspace.open(site)
+                        }
+                    }
                 case "lookup":
                     guard let lookup = dict["lookup"] as? [String: Any] else { return }
                     let snap = Self.snapshot(fromDesk: lookup)

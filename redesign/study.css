@@ -41,7 +41,8 @@
 .grade { display: grid; align-items: baseline; grid-template-columns: 1fr auto; padding: 8px 12px; border-radius: var(--r-md); background: var(--fill-1); text-align: left; transition: background-color var(--dur-fast) var(--ease-out); }
 .grade b { font-weight: 500; }
 .grade span { grid-row: 2; font-size: var(--text-sm); color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.grade kbd svg { width: 12px; height: 12px; margin-left: 2px; vertical-align: -2px; }
+.grade kbd:has(svg) { display: inline-flex; align-items: center; justify-content: end; gap: 3px; height: auto; line-height: inherit; }
+.grade kbd svg { width: 12px; height: 12px; }
 .grade kbd { white-space: nowrap; background: none; padding: 0; min-width: 0; text-align: right; color: var(--ink-3); }
 .grade:hover { background: var(--fill-2); }
 .grade:active { background: var(--fill-3); }
@@ -67,7 +68,7 @@
 .d-head .btn.ghost:hover { color: var(--ink-1); }
 .learn-page .drill-foot, .card + .drill-foot { margin-top: 0; }
 .is-decode .pairs > div { grid-template-columns: 148px minmax(0, 1fr); gap: 0; }
-.eg { display: flex; flex-wrap: wrap; gap: 0 var(--sp-8); color: var(--ink-2); }
+.eg { display: flex; flex-wrap: wrap; gap: 0 60px; color: var(--ink-2); }
 .eg > span { display: inline-flex; align-items: baseline; gap: var(--sp-4); }
 .eg > span:first-child > .ar:first-child { min-width: 76px; }
 .eg .ar { color: var(--ink-1); }
@@ -116,6 +117,7 @@
 .dc-val { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-4); }
 .dc-val > .ar { min-width: 76px; font-size: 26px; line-height: 1.6; }
 .dc-val strong { font-size: var(--text-md); }
+.dc-val .dc-mean::before { content: "\200b"; font: 26px/1.6 var(--ar); } /* the same line box as the Arabic rows */
 .dc-val .dc-mean { font-size: var(--text-lg); line-height: var(--lh-ui); }
 .dc-val .tag { margin-left: auto; }
 .dc-val .tag .ar { font-size: 18px; }
@@ -131,9 +133,12 @@
 .spark { width: 132px; height: 32px; }
 .spark path { stroke: var(--ink-1); stroke-width: 1.5; }
 .spark-note { display: flex; justify-content: space-between; width: 132px; font-size: var(--text-xs); color: var(--ink-3); }
-.spark-note i { display: inline-block; width: 12px; margin-right: 5px; border-top: 1px dashed var(--ink-4); vertical-align: 3px; }
-.spark line { stroke: var(--line-2); stroke-dasharray: 3 3; }
+.spark-note svg { width: 15px; height: 2px; margin-right: 5px; vertical-align: 3px; }
+.spark-note line { stroke: var(--ink-4); stroke-dasharray: 3 3; }
+.spark line { stroke: var(--ink-4); stroke-dasharray: 3 3; }
 .learn-start { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-4) var(--sp-5); margin: 0 calc(-1 * var(--sp-5)); border-radius: var(--r-lg); background: var(--fill-1); }
+.learn-goal { margin-right: var(--sp-2); }
+.learn-go .muted:not(.learn-goal) { color: var(--ink-2); }
 .learn-go { margin-left: auto; display: flex; flex-direction: row-reverse; align-items: center; gap: var(--sp-4); }
 .learn-page .sec { margin-top: var(--sp-10); }
 .spot-row .row-main, .root-row .row-main { white-space: nowrap; }
@@ -143,7 +148,7 @@
 .spot-row.one { min-height: 52px; }
 .spot-row.one > :is(.row-ar, .row-main) { align-self: center; }
 .spot-row > .tag svg { width: 12px; height: 12px; align-self: center; color: var(--ink-3); }
-.spot-ev .ar { font-size: 18px; line-height: 1; }
+.spot-ev .ar { margin-inline: 3px; font-size: 18px; line-height: 1; }
 .spot-ev { display: block; margin-top: 7px; line-height: 26px; font-size: var(--text-sm); color: var(--ink-3); overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; }
 .root-row { grid-template-columns: 92px minmax(0, 1fr) 252px 92px; }
 .sec-note b { font-weight: 600; color: var(--ink-1); }

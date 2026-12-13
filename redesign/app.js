@@ -356,7 +356,8 @@ const mixAr = t => esc(t || '').replace(/[\u0600-\u06FF][\u0600-\u06FF\s]*[\u060
 const tidySentence = t => String(t || '').replace(/[\s﴿﴾()]*[٠-٩0-9]+[\s﴿﴾()]*$/, '').trim();
 // The grammar model writes words bare. Where the entry beside it has the vowels, use them.
 const knownVowels = t => {
-  const by = new Map((cur?.model?.answers || []).map(a => [a.head, withVowels(a.head, a.tr)]).filter(([h, v]) => h && v !== h).reverse());
+  const bareOf = w => w.replace(/[\u064B-\u0652\u0670]/g, '');
+  const by = new Map((cur?.model?.answers || []).map(a => withVowels(a.head, a.tr)).filter(hasTashkeel).map(v => [bareOf(v), v]).reverse());
   return t.replace(/[\u0600-\u06FF]+/g, w => by.get(w) || w);
 };
 // A scrolling panel fades at the bottom while there is more below.
@@ -384,7 +385,7 @@ const newTextBtn = '<button type="button" class="btn primary" data-act="new-text
 const importPdfBtn = () => (native() ? '<button type="button" class="btn" data-act="import-book">Import PDF <kbd>⌘O</kbd></button>' : '');
 function toast(msg, action) {
   const t = $('#toast');
-  t.innerHTML = `<span>${esc(msg)}</span>${action ? `<button type="button">${esc(action.label)}</button>` : ''}`;
+  t.innerHTML = `<span>${esc(msg).replace(/\bEsc\b/, '<kbd>esc</kbd>')}</span>${action ? `<button type="button">${esc(action.label)}</button>` : ''}`;
   t.hidden = false;
   if (action) t.querySelector('button').onclick = () => { action.run(); t.hidden = true; };
   clearTimeout(toast.t);
@@ -408,6 +409,8 @@ const ICON = Object.fromEntries(Object.entries({
   expand: '<path d="M11.5 4h4.5v4.5M8.5 16H4v-4.5M16 4l-5 5M4 16l5-5"/>',
   copy: '<rect x="7" y="7" width="9.5" height="9.5" rx="1.5"/><path d="M13 7V5a1.5 1.5 0 0 0-1.5-1.5H5A1.5 1.5 0 0 0 3.5 5v6.5A1.5 1.5 0 0 0 5 13h2"/>',
   plus: '<path d="M10 4.5v11M4.5 10h11"/>',
+  half: '<circle cx="10" cy="10" r="6.5"/><path d="M10 3.5a6.5 6.5 0 0 1 0 13z" fill="currentColor" stroke="none"/>',
+  panel: '<rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M7.5 4v12"/>',
   moon: '<path d="M16 12A6.5 6.5 0 0 1 8 4a6.5 6.5 0 1 0 8 8z"/>',
   search: '<circle cx="9" cy="9" r="5.5"/><path d="m13 13 3.5 3.5"/>',
   trash: '<path d="M4 6h12M8 6V4h4v2M5.5 6l.7 10.5h7.6L14.5 6"/>',
@@ -591,7 +594,7 @@ function toggleFocus() {
   if (route().name === 'text') desk.classList.toggle('insp-off', db.settings.focusMode && selIndex < 0);
   persist();
   applySettings();
-  if (db.settings.focusMode) toast('Press Esc to leave focus. Move the pointer to the top for the toolbar.');
+  if (db.settings.focusMode) toast('Press Esc to leave. Move the pointer to the top for the toolbar.', { label: 'Leave focus', run: () => { if (db.settings.focusMode) toggleFocus(); } });
   if (route().name === 'desk') renderDesk();
 }
 
@@ -1441,8 +1444,8 @@ function renderGrammarTray() {
   if (a && a.error) {
     const off = /11434|ollama|econnrefused|could not connect|offline/i.test(a.error);
     return show(
-      bar({ note: shut ? (!off ? 'Grammar help couldn’t run' : /11434|ollama/i.test(a.error) ? 'Grammar help needs Ollama, and it isn’t open' : 'The grammar model isn’t answering') : '', right: shut ? '<button type="button" class="btn sm" data-act="analyze">Try again</button>' : '' }),
-      `<div class="gt-error" role="alert"><p>${!off ? 'Grammar help couldn’t run this time.' : /11434|ollama/i.test(a.error) ? 'Grammar help needs Ollama, the app that runs the model on your Mac. Open Ollama, then try again.' : 'Grammar help needs its model, and it isn’t answering. Wait a moment, then try again.'} Dictionary lookups still work.</p><div class="toolbar"><button type="button" class="btn sm" data-act="analyze">Try again</button>${native() ? '<button type="button" class="btn ghost sm" data-act="choose-engine">Choose another model</button>' : ''}</div><details><summary>${ICON.next}Details</summary><p class="muted small">${esc(a.error)}</p></details></div>`,
+      bar({ note: shut ? `<b>${!off ? 'Grammar help couldn’t run' : /11434|ollama/i.test(a.error) ? 'Grammar help needs Ollama, and it isn’t running' : 'The grammar model isn’t answering'}</b>` : '', right: shut ? '<button type="button" class="btn sm" data-act="analyze">Try again</button>' : '' }),
+      `<div class="gt-error" role="alert"><p>${!off ? 'Grammar help couldn’t run this time.' : /11434|ollama/i.test(a.error) ? 'Grammar help needs Ollama, the app that runs the model on your Mac. Start it, then try again.' : 'Grammar help needs its model, and it isn’t answering. Wait a moment, then try again.'} Dictionary lookups still work.</p><div class="toolbar">${native() && /11434|ollama/i.test(a.error) ? '<button type="button" class="btn sm" data-act="open-ollama">Start Ollama</button><button type="button" class="btn ghost sm" data-act="analyze">Try again</button>' : '<button type="button" class="btn sm" data-act="analyze">Try again</button>'}${native() ? '<button type="button" class="btn ghost sm" data-act="choose-engine">Choose another model</button>' : ''}</div><details><summary>${ICON.next}Details</summary><p class="muted small">${esc(a.error)}</p></details></div>`,
     );
   }
 
@@ -2898,10 +2901,10 @@ async function renderBooks() {
         <button type="button" class="icon-btn sm danger" data-act="delete-book" data-id="${esc(b.id)}" title="Remove from library" aria-label="Remove ${esc(b.title)}">${ICON.trash}</button>
       </div></div>
       <span class="track" aria-hidden="true"><i style="width:${page > 1 ? Math.max(2, pct) : 0}%"></i></span>
+      <p class="book-meta">${page > 1 ? `Page ${page} of ${b.pageCount}` : plural(b.pageCount, 'page')}${b.lastOpenedAt ? `, ${ago(b.lastOpenedAt)}` : ''}</p>
       ${booksUi.renaming === b.id
     ? `<input type="text" class="field book-rename-input" id="bk-rename" value="${esc(b.title)}" dir="auto" maxlength="140" aria-label="Book title">`
     : `<h3 class="book-title"${ar ? ' lang="ar"' : ''} title="${esc(b.title)}">${esc(b.title)}</h3>`}
-      <p class="book-meta">${page > 1 ? `Page ${page} of ${b.pageCount}` : plural(b.pageCount, 'page')}${b.lastOpenedAt ? `, ${ago(b.lastOpenedAt)}` : ''}</p>
     </article>`;
   }).join('')}</div></div>`;
 
@@ -3154,7 +3157,7 @@ function renderComposer(editing = null) {
   view.innerHTML = `<div class="col narrow composer">
     <input type="text" id="c-title" aria-label="Title" placeholder="Title (optional)" value="${esc(val.title || '')}" dir="auto">
     <div class="paste"><textarea id="c-body" rows="1" aria-label="Arabic text" placeholder="الصق النص العربي هنا" lang="ar" dir="rtl" spellcheck="false">${esc(val.body || '')}</textarea>
-      <p class="paste-tip">Every word becomes clickable.</p></div>
+      <p class="paste-tip">Paste or type Arabic text. Every word becomes clickable.</p></div>
     <div class="composer-tips" id="c-tips">${native() ? '<p><span>Have a picture of the page? Copy it, and Qamus reads the text from it.</span><button type="button" class="btn sm" data-act="paste-scan">Paste picture <kbd>⇧⌘V</kbd></button></p><p><span>Have the whole book as a PDF? Import it and read it page by page.</span><button type="button" class="btn sm" data-act="import-book">Import PDF <kbd>⌘O</kbd></button></p>' : ''}</div>
     <p class="composer-note" id="c-count"></p>
   </div>`;
@@ -3266,14 +3269,20 @@ function folderCardHtml(f, T, cards, depth = 0) {
   </div>`;
 }
 
+// A few words either side of the one you saved, so it stays in sight on a single line.
+function nearWord(text, w) {
+  const words = String(text).split(/\s+/), k = norm(w), i = words.findIndex(x => norm(x) === k || norm(x).includes(k));
+  return i < 5 ? text : `… ${words.slice(i - 3).join(' ')}`;
+}
+
 function cardListHtml(list, T, { showFolder = false, select = false } = {}) {
   return `<div class="list vocab-list">${list.map(c => {
-    const st = cardState(c, T);
+    const st = cardState(c, T), from = c.ctx ? { text: c.ctx, w: c.w } : sentenceFor(c);
     const picked = select && vocabUi.picked.has(c.id);
     return `<div class="row v-row${select ? ' selecting' : ''}${picked ? ' picked' : ''}" ${select ? `data-pick="${esc(c.id)}" role="checkbox" aria-checked="${picked}"` : `data-go="#/entry/${encodeURIComponent(c.head)}" role="link"`} tabindex="0">
       ${select ? `<input type="checkbox" tabindex="-1" aria-hidden="true" ${picked ? 'checked' : ''}>` : ''}
       <span class="row-ar" lang="ar">${esc(c.head)}</span>
-      <span class="v-main"><span class="v-gloss">${mixAr(c.gloss || 'No meaning saved')}</span>${c.ctx ? `<span class="v-ctx" lang="ar">${markWord(c.ctx, c.w)}</span>` : ''}</span>
+      <span class="v-main"><span class="v-gloss">${mixAr(c.gloss || 'No meaning saved')}</span>${from ? `<span class="v-ctx" lang="ar">${markWord(nearWord(from.text, from.w), from.w)}</span>` : ''}</span>
       <span class="row-meta">${showFolder ? `${esc(pathName(T.of(c), T))}` : c.root ? `<span class="ar" lang="ar">${esc(c.root)}</span>` : ''}</span>
       <span class="tag ${st.k === 'due' || st.k === 'new' ? 'due' : ''}">${esc(st.label)}</span>
       ${select ? '' : `<span class="row-acts"><button type="button" class="icon-btn sm danger" data-act="del-card" data-id="${esc(c.id)}" title="Delete" aria-label="Delete ${esc(c.head)}">${ICON.trash}</button></span>`}
@@ -3343,7 +3352,7 @@ function renderFolder(id) {
   const parentLink = `<a class="link back-link" href="#/vocab${where.length ? '/' + encodeURIComponent(where.at(-1).id) : ''}">${ICON.back}<span dir="auto">${where.length ? esc(where.at(-1).name) : 'Vocabulary'}</span></a>`;
   view.innerHTML = `<div class="col">
     ${parentLink}
-    ${pageHead(esc(f.name), deep.length ? `${plural(deep.length, 'word')}${paused ? ', reviews paused' : due ? `, ${waiting}` : ', all reviewed'}` : '', { ar: isAr(f.name) })}
+    ${pageHead(esc(f.name), deep.length ? `${plural(deep.length, 'word')}, ${folderStats(deep, T).mastered} known${paused ? ', reviews paused' : due ? `, ${waiting}` : ', all reviewed'}` : '', { ar: isAr(f.name) })}
     ${paused ? `<p class="note-bar">Reviews for this folder are paused on the Qamus website. You can still browse it.</p>` : ''}
     ${subs.length ? `<div class="list folder-list">${subs.map(r => folderCardHtml(r.f, T, all)).join('')}</div>` : ''}
     ${direct.length ? `${subs.length ? '<h3 class="sec-title sub-title">In this folder</h3>' : ''}
@@ -3761,7 +3770,7 @@ function sparkline(points, w = 132, h = 32) {
   if (points.length < 4) return ''; // two or three days make a dash, not a trend
   const lo = Math.min(...points, 90) - 2, y = v => (h - 2) - ((v - lo) / (100 - lo)) * (h - 4);
   const d = points.map((v, i) => `${i ? 'L' : 'M'}${((i / (points.length - 1)) * w).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="How this estimate has moved over 30 days; the dashed line is 98%"><line x1="0" x2="${w}" y1="${y(98).toFixed(1)}" y2="${y(98).toFixed(1)}"/><path d="${d}"/></svg><span class="spark-note"><span>Last 30 days</span><span><i></i>98%</span></span>`;
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="How this estimate has moved over 30 days; the dashed line is 98%"><line x1="0" x2="${w}" y1="${y(98).toFixed(1)}" y2="${y(98).toFixed(1)}"/><path d="${d}"/></svg><span class="spark-note"><span>Last 30 days</span><span><svg viewBox="0 0 15 2" width="15" height="2" aria-hidden="true"><line x1="0" x2="15" y1="1" y2="1"/></svg>98%</span></span>`;
 }
 
 function coverageHeroHtml() {
@@ -3837,7 +3846,7 @@ function renderLearn() {
   const goal = weeklyProgress();
   const start = `<section class="learn-start">
     <div class="seg" role="group" aria-label="What to practise">${modes.map(([m, l]) => `<button type="button" aria-pressed="${learnUi.mode === m}" data-act="learn-mode" data-mode="${m}">${l}</button>`).join('')}</div>
-    <div class="learn-go">${n ? `<button type="button" class="btn primary lg" data-act="learn-start">Start <kbd aria-label="Return">${ICON.ret}</kbd></button><span class="muted small">${plural(n, 'item')}${dueN && learnUi.mode === 'mixed' ? `, ${Math.min(dueN, n)} due today` : ''}</span>${goal.on ? `<span class="muted small learn-goal" title="Resets on Monday. Missing a day costs nothing">${goal.met ? 'Weekly goal met' : `${Math.min(goal.done, goal.size)} of ${goal.size} sessions this week`}</span>` : ''}` : `<span class="muted">${learnUi.mode === 'mixed' ? 'Nothing to practise yet. Look up a few more words as you read.' : 'Nothing of this kind yet. Try Mixed.'}</span>`}</div>
+    <div class="learn-go">${n ? `<button type="button" class="btn primary lg" data-act="learn-start">Start <kbd aria-label="Return">${ICON.ret}</kbd></button><span class="muted small">${plural(n, 'item')}${dueN && learnUi.mode === 'mixed' ? `, ${Math.min(dueN, n)} due today` : ''}</span>${goal.on ? `<span class="muted small learn-goal" title="Practice sessions this week. Resets on Monday. Missing a day costs nothing">${goal.met ? 'Weekly goal met' : `${Math.min(goal.done, goal.size)} of ${goal.size} this week`}</span>` : ''}` : `<span class="muted">${learnUi.mode === 'mixed' ? 'Nothing to practise yet. Look up a few more words as you read.' : 'Nothing of this kind yet. Try Mixed.'}</span>`}</div>
   </section>`;
 
   const sec = (title, note, body, extra = '') => `<section class="sec"><div class="sec-head"><h3 class="sec-title">${title}</h3>${extra}</div>${note ? `<p class="sec-note">${note}</p>` : ''}<div class="list">${body}</div></section>`;
@@ -4168,7 +4177,7 @@ const COMMANDS = [
   { id: 'import-book', label: 'Import PDF', key: '⌘O', icon: ICON.download, native: true },
   { id: 'study', label: 'Study mode', key: '⇧⌘S', icon: ICON.steps },
   { id: 'focus', label: 'Focus mode', key: '⌘\\', icon: ICON.expand },
-  { id: 'toggle-theme', label: 'Switch between light and dark', icon: ICON.moon },
+  { id: 'toggle-theme', label: 'Switch between light and dark', icon: ICON.half },
   { id: 'go-desk', label: 'Desk', icon: ICON.desk },
   { id: 'go-texts', label: 'Texts', icon: ICON.text },
   { id: 'go-books', label: 'Books', icon: ICON.book },
@@ -4182,6 +4191,7 @@ const COMMANDS = [
 const cmdLabel = c => (c.id === 'study' ? `Turn ${getStudyMode() ? 'off' : 'on'} study mode`
   : c.id !== 'focus' ? c.label
   : /^(text|book)$/.test(route().name) ? (db.settings.focusMode ? 'Leave focus mode' : 'Enter focus mode') : db.settings.focusMode ? 'Show sidebar' : 'Hide sidebar');
+const cmdIcon = c => (c.id === 'focus' && !/^(text|book)$/.test(route().name) ? ICON.panel : c.icon);
 const cmdSec = c => (/^(new-text|import-book|study|focus|toggle-theme)$/.test(c.id) ? 'Actions' : 'Go to');
 let palItems = [], palSel = 0;
 let palStudyBypass = '';
@@ -4247,7 +4257,7 @@ function updatePalette() {
     const seen = new Set(), saved = new Map(liveCards().flatMap(c => [[norm(c.w), c.gloss], [norm(c.head), c.gloss]]));
     liveHistory().filter(h => !seen.has(norm(h.q)) && seen.add(norm(h.q))).slice(0, innerHeight < 800 ? 3 : 5)
       .forEach(h => items.push({ type: 'word', sec: 'Recent', q: h.q, ar: shown(h.q), g: rowGloss(h, saved), k: ago(h.t) }));
-    COMMANDS.filter(c => !c.native || native()).forEach(c => items.push({ type: 'cmd', sec: cmdSec(c), ...c, label: cmdLabel(c) }));
+    COMMANDS.filter(c => !c.native || native()).forEach(c => items.push({ type: 'cmd', sec: cmdSec(c), ...c, label: cmdLabel(c), icon: cmdIcon(c) }));
   } else {
     const rfQuery = parseRootFormQuery(q);
     // Study mode search interception: ask for the 3-letter root when searching an inflected surface form
@@ -4335,7 +4345,7 @@ function updatePalette() {
       .forEach(t => items.push({ type: 'go', sec: 'Texts', label: t.title, href: `#/text/${t.id}`, icon: ICON.text, when: t.opened ? ago(t.opened) : '' }));
     pdfBooks.filter(b => b.title.toLowerCase().includes(ql) || (nq.length > 1 && norm(b.title).includes(nq))).slice(0, 3)
       .forEach(b => items.push({ type: 'go', sec: 'Texts', label: b.title, href: `#/book/${encodeURIComponent(b.id)}/${b.lastPage || 1}`, icon: ICON.book, when: `Page ${b.lastPage || 1}` }));
-    COMMANDS.filter(c => (!c.native || native()) && `${c.label} ${cmdLabel(c)}`.toLowerCase().includes(ql)).forEach(c => items.push({ type: 'cmd', sec: cmdSec(c), ...c, label: cmdLabel(c) }));
+    COMMANDS.filter(c => (!c.native || native()) && `${c.label} ${cmdLabel(c)}`.toLowerCase().includes(ql)).forEach(c => items.push({ type: 'cmd', sec: cmdSec(c), ...c, label: cmdLabel(c), icon: cmdIcon(c) }));
   }
   palItems = items;
   palSel = 0;
@@ -4706,6 +4716,12 @@ document.addEventListener('click', e => {
     renderReadingContextBar();
   } else if (act === 'choose-engine') {
     post({ type: 'chooseEngine' });
+  } else if (act === 'open-ollama') {
+    // Opens it, gives its server a moment to answer, then asks again if you are still on this word.
+    const at = cur;
+    post({ type: 'openOllama' });
+    toast('Starting Ollama. Trying again in a moment.');
+    setTimeout(() => { if (cur === at && at?.analysis?.error) $('[data-act="analyze"]')?.click(); }, 5000);
   } else if (act === 'toggle-tray') {
     trayCollapsed = !trayShut();
     renderGrammarTray();

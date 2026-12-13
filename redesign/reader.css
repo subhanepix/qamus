@@ -12,6 +12,7 @@
 .passage strong { font-weight: 700; }
 .q-bracket, .passage .fn-mark { color: var(--ink-3); }
 .q-bracket { margin-inline: 0.12em; }
+.passage p > .q-bracket:first-child, .passage p > :first-child > .q-bracket:first-child { margin-inline-start: -0.1em; } /* a verse that opens a paragraph starts on its margin */
 .fn-rule { width: 96px; margin: 1.4em 0 0.8em auto; margin-inline: 0 auto; border: 0; height: 1px; background: var(--line-2); }
 .fn-block { font-size: 0.8em; color: var(--ink-2); }
 
@@ -71,7 +72,7 @@
 .gt-word { font-family: var(--ar); font-size: 21px; line-height: 52px; white-space: nowrap; }
 .gt-note { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; height: 52px; align-items: center; gap: 0 var(--sp-4); font-size: var(--text-sm); color: var(--ink-3); line-height: 52px; white-space: nowrap; overflow: clip; overflow-clip-margin: 0; }
 /* The text fades out above the tray instead of being cut through a line */
-.desk:not(.book-mode) .grammar-tray::before { content: ""; position: absolute; inset: auto 0 calc(100% + 1px); height: 40px; background: linear-gradient(transparent, var(--bg) 26px); pointer-events: none; }
+.desk:not(.book-mode) .grammar-tray::before { content: ""; position: absolute; inset: auto 0 calc(100% + 1px); height: 40px; background: linear-gradient(transparent, var(--bg) 14px); pointer-events: none; }
 .gt-note b { font-weight: 500; color: var(--ink-1); }
 .grammar-tray { container-type: inline-size; }
 @container (max-width: 560px) { .collapsed .gt-bar .tag { display: none; } }
@@ -90,7 +91,7 @@
 .gt-role-en { font-size: var(--text-md); font-weight: 600; }
 .gt-role[lang="ar"] { color: var(--ink-2); font-size: 20px; line-height: var(--ar-lh-row); text-align: left; }
 .gt-rels li { display: flex; align-items: baseline; gap: 10px; }
-.gt-rels .ar { font-size: 20px; line-height: 1.7; flex: none; }
+.gt-rels li > .ar { font-size: 20px; line-height: 1.7; flex: none; }
 .gt-error { max-width: 64ch; display: grid; gap: var(--sp-3); }
 .gt-error summary { width: fit-content; display: flex; align-items: center; gap: 4px; list-style: none; color: var(--ink-3); font-size: var(--text-sm); border-radius: var(--r-xs); }
 .gt-error summary::-webkit-details-marker { display: none; }

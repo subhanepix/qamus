@@ -21,7 +21,8 @@
 .row.today.has-mid { grid-template-columns: 17px minmax(0, 1fr) auto auto; }
 .row.today svg { color: var(--ink-3); }
 .row.today .row-main .ar { line-height: 1; }
-.row.today .row-meta svg { width: 11px; height: 11px; margin-left: 8px; stroke-width: 2; }
+.row.today .row-meta:has(svg) { display: inline-flex; align-items: center; gap: 2px; }
+.row.today .row-meta svg { width: 13px; height: 13px; margin-right: -4px; }
 .desk-page .page-head:has(+ .desk-resume) { margin-bottom: var(--sp-5); }
 .row.wd { grid-template-columns: var(--word-col) minmax(0, 1fr) auto; }
 .row.wd .row-main { white-space: nowrap; }
