@@ -2226,10 +2226,16 @@ export function logCoverage(pct, key = '') {
   persistLearn();
 }
 
+// The last estimate, unless it was for a different text or book.
+export function lastCoverage(key) {
+  const last = learnDb.coverageLog.at(-1);
+  return last && last.src === coverageSource(key) ? last.pct : null;
+}
+
 export function coverageTrend(days = 30, key = '') {
   const since = Date.now() - days * DAY_MS;
   const src = coverageSource(key);
-  return learnDb.coverageLog.filter(x => (x.t || 0) >= since && (!src || !x.src || x.src === src));
+  return learnDb.coverageLog.filter(x => (x.t || 0) >= since && (!src || x.src === src));
 }
 
 /** The first page you could read at 98%+: noted once, quietly. Returns true the one time it happens. */

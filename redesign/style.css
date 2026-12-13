@@ -157,7 +157,7 @@ html.mac-native .side-head { visibility: hidden; } /* traffic lights sit here; D
 /* Room for the native toolbar buttons, which float over the top right corner */
 html.mac-native .desk:not(.reading) .stage-bar,
 html.mac-native .desk.insp-off .stage-bar,
-html.mac-native .desk.book-mode:not(.book-insp-open) .stage-bar { padding-right: 168px; }
+html.mac-native .desk.book-mode:not(.book-insp-open) .stage-bar { padding-right: 192px; }
 html.mac-native .desk.focus-mode .stage-bar { padding-left: 84px; }
 .crumbs { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; }
 .crumbs h1 { min-width: 0; font-size: var(--text-base); font-weight: 600; line-height: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -18,7 +18,7 @@ import {
   scheduleSkill, previewSkillInterval, rankWeakSpots, buildLearnSession, learnDueCount, compactRoot,
   getStudyMode, setStudyMode, getWeeklyGoal, setWeeklyGoal, setCardsProvider, isRootKnown,
   recordProbeResult, gradeDecode, learnRootIds, recordPageRead, estimateCoverage, previewNewRoots,
-  logCoverage, coverageTrend, noteFluentPage, takeMilestoneNote, recordSessionDone, weeklyProgress, learnDb,
+  logCoverage, coverageTrend, lastCoverage, noteFluentPage, takeMilestoneNote, recordSessionDone, weeklyProgress, learnDb,
   persistLearn, hwGloss,
   checkRootGuess, explainRootMiss, buildStudyChallenge, recordDecodeAttempt,
   buildHomeworkFeed, buildRootAtlas, getRootFormsSummary,
@@ -3831,7 +3831,7 @@ async function nextPageWords() {
 // Until today's estimate is ready, the last one stands in, so the page doesn't move when it arrives.
 function coverageNow() {
   if (coverageState.pct != null) return coverageState;
-  const key = learnDb.lastRead?.pageKey || '', pct = learnDb.coverageLog.at(-1)?.pct, t = key.startsWith('text:') && (db.texts || []).find(x => x.id === key.slice(5));
+  const key = learnDb.lastRead?.pageKey || '', pct = lastCoverage(key), t = key.startsWith('text:') && (db.texts || []).find(x => x.id === key.slice(5));
   return pct != null && (t || key.startsWith('book:')) ? { key, pct, label: t ? clip(t.title || 'your text', 40) : '' } : null;
 }
 function refreshCoverage(force = false) {

@@ -95,6 +95,7 @@ struct ContentView: View {
         // Native panels follow the Desk's Appearance (Auto, Light, Dark, or Manuscript).
         .environment(\.nativeTheme, webBridge.nativeTheme)
         .themedColorScheme(webBridge.nativeTheme)
+        .preferredColorScheme(webBridge.nativeTheme.colorScheme) // the window too, so the toolbar icons match
         .onChange(of: webBridge.snapshot) { _, newSnap in
             // 1. Classic mode pending auto-analysis after clicking a word in the Scan Dock
             if let pending = pendingAnalysis {
@@ -350,6 +351,7 @@ struct ContentView: View {
                 }
                 .help("Toggle Context & Grammar & AI Settings Panel (⌘I)")
             }
+            .sharedBackgroundVisibility(.hidden) // plain icons, like the page's own toolbar buttons beside them
         }
     }
 

@@ -320,7 +320,7 @@ const SAMPLE_LEARN_DATA = {
     { id: 'd3', at: Date.now() - 7e6, word: 'يَتَّجِرُ', headword: 'اتجر', root: 'تجر', rootLetters: 'ت ج ر', rootType: 'sound', form: 'VIII', rootOk: true, formOk: false, conjOk: null, bypassed: false, gloss: 'he/it + trade', sentence: '' },
     { id: 'd4', at: Date.now() - 6e6, word: 'تَزُولَا', headword: 'زال', root: 'زول', rootLetters: 'ز و ل', rootType: 'hollow', form: 'I', rootOk: false, formOk: null, conjOk: null, bypassed: false, gloss: 'to move away or depart from their positions', sentence: '' },
   ],
-  coverageLog: [11, 12, 12, 14, 15, 17, 18].map((pct, i) => ({ d: `2026-12-0${i + 1}`, t: Date.now() - (8 - i) * 864e5, pct })),
+  coverageLog: [11, 12, 12, 14, 15, 17, 18].map((pct, i) => ({ d: `2026-12-0${i + 1}`, t: Date.now() - (8 - i) * 864e5, pct, src: 'text:txt_tafsir' })),
   lastRead: { pageKey: 'text:txt_tafsir', at: Date.now() - 3600000 },
   settings: { scaffold: 'off' },
   savedAt: Date.now(),
@@ -480,9 +480,9 @@ async function run() {
               const el = document.createElement('div');
               el.setAttribute('aria-hidden', 'true');
               el.innerHTML = `<style>html.mac-native{background:var(--bg-side)} .fk{position:fixed;z-index:99;pointer-events:none;display:flex;align-items:center}
-                .fk b{width:12px;height:12px;border-radius:50%;margin-right:8px}.fk span{width:30px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--ink-2)}</style>
+                .fk b{width:12px;height:12px;border-radius:50%;margin-right:8px}.fk span{width:44px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--ink-2)}</style>
                 <div class="fk" style="left:20px;top:20px"><b style="background:#ff5f57"></b><b style="background:#febc2e"></b><b style="background:#28c840"></b></div>
-                <div class="fk" style="right:12px;top:14px">${['M10 3.5v9M6.5 9 10 12.5 13.500 9M4 16h12', 'M6 4h8v13H6zM8 3h4v2H8z', 'M10 3l1.500 5.500L17 10l-5.500 1.500L10 17l-1.500-5.500L3 10l5.500-1.500z', 'M3 4h14v12H3zM12.500 4v12'].map(d => `<span><svg viewBox="0 0 20 20"><path d="${d}"/></svg></span>`).join('')}</div>`;
+                <div class="fk" style="right:6px;top:14px">${['M5 3.500h10v13H6.500A1.500 1.500 0 0 1 5 15zM5 15a1.500 1.500 0 0 1 1.500-1.500H15M7.500 3.500v10', 'M3 6.500V4.500A1.500 1.500 0 0 1 4.500 3h2M13.500 3h2A1.500 1.500 0 0 1 17 4.500v2M17 13.500v2a1.500 1.500 0 0 1-1.500 1.500h-2M6.500 17h-2A1.500 1.500 0 0 1 3 15.500v-2M7.500 6.500h3l2 2v5h-5z', 'M3 5.500h14M3 10h14M3 14.500h14M12.500 4v3M7.500 8.500v3M10.500 13v3', 'M3 4h14v12H3zM12.500 4v12'].map(d => `<span><svg viewBox="0 0 20 20"><path d="${d}"/></svg></span>`).join('')}</div>`;
               document.body.append(el);
             });
           });

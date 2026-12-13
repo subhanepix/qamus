@@ -35,7 +35,9 @@ The plan is in [design-brief.md](design-brief.md). Every problem found and every
 
 The one failing website test is `intro.spec.js`. It expects a next review in 4 days and gets 16, because of the new review schedule already on `feat/fsrs-lisan`. This work does not touch it.
 
-@@LIVE@@
+**In the installed app,** on a real library with real scans, I opened the Desk, Texts, Books, a book page, New text, Review, Learn, Vocabulary, History, Look up, Settings, the side panel and the engine settings, and switched between dark, sepia and light. That turned up two faults the browser screenshots could not show, both fixed: the toolbar buttons followed the Mac's light or dark setting instead of Qamus's own, and Learn briefly showed one text's estimate under another.
+
+**Not checked by hand in the installed app:** looking up a word and grading a card (the app was signed in, and both would have changed real study data), Paste picture, dragging the window to a new size, and the "Start Ollama" button. The first two pass in the same code on sample data, and the layout was checked at two window sizes.
 
 ## How to go back
 
