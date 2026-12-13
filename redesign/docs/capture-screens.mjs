@@ -681,6 +681,12 @@ async function run() {
         });
 
         await snap('states-error', async () => {
+          if (!await page.$('.passage .w.on')) { // run on its own: open the text and a word first
+            await page.evaluate(() => { location.hash = '#/text/txt_tafsir'; });
+            await page.waitForSelector('.passage .w');
+            await page.evaluate(() => { const t = [...document.querySelectorAll('.passage .w')].find(el => el.textContent.includes('يُذْهِبْكُمْ')); t.click(); window.__loadingWord = t.textContent; });
+            await page.waitForSelector('#insp .answer');
+          }
           await page.evaluate(() => {
             window.qamus?.showAnalysis({ error: 'Local Ollama server (http://127.0.0.1:11434) is not running. Start Ollama or switch to Apple On-Device Intelligence.' }, window.__loadingWord || '');
           });

@@ -179,3 +179,8 @@
 }
 
 @media (max-width: 1040px) { .book-insp-open .study-toggle span { display: none; } }
+
+.gt-rels small { display: block; font-size: var(--text-sm); }
+.pdf-hint { margin: 0 auto var(--sp-3); text-align: center; font-size: var(--text-sm); color: var(--ink-3); }
+.focus-mode .pdf-hint { display: none; }
+.pdf-foot-bar .legend:empty { display: none; }

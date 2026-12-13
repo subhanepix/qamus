@@ -101,8 +101,9 @@
 .col:has(> .select-dock) { min-height: 100%; display: flex; flex-direction: column; padding-bottom: var(--sp-5); }
 .v-main { min-width: 0; display: flex; flex-direction: column; }
 .v-gloss { white-space: nowrap; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; }
-.v-row:has(.v-ctx) { min-height: 82px; align-items: baseline; padding-top: 8px; }
-.v-row:has(.v-ctx) > .row-acts, .v-row:has(.v-ctx) > input { align-self: center; }
+.v-row:has(.v-ctx) { min-height: 88px; align-items: baseline; padding-top: 12px; }
+.v-row:has(.v-ctx) > .row-acts { align-self: center; }
+.v-row:has(.v-ctx) > input { align-self: start; margin-top: 15px; }
 .v-ctx { margin-top: 6px; font-family: var(--ar); font-size: var(--ar-ui); line-height: 1.7; color: var(--ink-2); white-space: nowrap; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .v-ctx mark { background: none; color: var(--ink-1); }
 .v-row .tag { justify-content: flex-end; }
