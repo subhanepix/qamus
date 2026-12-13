@@ -106,7 +106,7 @@
 .v-row:has(.v-ctx) { min-height: 96px; align-items: baseline; padding-top: 12px; }
 .v-row:has(.v-ctx) > .row-acts { align-self: center; }
 .v-row:has(.v-ctx) > input { align-self: start; margin-top: 12px; }
-.v-ctx { margin-top: 14px; font-family: var(--ar); font-size: var(--ar-ui); line-height: 1.7; color: var(--ink-2); white-space: nowrap; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.v-ctx { margin-top: 10px; font-family: var(--ar); font-size: var(--ar-ui); line-height: 1.7; color: var(--ink-2); white-space: nowrap; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .v-ctx mark { background: none; color: var(--ink-1); }
 .v-row .tag { justify-content: flex-end; }
 .select-dock { position: sticky; bottom: var(--sp-5); z-index: 5; width: fit-content; max-width: 100%; margin: var(--sp-8) auto 0; padding: 6px 6px 6px 16px; display: flex; align-items: center; gap: var(--sp-2); border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-pop); }
@@ -136,3 +136,8 @@
 .v-known svg { width: 13px; height: 13px; stroke-width: 2; }
 .v-row > .tag { position: relative; align-items: baseline; }
 .select-dock .field { padding-left: 12px; font-weight: 500; }
+.v-row:has(.v-ctx) { padding-bottom: 14px; }
+.select-dock::before { content: ""; position: absolute; z-index: -1; inset: -28px -100vw calc(-1 * var(--sp-5)); pointer-events: none; background: linear-gradient(transparent, var(--bg) 28px); clip-path: inset(0 calc(100vw - 720px)); }
+/* The fade sits behind the bar, so the bar's own surface has to be drawn over it. */
+.select-dock { background: none; box-shadow: none; }
+.select-dock::after { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--bg-raised); box-shadow: var(--shadow-pop); }

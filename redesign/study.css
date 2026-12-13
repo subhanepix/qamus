@@ -189,7 +189,7 @@
   .drill:has(.contrast) .choices.big .choice { min-height: 66px; padding-top: 4px; }
   .drill:has(.contrast) .choices.big .choice .ar { font-size: 32px; }
 }
-.bar-note { margin-right: 10px; font-size: var(--text-sm); color: var(--ink-3); }
+.bar-note:not(:first-child) { margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--line-2); }
 @media (min-width: 1200px) { .learn-goal { margin-right: 14px; } }
 .eg { gap: 0 48px; }
 .eg > span { gap: 14px; }

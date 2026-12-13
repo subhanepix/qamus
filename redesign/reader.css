@@ -206,3 +206,5 @@
 .gt-sec p .ar { line-height: 0; }
 .gt-sec h3 + .gt-rels { margin-top: 3px; }
 .gt-term .ar { margin-left: 6px; font-size: 20px; line-height: 1; color: var(--ink-2); }
+.gt-note > .ar { margin-left: -6px; color: var(--ink-2); }
+.gt-clause .skel { max-width: 52ch; margin: 6px 0 7px; }

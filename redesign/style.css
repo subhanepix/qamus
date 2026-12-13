@@ -177,7 +177,7 @@ html.mac-native .desk.focus-mode .stage-bar { padding-left: 84px; }
 .bar-group + .bar-group, .bar-group + .btn, .bar-group + .icon-btn { margin-left: var(--sp-2); }
 /* Study mode changes how a clicked word is revealed, so the switch shows where words are clicked. */
 .study-toggle { display: none; align-items: center; gap: 6px; height: var(--control); padding: 0 9px; border-radius: var(--r-sm); color: var(--ink-2); white-space: nowrap; }
-.reading .study-toggle, .desk[data-route="entry"] .study-toggle, .desk[data-route="learn"] .study-toggle { display: inline-flex; }
+.reading .study-toggle, .desk[data-route="learn"] .study-toggle { display: inline-flex; }
 .desk.no-study .study-toggle { display: none; }
 .study-toggle:hover { background: var(--fill-1); color: var(--ink-1); }
 .study-toggle.on { background: var(--fill-2); color: var(--ink-1); }
