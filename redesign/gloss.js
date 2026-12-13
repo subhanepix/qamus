@@ -282,5 +282,5 @@ export const spellOut = html => String(html || '')
   .replace(/([(,\s])A (?=something|someone)/g, '$1هـ ') // a scan slip for هـ
   .replace(OBJECT_NOTE, objectNote)
   .replace(/\bpassive ([a-z‘’\u0100-\u1EFF]+[aā])(?= )/g, 'passive <span class="tr">$1</span>')
-  .replace(PREP_NOTE, (m, ar, en) => `<span class="obj">(${ar} “${en}”)</span>`)
+  .replace(PREP_NOTE, (m, ar, en) => `<span class="obj">(${ar} ${en} …)</span>`)
   .replace(/\((?=(?:[^()<>]|<[^>]*>)*(?:something|someone|oneself))(?:[^()<>]|<[^>]*>){1,240}\)/g, m => `<span class="obj">${m}</span>`);

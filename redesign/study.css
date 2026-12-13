@@ -62,8 +62,8 @@
 .d-sentence.bare mark { padding: 0 0.14em 0.12em; } /* no vowels above to leave room for */
 .d-head { position: relative; min-height: 26px; display: flex; align-items: center; justify-content: center; gap: var(--sp-4); margin: clamp(20px, 12vh - 56px, 72px) 0 var(--sp-5); font-size: var(--text-sm); color: var(--ink-3); }
 /* On a tall window the answer stays near the question instead of at the far edge */
-.d-body { min-height: min(460px, 100dvh - 256px); padding-bottom: var(--sp-3); }
-.d-body:has(.choices):not(:has(.d-after)) { min-height: min(460px, 100dvh - 256px); }
+.d-body { min-height: min(460px, 100dvh - 284px); padding-bottom: var(--sp-3); }
+.d-body:has(.choices):not(:has(.d-after)) { min-height: min(460px, 100dvh - 284px); }
 .d-head .btn.ghost { margin-right: -9px; font-weight: 400; color: var(--ink-3); }
 .d-head .btn.ghost:hover { color: var(--ink-1); }
 .learn-page .drill-foot, .card + .drill-foot { margin-top: 0; }
@@ -137,9 +137,9 @@
 .spark-note line { stroke: var(--ink-4); stroke-dasharray: 3 3; }
 .spark line { stroke: var(--ink-4); stroke-dasharray: 3 3; }
 .learn-start { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-4) var(--sp-5); margin: 0 calc(-1 * var(--sp-5)); border-radius: var(--r-lg); background: var(--fill-1); }
-.learn-goal { margin-right: var(--sp-2); }
+.learn-goal { margin-right: 2px; }
 .learn-go .muted:not(.learn-goal) { color: var(--ink-2); }
-.learn-go { margin-left: auto; display: flex; flex-direction: row-reverse; align-items: center; gap: var(--sp-4); }
+.learn-go { margin-left: auto; display: flex; flex-direction: row-reverse; align-items: center; gap: var(--sp-3); white-space: nowrap; }
 .learn-page .sec { margin-top: var(--sp-10); }
 .spot-row .row-main, .root-row .row-main { white-space: nowrap; }
 .spot-row .tag .ar { font-size: 19px; }
@@ -174,7 +174,18 @@
 }
 
 .drill-top > .num { min-width: 52px; }
-.learn-go .wide { display: none; }
-@media (min-width: 1200px) { .learn-go .wide { display: inline; } }
 .spark { overflow: visible; }
 .spark circle { fill: var(--ink-1); }
+
+/* Short window: the question and its answers come before air */
+@media (max-height: 820px) {
+  .drill:has(.contrast) .d-word { font-size: 34px; margin-block: 0; line-height: 1.35; }
+  .contrast { margin-top: 0; }
+  .drill:has(.contrast) .d-note { margin-top: var(--sp-2); }
+  .contrast td { padding: 4px 0 0; }
+  .drill:has(.contrast) .choices.two { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: none; }
+  .drill:has(.contrast) .choices.big .choice > kbd { left: 10px; }
+  .drill:has(.contrast) .d-ask { margin-top: var(--sp-4); }
+  .drill:has(.contrast) .choices.big .choice { min-height: 66px; padding-top: 4px; }
+  .drill:has(.contrast) .choices.big .choice .ar { font-size: 32px; }
+}

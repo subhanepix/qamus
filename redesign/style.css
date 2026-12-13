@@ -180,7 +180,7 @@ html.mac-native .desk.focus-mode .stage-bar { padding-left: 84px; }
 .reading .study-toggle, .desk[data-route="entry"] .study-toggle, .desk[data-route="learn"] .study-toggle { display: inline-flex; }
 .desk.no-study .study-toggle { display: none; }
 .study-toggle:hover { background: var(--fill-1); color: var(--ink-1); }
-.study-toggle.on { background: var(--fill-2); color: var(--ink-1); font-weight: 500; }
+.study-toggle.on { background: var(--fill-2); color: var(--ink-1); }
 
 /* Focus: only the text. The toolbar waits at the top edge for the pointer or the keyboard. */
 .focus-mode.reading .stage-bar { opacity: 0; transition: opacity var(--dur-base) var(--ease-out); }
@@ -295,7 +295,7 @@ input[type="checkbox"]:checked::after { content: ""; width: 4px; height: 8px; ma
 /* On or off, nothing in between */
 .switch { position: relative; width: 38px; height: 22px; flex: none; border-radius: var(--r-pill); background: var(--fill-3); box-shadow: inset 0 0 0 1px var(--line-2); transition: background-color var(--dur-base) var(--ease-out); }
 .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--bg-raised); box-shadow: 0 0 0 0.5px var(--line-2), 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform var(--dur-base) var(--ease-spring); }
-:root[data-theme="dark"] .switch:not([aria-checked="true"])::after { background: var(--ink-3); }
+:root[data-theme="dark"] .switch:not([aria-checked="true"])::after { background: #cfcfcf; }
 .switch[aria-checked="true"] { background: var(--solid); box-shadow: none; }
 .switch[aria-checked="true"]::after { transform: translate3d(16px, 0, 0); background: var(--solid-ink); }
 
@@ -408,7 +408,7 @@ button.pill:hover { color: var(--ink-1); text-decoration: underline; text-underl
 .pop { position: fixed; z-index: 40; left: 50%; top: 50%; width: min(580px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); margin: 0; translate: -50% -50%; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-lg); background: var(--bg-raised); box-shadow: 0 0 0 100vmax var(--scrim), var(--shadow-pop); animation: arrive var(--dur-base) var(--ease-spring); }
 .pop-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: var(--sp-4) var(--sp-4) var(--sp-1) var(--sp-6); }
 .pop-head h2 { font-size: var(--text-lg); font-weight: 600; letter-spacing: -0.01em; }
-.pop-body { min-height: min(404px, 70vh); overflow-y: auto; padding: 0 var(--sp-6) var(--sp-5); }
+.pop-body { min-height: min(376px, 70vh); overflow-y: auto; padding: 0 var(--sp-6) var(--sp-5); }
 .pop-group { padding: var(--sp-4) 0; }
 .pop-group:first-child { padding-top: var(--sp-4); }
 .pop-group:last-child { padding-bottom: 0; }
@@ -511,3 +511,4 @@ button.pill:hover { color: var(--ink-1); text-decoration: underline; text-underl
 @media (hover: none), (pointer: coarse) { .key-hint { display: none; } }
 
 @media (max-height: 760px) { .palette-wrap { padding-top: 8vh; } .palette-list { max-height: 70vh; } }
+.sg-pick .sg-note { font-size: var(--text-base); color: var(--ink-1); }

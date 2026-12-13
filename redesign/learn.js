@@ -2030,7 +2030,7 @@ export function buildLearnSession({ texts = [], cards = [], mode = 'mixed', focu
         items.push(buildRootItem({
           root: rk, letters: m.rootLetters || displayRootLetters([...rk].join(' ')),
           rootType: m.rootType || rootType(rk),
-          evidence: `Missed decode on ${m.word}`,
+          evidence: `You missed it in ${m.word}`,
           hwHint: hwHintForRoot(rk),
           encounters: (learnDb.encounters || []).filter(e => e.root === rk).slice(-6),
         }));
