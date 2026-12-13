@@ -2214,19 +2214,22 @@ export function previewNewRoots(words = [], { cards = null, texts = [], n = 3 } 
 }
 
 /** One sample a day (the latest wins), for the 30-day trend. */
-export function logCoverage(pct) {
+// A harder text gives a lower number, so each day's estimate remembers the text or book it was for.
+const coverageSource = key => String(key || '').split(':').slice(0, 2).join(':');
+export function logCoverage(pct, key = '') {
   if (!Number.isFinite(pct)) return;
   const d = dayKey();
   const last = learnDb.coverageLog[learnDb.coverageLog.length - 1];
-  if (last && last.d === d) last.pct = pct;
-  else learnDb.coverageLog.push({ d, t: Date.now(), pct });
+  if (last && last.d === d) Object.assign(last, { pct, src: coverageSource(key) });
+  else learnDb.coverageLog.push({ d, t: Date.now(), pct, src: coverageSource(key) });
   if (learnDb.coverageLog.length > 120) learnDb.coverageLog = learnDb.coverageLog.slice(-120);
   persistLearn();
 }
 
-export function coverageTrend(days = 30) {
+export function coverageTrend(days = 30, key = '') {
   const since = Date.now() - days * DAY_MS;
-  return learnDb.coverageLog.filter(x => (x.t || 0) >= since);
+  const src = coverageSource(key);
+  return learnDb.coverageLog.filter(x => (x.t || 0) >= since && (!src || !x.src || x.src === src));
 }
 
 /** The first page you could read at 98%+: noted once, quietly. Returns true the one time it happens. */

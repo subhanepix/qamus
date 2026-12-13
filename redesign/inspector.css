@@ -241,3 +241,8 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .en-row:has(.en-idiom) > .row-ar { color: var(--ink-2); }
 .hw-actions .btn .lbl .ar { margin-left: 4px; }
 .hw-answers > .block { margin-top: var(--sp-4); padding-top: 0; }
+/* Phrase rows are a two-column table with Arabic at its right edge, so a dot on the left would read as a stray mark. */
+@media (min-width: 761px) { .entry-view .phrases li:has(.ph-ar)::before { display: none; } }
+/* Present and Verbal nouns stack in the panel, so their Arabic starts on one edge. */
+:not(.entry-view) > .hw-answers .answer-forms:has(> .af + .af) > .af > i { display: inline-block; min-width: 78px; }
+.entry-view .answer-head + .answer-forms { margin-top: 7px; }

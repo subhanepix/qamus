@@ -320,7 +320,7 @@ const SAMPLE_LEARN_DATA = {
     { id: 'd3', at: Date.now() - 7e6, word: 'يَتَّجِرُ', headword: 'اتجر', root: 'تجر', rootLetters: 'ت ج ر', rootType: 'sound', form: 'VIII', rootOk: true, formOk: false, conjOk: null, bypassed: false, gloss: 'he/it + trade', sentence: '' },
     { id: 'd4', at: Date.now() - 6e6, word: 'تَزُولَا', headword: 'زال', root: 'زول', rootLetters: 'ز و ل', rootType: 'hollow', form: 'I', rootOk: false, formOk: null, conjOk: null, bypassed: false, gloss: 'to move away or depart from their positions', sentence: '' },
   ],
-  coverageLog: [31, 33, 33, 36, 35, 38, 41].map((pct, i) => ({ d: `2026-12-0${i + 1}`, t: Date.now() - (8 - i) * 864e5, pct })),
+  coverageLog: [11, 12, 12, 14, 15, 17, 18].map((pct, i) => ({ d: `2026-12-0${i + 1}`, t: Date.now() - (8 - i) * 864e5, pct })),
   lastRead: { pageKey: 'text:txt_tafsir', at: Date.now() - 3600000 },
   settings: { scaffold: 'off' },
   savedAt: Date.now(),

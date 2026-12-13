@@ -1527,7 +1527,7 @@ function sensesHtml(html, { tr = '', head = '', full = false } = {}) {
   }
   // ○ in print marks a technical term; the scan left a bare capital O.
   const senses = out.map(x => x.trim().replace(/^O\s+(?=<|[a-z(])/, '').trim().replace(/^passive <span class="tr">([^<]+)<\/span>/, (m, t) => { const v = vowelWord(head, t); return `<span class="obj">Passive ${v ? `<span class="ar" lang="ar">${v}</span> ` : ''}${t}:</span>`; })).filter(x => x && x !== 'O');
-  senses.forEach((x, n) => { senses[n] = x.replace(/^\(([^()<>\u0600-\u06FF]{1,40})\)\s+(?=\S)/, '<span class="obj">($1)</span> '); }); // "(m. and f.) gold"
+  senses.forEach((x, n) => { senses[n] = x.replace(/^\(([^()<>\u0600-\u06FF]{1,40})\)\s+(?=\S)/, (m, t) => `<span class="obj">(${t.replace(/\bm\. (and|or) f\./, 'masculine $1 feminine').replace(/^m\.$/, 'masculine').replace(/^f\.$/, 'feminine')})</span> `); }); // "(m. and f.) gold"
   if (senses.length < 2) return senses[0] || html;
   // Meanings of the word first, then the set phrases it appears in. "الكتاب the Koran; the Bible" stays one phrase.
   const plainOnes = [], phrases = [];
@@ -3422,7 +3422,7 @@ function renderFolder(id) {
   const parentLink = `<a class="link back-link" href="#/vocab${where.length ? '/' + encodeURIComponent(where.at(-1).id) : ''}">${ICON.back}<span dir="auto">${where.length ? esc(where.at(-1).name) : 'Vocabulary'}</span></a>`;
   view.innerHTML = `<div class="col">
     ${parentLink}
-    ${pageHead(esc(f.name), deep.length ? `${plural(deep.length, 'word')}, ${paused ? 'reviews paused' : `${folderStats(deep, T).mastered} known, ${due ? waiting : 'all reviewed'}`}` : '', { ar: isAr(f.name) })}
+    ${pageHead(esc(f.name), deep.length ? paused ? `${plural(deep.length, 'word')}, reviews paused` : `${folderStats(deep, T).mastered} of ${plural(deep.length, 'word')} known, ${due ? waiting : 'all reviewed'}` : '', { ar: isAr(f.name) })}
     ${paused ? `<p class="note-bar">Reviews for this folder are paused on the Qamus website. You can still browse it.</p>` : ''}
     ${subs.length ? `<div class="list folder-list">${subs.map(r => folderCardHtml(r.f, T, all)).join('')}</div>` : ''}
     ${direct.length ? `${subs.length ? '<h3 class="sec-title sub-title">In this folder</h3>' : ''}
@@ -3843,7 +3843,7 @@ function refreshCoverage(force = false) {
     if (pg && pg.words.length >= 8) {
       const { pct } = estimateCoverage(pg.words, { cards });
       coverageState = { key: pg.key, loading: false, pct, label: pg.label, preview: previewNewRoots(pg.words, { cards, texts: db.texts || [], n: 3 }), at: Date.now() };
-      logCoverage(pct);
+      logCoverage(pct, pg.key);
     } else {
       coverageState = { ...coverageState, loading: false, at: Date.now() };
     }
@@ -3866,7 +3866,7 @@ function coverageHeroHtml() {
       <p class="page-sub">${pct == null
         ? (coverageState.loading ? 'Working out how much of your next page you can read.' : (db.texts || []).length ? 'Practise the roots and forms that stop you, in words from your own reading.' : 'Practise the roots of words you saved. Add a text and the examples come from your own reading.')
         : `An estimate for <bdi${isAr(coverageState.label) ? ' class="ar" lang="ar"' : ''}>${esc(coverageState.label)}</bdi>. At 98% a page reads without help. Practising here raises it.`}</p></div>
-    <div class="learn-side">${sparkline(coverageTrend(30).map(x => x.pct))}</div>
+    <div class="learn-side">${sparkline(coverageTrend(30, coverageState.key).map(x => x.pct))}</div>
   </header>`;
 }
 function renderLearn() {
@@ -3932,7 +3932,7 @@ function renderLearn() {
   const goal = weeklyProgress();
   const start = `<section class="learn-start">
     <div class="seg" role="group" aria-label="What to practise">${modes.map(([m, l]) => `<button type="button" aria-pressed="${learnUi.mode === m}" data-act="learn-mode" data-mode="${m}">${l}</button>`).join('')}</div>
-    <div class="learn-go">${n ? `<button type="button" class="btn primary lg" data-act="learn-start">Start <kbd aria-label="Return">${ICON.ret}</kbd></button><span class="muted small">${plural(n, 'item')}${dueN && learnUi.mode === 'mixed' ? `<span class="wide">, ${Math.min(dueN, n)} due</span>` : ''}</span>${goal.on ? `<span class="muted small learn-goal" title="Practice sessions this week. Resets on Monday. Missing a day costs nothing">${goal.met ? 'Weekly goal met' : `${Math.min(goal.done, goal.size)} of ${goal.size} sessions<span class="wide"> this week</span>`}</span>` : ''}` : `<span class="muted">${learnUi.mode === 'mixed' ? 'Nothing to practise yet. Look up a few more words as you read.' : 'Nothing of this kind yet. Try Mixed.'}</span>`}</div>
+    <div class="learn-go">${n ? `<button type="button" class="btn primary lg" data-act="learn-start">Start <kbd aria-label="Return">${ICON.ret}</kbd></button><span class="muted small">${plural(n, 'item')}${dueN && learnUi.mode === 'mixed' ? `<span class="wide">, ${Math.min(dueN, n)} due</span>` : ''}</span>${goal.on ? `<span class="muted small learn-goal" title="Practice sessions this week. Resets on Monday. Missing a day costs nothing">${goal.met ? 'Weekly goal met' : `${Math.min(goal.done, goal.size)} of ${goal.size} <span class="wide">sessions </span>this week`}</span>` : ''}` : `<span class="muted">${learnUi.mode === 'mixed' ? 'Nothing to practise yet. Look up a few more words as you read.' : 'Nothing of this kind yet. Try Mixed.'}</span>`}</div>
   </section>`;
 
   const sec = (title, note, body, extra = '') => `<section class="sec"><div class="sec-head"><h3 class="sec-title">${title}</h3>${extra}</div>${note ? `<p class="sec-note">${note}</p>` : ''}<div class="list">${body}</div></section>`;
@@ -3950,7 +3950,7 @@ function renderLearn() {
   const homework = [
     feed.missed.length ? sec('Words that caught you out', '', feed.missed.map(m => eqRow(m, `Missed the ${slip(m)}`, 'miss')).join(''), `<button type="button" class="btn sm" data-act="learn-missed">Practise ${feed.missed.length === 1 ? 'it' : 'these'}</button>`) : '',
     decoded.length ? sec('Words you tried while reading', '', decoded.map(d => eqRow(d, d.bypassed ? 'Skipped to the answer' : slip(d) ? `Missed the ${slip(d)}` : 'Got it', d.bypassed ? '' : slip(d) ? 'miss' : 'known')).join('')) : '',
-    feed.unlocks.length ? sec('Words you nearly know', `New words built from roots you already have${oneWazn ? `, all on the pattern ${arSpan(oneWazn)}` : ''}.`, feed.unlocks.map(u => `<button type="button" class="row spot-row" data-q="${esc(u.word)}" data-full="1">
+    feed.unlocks.length ? sec('Words you nearly know', `You already know their roots${oneWazn ? `. All are on the pattern ${arSpan(oneWazn)}` : ''}.`, feed.unlocks.map(u => `<button type="button" class="row spot-row" data-q="${esc(u.word)}" data-full="1">
       <span class="row-ar" lang="ar">${esc(u.word)}</span><span class="row-main">${mixAr(u.gloss)}<span class="spot-ev">${u.knownSib ? `Same root as ${arSpan(clearOfKaf(u.knownSib))}` : `Root&ensp;${arSpan(u.letters)}`}</span></span>
       <span class="tag">${oneWazn ? '' : `Pattern ${arSpan(u.wazn)}`}${ICON.next}</span></button>`).join('')) : '',
   ].join('');
