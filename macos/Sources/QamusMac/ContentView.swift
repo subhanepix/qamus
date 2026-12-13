@@ -59,6 +59,8 @@ struct ContentView: View {
                     }
 
                     QamusWebView(url: serverURL, controller: webBridge)
+                        // Each split pane applies the title bar's safe area again. The Desk lays out under it instead.
+                        .ignoresSafeArea(.container, edges: webBridge.isDesk ? .top : [])
                         .frame(minWidth: 560, maxWidth: .infinity, minHeight: 300, maxHeight: .infinity)
                 }
                 .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
@@ -69,6 +71,7 @@ struct ContentView: View {
                         ai: ai,
                         scanDock: scanDock
                     )
+                    .ignoresSafeArea(.container, edges: webBridge.isDesk ? .top : []) // it leaves its own room for the toolbar
                     .frame(minWidth: 340, idealWidth: 400, maxWidth: 500, maxHeight: .infinity)
                 }
             }
@@ -92,6 +95,7 @@ struct ContentView: View {
         // Native panels follow the Desk's Appearance (Auto, Light, Dark, or Manuscript).
         .environment(\.nativeTheme, webBridge.nativeTheme)
         .themedColorScheme(webBridge.nativeTheme)
+        .preferredColorScheme(webBridge.nativeTheme.colorScheme) // the window too, so the toolbar icons match
         .onChange(of: webBridge.snapshot) { _, newSnap in
             // 1. Classic mode pending auto-analysis after clicking a word in the Scan Dock
             if let pending = pendingAnalysis {
@@ -259,10 +263,13 @@ struct ContentView: View {
                 terms: req.terms
             )
         }
-        // Desk: import PDF book via native file picker.
-        .onChange(of: webBridge.importBookTrigger) { _, _ in
-            importPDFBookWithPanel()
-        }
+        // Desk: buttons in the page that need something native.
+        .modifier(DeskPageButtons(
+            bridge: webBridge,
+            importBook: { importPDFBookWithPanel() },
+            pasteScan: { pasteAndScanFromClipboard() },
+            chooseEngine: { showInspector = true }
+        ))
         // Desk: verify a PDF book page with Gemma 4 Hybrid Visual OCR and cache permanently.
         .onChange(of: webBridge.bookVerifyRequest) { _, req in
             guard let req else { return }
@@ -273,6 +280,7 @@ struct ContentView: View {
         }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
+            ToolbarSpacer(.flexible)
             ToolbarItemGroup(placement: .primaryAction) {
                 if webBridge.isDesk {
                     Button {
@@ -343,6 +351,7 @@ struct ContentView: View {
                 }
                 .help("Toggle Context & Grammar & AI Settings Panel (⌘I)")
             }
+            .sharedBackgroundVisibility(.hidden) // plain icons, like the page's own toolbar buttons beside them
         }
     }
 
@@ -655,5 +664,22 @@ extension ScanDockStore {
             ? "Clipboard has no screenshot or Arabic text. Capture a screenshot (⌃⌘⇧4) or copy Arabic text, then press ⌘⇧V."
             : "No image in clipboard. Capture a screenshot to clipboard (⌃⌘⇧4) or drop an image below."
         return !webBridge.isDesk
+    }
+}
+
+/// Runs the native side of buttons that live in the page. Kept apart from `ContentView.body`, which is already as
+/// long as the compiler can type-check.
+private struct DeskPageButtons: ViewModifier {
+    let bridge: WebBridgeController
+    let importBook: () -> Void
+    let pasteScan: () -> Void
+    /// Grammar help is off and the reader wants another engine, so open the panel that holds the choice.
+    let chooseEngine: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: bridge.importBookTrigger) { _, _ in importBook() }
+            .onChange(of: bridge.pasteScanTrigger) { _, _ in pasteScan() }
+            .onChange(of: bridge.chooseEngineTrigger) { _, _ in chooseEngine() }
     }
 }

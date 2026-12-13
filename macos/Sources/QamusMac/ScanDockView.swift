@@ -160,7 +160,7 @@ struct ScanDockView: View {
                     }
                 } label: {
                     Image(systemName: scanDock.showSourceImage ? "photo.fill" : "photo")
-                        .foregroundStyle(scanDock.showSourceImage ? .teal : .secondary)
+                        .foregroundStyle(scanDock.showSourceImage ? theme.accent : Color.secondary)
                 }
                 .buttonStyle(.borderless)
                 .help("Show/hide original screenshot alongside text")
@@ -176,7 +176,7 @@ struct ScanDockView: View {
                     }
                 } label: {
                     Image(systemName: scanDock.isEditingText ? "checkmark.circle.fill" : "pencil")
-                        .foregroundStyle(scanDock.isEditingText ? .teal : .secondary)
+                        .foregroundStyle(scanDock.isEditingText ? theme.accent : Color.secondary)
                 }
                 .buttonStyle(.borderless)
                 .help(scanDock.isEditingText ? "Apply text edits" : "Edit OCR text manually")
@@ -300,8 +300,7 @@ struct ScanDockView: View {
                                 scanDock.updateActiveText(editDraft)
                                 scanDock.isEditingText = false
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(.teal)
+                            .themedProminentButton(theme)
                             .controlSize(.small)
                         }
                     }
@@ -358,11 +357,11 @@ struct ScanDockView: View {
                     .padding(.vertical, 6)
                     .background(
                         RoundedRectangle(cornerRadius: 8)
-                            .fill(isLineSelected ? Color.teal.opacity(0.08) : Color.secondary.opacity(0.035))
+                            .fill(isLineSelected ? theme.goldHighlight.opacity(0.08) : Color.secondary.opacity(0.035))
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
-                            .stroke(isLineSelected ? Color.teal.opacity(0.35) : Color.clear, lineWidth: 1)
+                            .stroke(isLineSelected ? theme.goldHighlight.opacity(0.35) : Color.clear, lineWidth: 1)
                     )
                 }
             }
@@ -374,7 +373,7 @@ struct ScanDockView: View {
         VStack(spacing: 8) {
             Image(systemName: "text.viewfinder")
                 .font(.system(size: 26))
-                .foregroundStyle(.teal)
+                .foregroundStyle(theme.accent)
             Text("Paste a PDF screenshot (⌘⇧V) or drop an image here")
                 .font(.callout.weight(.medium))
             Text("Scanned pages stay docked here so you can tap multiple words in order and get each word's meaning in its exact line.")
@@ -387,7 +386,7 @@ struct ScanDockView: View {
         .padding(16)
         .background(
             RoundedRectangle(cornerRadius: 10)
-                .fill(isDropTargeted ? Color.teal.opacity(0.10) : Color.secondary.opacity(0.04))
+                .fill(isDropTargeted ? theme.goldHighlight.opacity(0.10) : Color.secondary.opacity(0.04))
                 .padding(10)
         )
         .overlay(
@@ -395,7 +394,7 @@ struct ScanDockView: View {
                 .strokeBorder(
                     style: StrokeStyle(lineWidth: 1.5, dash: [6])
                 )
-                .foregroundStyle(isDropTargeted ? Color.teal : Color.secondary.opacity(0.3))
+                .foregroundStyle(isDropTargeted ? theme.goldHighlight : Color.secondary.opacity(0.3))
                 .padding(10)
         )
     }
@@ -481,6 +480,7 @@ private struct WordTokenButton: View {
     let isSelected: Bool
     let action: () -> Void
 
+    @Environment(\.nativeTheme) private var theme
     @State private var isHovered = false
 
     var body: some View {
@@ -494,14 +494,14 @@ private struct WordTokenButton: View {
                     RoundedRectangle(cornerRadius: 6)
                         .fill(
                             isSelected
-                                ? Color.teal.opacity(0.24)
-                                : (isHovered ? Color.teal.opacity(0.12) : Color.clear)
+                                ? theme.goldHighlight.opacity(0.24)
+                                : (isHovered ? theme.goldHighlight.opacity(0.12) : Color.clear)
                         )
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 6)
                         .stroke(
-                            isSelected ? Color.teal : (isHovered ? Color.teal.opacity(0.35) : Color.clear),
+                            isSelected ? theme.goldHighlight : (isHovered ? theme.goldHighlight.opacity(0.35) : Color.clear),
                             lineWidth: isSelected ? 1.5 : 1
                         )
                 )

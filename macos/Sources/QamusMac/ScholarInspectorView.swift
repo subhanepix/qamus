@@ -654,7 +654,7 @@ struct ScholarInspectorView: View {
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 11.5, weight: .bold))
-                        .foregroundStyle(canSend ? .white : .secondary)
+                        .foregroundStyle(canSend ? theme.onAccent : .secondary)
                         .frame(width: 24, height: 24)
                         .background(
                             Circle()

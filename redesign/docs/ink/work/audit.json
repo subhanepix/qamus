@@ -1,0 +1,1750 @@
+{
+ "audits": [
+  {
+   "screen": "text-reader",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 5,
+    "typography": 5,
+    "consistency": 3,
+    "polish": 3,
+    "usability": 4
+   },
+   "problems": [
+    {
+     "kind": "bug",
+     "what": "The legend advertises 'Space hint', but Space never gives a hint: with no gate open it does nothing, and on a recall gate it calls resolveGate(false), which counts as forgotten and can reset a saved card's review schedule.",
+     "evidence": "light/1600x1000/text-reader.jpg bottom dock; app.js:2790, 5172-5174, 806-836"
+    },
+    {
+     "kind": "bug",
+     "what": "The 'sticky' legend item has no swatch, because 'wavy' is not a valid border-style and the browser drops the rule, so the orange squiggle in the text is never explained.",
+     "evidence": "light/1600x1000/text-reader.jpg at x=943 y=661; style.css:1145"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "Two stacked metadata rows (five counts, two coloured pills, a date, then a 'Reading: ... Edit' pill) sit between the title and the first line, so the most saturated things on the page are statistics, not the text.",
+     "evidence": "light/1600x1000/text-reader.jpg y=110-185; app.js:2774-2775"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "The stats contradict each other: '4 looked up' sits beside '100% unassisted', and that sits beside '≈20% known', with no visible explanation of how the three differ.",
+     "evidence": "light/1600x1000/text-reader.jpg y=120; app.js:2774 (t.looked versus pageTapped)"
+    },
+    {
+     "kind": "spacing",
+     "what": "An always-open 392px empty inspector holds only a decorative قاموس and three shortcut rows; at 1100px wide it leaves 532px for the stage and about 442px for the Arabic line, or roughly 7 words.",
+     "evidence": "light/1100x700/text-reader.jpg; tokens.css --insp-w 392px; style.css:2827-2833, 1337-1346"
+    },
+    {
+     "kind": "bug",
+     "what": "At 1100px the title, which is the thing you need, is cut to one word ('تفسير…') while the secondary label 'Tafsīr · Classical Exegesis' keeps its full width, and '2d ago' wraps onto two lines.",
+     "evidence": "light/1100x700/text-reader.jpg y=24 and y=120; style.css:539-560 (h1 shrinks, .sub does not)"
+    },
+    {
+     "kind": "colour",
+     "what": "Words already looked up drop from ink-1 (18.1:1) to ink-2 (9.7:1), so the words you struggled with look greyed out and uneven inside a vocalised line, as if disabled.",
+     "evidence": "light/1600x1000/text-reader.jpg الْغَنِيُّ and يُذْهِبْكُمْ; style.css:1101"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "The toolbar mixes four button styles in one row: outlined pill (Study), bare bold text (Focus), icon plus text (Edit) and a lone trash icon, and delete sits right beside Edit with equal weight.",
+     "evidence": "light/1600x1000/text-reader.jpg top right; app.js:2765-2768; style.css:2968"
+    },
+    {
+     "kind": "alignment",
+     "what": "In the sidebar the '+' floats about 14px after the 'Recent texts' label and above its baseline instead of at the right edge, and each row sets its title flush right with its subtitle flush left, so the list has no shared edge to scan.",
+     "evidence": "light/1600x1000/text-reader.jpg x=130 y=403 and y=430-690; style.css:298-304 (no flex), 339-345"
+    }
+   ]
+  },
+  {
+   "screen": "inspector-grammar",
+   "scores": {
+    "hierarchy": 3,
+    "spacing": 3,
+    "typography": 4,
+    "consistency": 3,
+    "polish": 3,
+    "usability": 4
+   },
+   "problems": [
+    {
+     "kind": "bug",
+     "what": "At 1100x700 the grammar tray opens over the very word you clicked and slices the highlighted word in half, with no scroll to bring it back into view.",
+     "evidence": "light/1100x700/inspector-grammar.jpg y=420-445; style.css:1239-1246; app.js:2821 (scrolls only when stepping)"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The contextual answer ('removes you') is split from the dictionary answer across two panes, and the inspector puts the headword, four pills, the segment tiles, an 'Also' line and a generic sentence before the meaning at y=416.",
+     "evidence": "light/1600x1000/inspector-grammar.jpg; app.js:1580-1660"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "The same fact is stated twice: the 'Qur’an 56×' and 'Core' pills are followed by 'Common classical root (Qur’an 56×). High payoff to know well.'",
+     "evidence": "light/1600x1000/inspector-grammar.jpg y=156 and y=343; learn.js:465; app.js:1585-1586"
+    },
+    {
+     "kind": "spacing",
+     "what": "The tray is capped at 256px and its paragraphs keep default browser margins, so large gaps push 'Why here' off the bottom while about 60px of empty canvas sits above the tray.",
+     "evidence": "light/1600x1000/inspector-grammar.jpg y=745-1000; style.css:1243, 1287-1301 (no p margin reset)"
+    },
+    {
+     "kind": "alignment",
+     "what": "Arabic has no consistent edge: the headword is flush left, the segment tiles are flush right, and the full vocalised clause in the tray is set flush left like English.",
+     "evidence": "light/1600x1000/inspector-grammar.jpg x=1229, x=1580, x=268; style.css:1289, 1432"
+    },
+    {
+     "kind": "bug",
+     "what": "The pattern line is spread across the pane, so it reads 'Pattern:    Form IV    أَفْعَلَ    · Causative' with big holes and a stray leading dot.",
+     "evidence": "light/1600x1000/inspector-grammar.jpg y=960; style.css:1549 (justify-content: space-between)"
+    },
+    {
+     "kind": "type",
+     "what": "The iʿrāb line فعل مضارع مجزوم جواب الشرط falls back to the 12px bold system font because .gt-role has no Arabic class, while the Arabic around it is Amiri.",
+     "evidence": "light/1600x1000/inspector-grammar.jpg x=804 y=937; app.js:1523; style.css:1303"
+    },
+    {
+     "kind": "colour",
+     "what": "Eight or more pills in blue, amber, green and grey carry equal weight, and the amber ones measure only 3.9:1 at 11px, below the 4.5:1 minimum for small text.",
+     "evidence": "light/1600x1000/inspector-grammar.jpg y=156; style.css:1401-1420 (#a66804 on 22% amber)"
+    },
+    {
+     "kind": "accessibility",
+     "what": "The tray header that collapses the panel is a clickable div with a span chevron, so it cannot be focused or announced, and the whole inspector is aria-live, so each lookup makes a screen reader announce the full entry.",
+     "evidence": "app.js:1494-1503; index.html inspector aside with aria-live=polite"
+    }
+   ]
+  },
+  {
+   "screen": "study-mode",
+   "scores": {
+    "hierarchy": 3,
+    "spacing": 4,
+    "typography": 4,
+    "consistency": 4,
+    "polish": 3,
+    "usability": 3
+   },
+   "problems": [
+    {
+     "kind": "interaction",
+     "what": "The global key handler takes Enter even when a study button has focus, so tabbing to 'Check' or a root choice and pressing Enter opens the full dictionary entry and gives away the answer.",
+     "evidence": "app.js:5159-5183 (only text fields are exempt; Enter goes to #/entry with no study guard)"
+    },
+    {
+     "kind": "bug",
+     "what": "At 1100px the 'Study mode on' toast sits on the tray and hides both its status text and most of the 'Skip to meaning' button.",
+     "evidence": "light/1100x700/study-mode.jpg y=660; dark/1100x700/study-mode.jpg; style.css:2773-2777 (fixed, bottom 22px, centred on the window)"
+    },
+    {
+     "kind": "bug",
+     "what": "The tray button says 'Skip to meaning (Space)', but Space at step 1 moves to the form question; only clicking the button skips to the meaning.",
+     "evidence": "light/1600x1000/study-mode.jpg x=1105 y=960; app.js:1414, 5175-5177, 1983-1993"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The strongest button on screen is the escape hatch: 'Skip to meaning' is a filled blue button larger than 'Check', so the design pulls learners away from the exercise.",
+     "evidence": "light/1600x1000/study-mode.jpg y=960 versus y=252; app.js:1414"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "'Quick page check' with its own filled blue Start button appears mid-exercise, making three competing primary actions on one screen.",
+     "evidence": "light/1600x1000/study-mode.jpg y=670; app.js:932-944"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "The instruction is given three times (card title, tray status, toast) and the target word is printed five times, plus the sentence again in the inspector while it is highlighted in the text.",
+     "evidence": "light/1600x1000/study-mode.jpg; app.js:1403, 1912, 533, 1701"
+    },
+    {
+     "kind": "interaction",
+     "what": "The root field is not focused when the challenge opens, so each word needs a second click before typing, and it has no label, only the placeholder ف ع ل.",
+     "evidence": "app.js:1905 (no aria-label), focus calls only at 1835, 4821 and 4825"
+    },
+    {
+     "kind": "type",
+     "what": "The step label is 11px uppercase with wide tracking and wraps to two lines at 1100px, pushing against the progress dashes.",
+     "evidence": "light/1100x700/study-mode.jpg y=181-195; style.css:2973-2974"
+    }
+   ]
+  },
+  {
+   "screen": "study-mode-2",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 4,
+    "typography": 5,
+    "consistency": 3,
+    "polish": 3,
+    "usability": 3
+   },
+   "problems": [
+    {
+     "kind": "interaction",
+     "what": "The four root choices cannot be picked by keyboard: Enter on a focused choice opens the full entry, Space advances past the question, and there are no 1-4 shortcuts although Review has them.",
+     "evidence": "light/1600x1000/study-mode-2.jpg; app.js:5172-5183 versus 5196-5199"
+    },
+    {
+     "kind": "bug",
+     "what": "The toast still covers the tray status and skip button in this state at 1100px.",
+     "evidence": "light/1100x700/study-mode-2.jpg y=660; style.css:2773"
+    },
+    {
+     "kind": "state",
+     "what": "Choice buttons define only a hover style, with no selected, correct or wrong look, so a pick gives no feedback on the option itself, only a line of text below.",
+     "evidence": "style.css:3083-3094; app.js:1902-1903, 1920"
+    },
+    {
+     "kind": "colour",
+     "what": "A wrong answer is shown in the same amber used for the selected word and sticky words, so 'wrong' and 'selected' share one colour.",
+     "evidence": "style.css:3105 (.study-fb.bad uses --hl-strong, which is --status-warn)"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "Three helper buttons ('Peel affixes', 'Type root instead', 'Skip →') sit directly under the choices with similar weight, and Skip drops to its own row at 1100px.",
+     "evidence": "light/1100x700/study-mode-2.jpg y=371-406; app.js:1921-1925"
+    },
+    {
+     "kind": "spacing",
+     "what": "The exercise is squeezed into a tinted card in a side pane while the centre shows about 150px of empty canvas, so the main task of study mode looks like a sidebar widget.",
+     "evidence": "light/1600x1000/study-mode-2.jpg; style.css:2972"
+    }
+   ]
+  },
+  {
+   "screen": "focus-mode",
+   "scores": {
+    "hierarchy": 3,
+    "spacing": 4,
+    "typography": 5,
+    "consistency": 3,
+    "polish": 3,
+    "usability": 3
+   },
+   "problems": [
+    {
+     "kind": "bug",
+     "what": "Opening a different text leaves the previous text's word in the inspector and grammar tray: يُهْلِكْكُمْ from the tafsīr is shown beside a fiqh passage that does not contain it, and 'Explain' would analyse the old sentence.",
+     "evidence": "light/1600x1000/focus-mode.jpg; app.js:2746-2812 (cur is never cleared when the text changes), 1378-1387"
+    },
+    {
+     "kind": "bug",
+     "what": "Because that lookup is stale, 'Save' in the reading dock would save the old word even though nothing is selected in this text.",
+     "evidence": "light/1600x1000/focus-mode.jpg x=452 y=487; app.js:4781-4783, 1116"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "Focus mode only hides the sidebar: the 392px inspector, the tray, the stats row, the toolbar and the legend all stay, so it does not remove the distractions.",
+     "evidence": "light/1600x1000/focus-mode.jpg; style.css:131-145"
+    },
+    {
+     "kind": "spacing",
+     "what": "The text gains nothing from the freed space at 1600px: the page keeps its 740px wrapper and 28px type and only shifts left, leaving about 260px empty on each side.",
+     "evidence": "light/1600x1000/focus-mode.jpg versus light/1600x1000/text-reader.jpg; style.css:961-965"
+    },
+    {
+     "kind": "state",
+     "what": "The 'Focus' button looks identical on and off and has no pressed state, so the way out is an unlabelled sidebar icon or a shortcut shown only in a tooltip.",
+     "evidence": "light/1600x1000/focus-mode.jpg x=1024; app.js:2766, 396-403"
+    },
+    {
+     "kind": "accessibility",
+     "what": "The hidden sidebar is only faded out and made unclickable, so its links stay in the tab order and keyboard focus disappears into invisible controls.",
+     "evidence": "style.css:139-144 (no visibility:hidden or inert)"
+    },
+    {
+     "kind": "spacing",
+     "what": "The tray stays docked with a filled 'Explain' button, and the toast lands on top of it, adding two bottom layers in the mode meant to be quiet.",
+     "evidence": "light/1100x700/focus-mode.jpg y=637-700"
+    }
+   ]
+  },
+  {
+   "screen": "book-reader",
+   "scores": {
+    "hierarchy": 5,
+    "spacing": 5,
+    "typography": 5,
+    "consistency": 4,
+    "polish": 4,
+    "usability": 4
+   },
+   "problems": [
+    {
+     "kind": "interaction",
+     "what": "Page arrows run left-to-right in a right-to-left book: left means previous and right means next, the opposite of both a printed Arabic book and the text reader's own '← Next'.",
+     "evidence": "light/1600x1000/book-reader.jpg x=285 and x=1562; app.js:3074-3080 versus 2781-2782"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The current page number, page jump and progress sit below a sheet about 1050px tall, so a 635-page book gives no sign of where you are on opening, even in a 1000px window.",
+     "evidence": "light/1600x1000/book-reader.jpg; app.js:3082-3101"
+    },
+    {
+     "kind": "interaction",
+     "what": "Page Down turns to the next book page instead of scrolling, so on a sheet taller than the window it skips the unread bottom of the page.",
+     "evidence": "app.js:5186-5189"
+    },
+    {
+     "kind": "colour",
+     "what": "Dark theme leaves the sheet at full cream brightness on near-black, because the page filter is a separate manual setting that does not follow the theme.",
+     "evidence": "dark/1600x1000/book-reader.jpg; app.js:2875-2883; style.css:1826-1828"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "Toolbar labels do not say what they do: 'Original' cycles the colour filter and 'Gemma 4' is a model name standing in for 'page text verified', coloured like the main action.",
+     "evidence": "light/1600x1000/book-reader.jpg top bar; app.js:3055, 3061-3063"
+    },
+    {
+     "kind": "accessibility",
+     "what": "The page-turn arrows sit at 32% opacity, about 1.7:1 in light and 2.1:1 in dark, so the main navigation is nearly invisible.",
+     "evidence": "light/1100x700/book-reader.jpg y=590; style.css:1790-1803"
+    },
+    {
+     "kind": "bug",
+     "what": "The sticky-word mark can never show in books, because the rule uses a 'wavy' border, which is not a valid border style.",
+     "evidence": "style.css:1857"
+    },
+    {
+     "kind": "accessibility",
+     "what": "At 1100px Contents and the filter become unlabelled icons with no aria-label and a target-like glyph for the filter.",
+     "evidence": "light/1100x700/book-reader.jpg x=729 and x=770; style.css:2838-2839; app.js:3054-3055"
+    }
+   ]
+  },
+  {
+   "screen": "book-reader-lookup",
+   "scores": {
+    "hierarchy": 3,
+    "spacing": 3,
+    "typography": 4,
+    "consistency": 4,
+    "polish": 3,
+    "usability": 3
+   },
+   "problems": [
+    {
+     "kind": "performance",
+     "what": "Clicking a word resizes the page you are reading: the sheet drops from 740px to 680px at 1600 and to about 402px at 1100, so every line moves just as you are looking at one word.",
+     "evidence": "light/1600x1000 book-reader.jpg versus book-reader-lookup.jpg; light/1100x700/book-reader-lookup.jpg; app.js:2882"
+    },
+    {
+     "kind": "type",
+     "what": "At 1100px the vocalised body text shrinks to roughly 12-13px, where harakat are unreadable, while the zoom label still says 100%.",
+     "evidence": "light/1100x700/book-reader-lookup.jpg y=155-240; app.js:2881-2902"
+    },
+    {
+     "kind": "spacing",
+     "what": "With both panels open at 1100x700 the book gets about 400px of height and 530px of width, so lookup chrome takes most of the window.",
+     "evidence": "light/1100x700/book-reader-lookup.jpg; style.css:1243, 2827-2831"
+    },
+    {
+     "kind": "bug",
+     "what": "The book title and rename button vanish from the top bar at 1100px once the inspector opens, leaving no sign of which book you are in.",
+     "evidence": "light/1100x700/book-reader-lookup.jpg y=24; style.css:531-548"
+    },
+    {
+     "kind": "colour",
+     "what": "The selected-word highlight is a fixed 26% amber with about 1.2:1 contrast against cream paper and no outline, so it is easy to lose on a scan and has no dark or sepia version.",
+     "evidence": "light/1600x1000/book-reader-lookup.jpg y=226; style.css:1858-1861"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "The inspector gains a close button in books but has none in texts, so the same panel behaves differently between the two readers.",
+     "evidence": "light/1600x1000/book-reader-lookup.jpg x=1561 versus inspector-grammar.jpg; app.js:1602"
+    }
+   ]
+  },
+  {
+   "screen": "states-loading",
+   "scores": {
+    "hierarchy": 3,
+    "spacing": 4,
+    "typography": 5,
+    "consistency": 3,
+    "polish": 3,
+    "usability": 4
+   },
+   "problems": [
+    {
+     "kind": "state",
+     "what": "The only sign of a slow local AI run is the static blue text 'Analyzing with local AI…', with no motion, elapsed time or cancel, so it cannot be told apart from a hang.",
+     "evidence": "light/1600x1000/states-loading.jpg y=961; app.js:1453-1463"
+    },
+    {
+     "kind": "performance",
+     "what": "The tray is about 64px while loading and jumps to 256px when the answer arrives, covering lines you are still reading, because no space is reserved.",
+     "evidence": "light/1100x700/states-loading.jpg versus light/1100x700/inspector-grammar.jpg; style.css:1239-1246"
+    },
+    {
+     "kind": "bug",
+     "what": "The Save state depends on whether the AI has finished: the same word in the same text reads 'Save' while loading and 'Saved' once analysis lands, which invites duplicate cards.",
+     "evidence": "light/1600x1000/states-loading.jpg versus inspector-grammar.jpg x=1500 y=60; app.js:1116-1170"
+    },
+    {
+     "kind": "interaction",
+     "what": "The chevron is shown while loading but there is no body to open or close, so clicking it only trims a few pixels of padding.",
+     "evidence": "light/1600x1000/states-loading.jpg x=1180; app.js:1454-1461; style.css:1247-1248"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "The app has two loading languages for the same wait: pulsing skeleton bars on the entry page and plain accent text in the tray.",
+     "evidence": "app.js:2017 versus 1458; style.css:677-685"
+    },
+    {
+     "kind": "accessibility",
+     "what": "The tray's loading state has no aria-busy or live region, so a screen-reader user is never told analysis started or finished.",
+     "evidence": "app.js:1453-1463; index.html grammar-tray section"
+    }
+   ]
+  },
+  {
+   "screen": "states-error",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 3,
+    "typography": 4,
+    "consistency": 3,
+    "polish": 2,
+    "usability": 3
+   },
+   "problems": [
+    {
+     "kind": "bug",
+     "what": "At 1600px the error text is pushed to the far right, about 130px from its warning icon, because the tray omits the wrapper the banner's space-between layout needs.",
+     "evidence": "light/1600x1000/states-error.jpg y=961; app.js:1475 versus 2018; style.css:687-704"
+    },
+    {
+     "kind": "interaction",
+     "what": "The message says to start Ollama or switch to Apple On-Device Intelligence but offers no button for either; the only action is Retry, which fails again until you fix it elsewhere.",
+     "evidence": "light/1600x1000/states-error.jpg; app.js:1466-1476"
+    },
+    {
+     "kind": "type",
+     "what": "The copy exposes plumbing ('Local Ollama server (http://127.0.0.1:11434) is not running') instead of saying plainly that the grammar helper is off and dictionary lookup still works.",
+     "evidence": "light/1100x700/states-error.jpg y=643-661; app.js:1475 prints the raw error"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "A full-width red-outlined banner inside the docked tray is the loudest thing on screen for an optional extra, even though the lookup itself succeeded.",
+     "evidence": "dark/1600x1000/states-error.jpg y=940-984; style.css:687-699"
+    },
+    {
+     "kind": "spacing",
+     "what": "At 1100px the error tray takes about 136px and cuts through a line of Arabic mid-letter.",
+     "evidence": "light/1100x700/states-error.jpg y=550-565"
+    },
+    {
+     "kind": "accessibility",
+     "what": "The tray error has no alert role, although the same error on the entry page has one.",
+     "evidence": "app.js:1475 versus 2018"
+    }
+   ]
+  },
+  {
+   "screen": "entry",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 4,
+    "typography": 4,
+    "consistency": 4,
+    "polish": 4,
+    "usability": 5
+   },
+   "problems": [
+    {
+     "kind": "hierarchy",
+     "what": "'Book', the main meaning of كتاب, is the tenth gloss in an unbroken run-on paragraph with no numbered senses, no split between senses and idioms, and no emphasis.",
+     "evidence": "light/1600x1000/entry.jpg y=409-488; app.js:1651"
+    },
+    {
+     "kind": "type",
+     "what": "Definitions run the full 864px column at 14.5px, about 125 characters a line, far beyond a comfortable reading measure.",
+     "evidence": "light/1600x1000/entry.jpg; style.css:585-589 (920px wrap), 1694"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "The headword is repeated at the top in the bar, the hero and the answer, and the transliteration 'kitāb' appears three times before the first English word.",
+     "evidence": "light/1600x1000/entry.jpg y=24-409; app.js:3267, 1594-1597, 1650-1651"
+    },
+    {
+     "kind": "interaction",
+     "what": "The Study toggle stays in the bar but changes nothing here: the full entry ignores study mode, so a click yields only a toast.",
+     "evidence": "light/1600x1000/entry.jpg x=1438; app.js:1574, 508-534"
+    },
+    {
+     "kind": "bug",
+     "what": "The saved check in Root family never appears: the icon has no size rule, so the green chip just shows an unexplained gap beside the word.",
+     "evidence": "light/1600x1000/entry.jpg x=518 y=727; app.js:1692; style.css:1552-1567 (no svg rule)"
+    },
+    {
+     "kind": "type",
+     "what": "The pattern words in the verb-form cells are 11px system-font Arabic with full harakat, which is illegible, and they are the key information in that grid.",
+     "evidence": "light/1600x1000/entry.jpg y=856; style.css:3222; app.js:2009"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "Identical grey pills mean different things: 'Hans Wehr' beside a headword is a dead label, while 'Hans Wehr' a few lines down is a jump button.",
+     "evidence": "light/1600x1000/entry.jpg y=376 and y=629; style.css:1401, 1451"
+    },
+    {
+     "kind": "alignment",
+     "what": "The lead meaning bleeds 12px outside the column on both sides and shifts its text 7px from the next answer, so headings, answers and rules do not line up.",
+     "evidence": "light/1600x1000/entry.jpg x=480-500; style.css:1471-1478"
+    }
+   ]
+  },
+  {
+   "screen": "entry-root",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 4,
+    "typography": 4,
+    "consistency": 3,
+    "polish": 4,
+    "usability": 4
+   },
+   "problems": [
+    {
+     "kind": "hierarchy",
+     "what": "A root page uses the same template as a single word, so the root's derivatives and verb forms start at y=625 under a long Form I definition instead of leading the page.",
+     "evidence": "light/1600x1000/entry-root.jpg versus light/1600x1000/entry.jpg; app.js:1545-1724"
+    },
+    {
+     "kind": "bug",
+     "what": "The 'Verb forms across this root' grid starts at II, leaving out Form I كَتَبَ, the form every other one is compared with.",
+     "evidence": "light/1600x1000/entry-root.jpg y=740-940; learn.js:2886-2897"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "The same facts repeat: ك ت ب appears in the bar, a pill and the Root family title, and 'Qur’an 319×' appears in a pill and again in the sentence below.",
+     "evidence": "light/1600x1000/entry-root.jpg y=22, 235, 293, 625"
+    },
+    {
+     "kind": "interaction",
+     "what": "The 'root ك ت ب' pill has an 'Open root' tooltip and link styling, but on this page it points to the page you are already on.",
+     "evidence": "light/1600x1000/entry-root.jpg x=538 y=235; app.js:1584, 4625"
+    },
+    {
+     "kind": "state",
+     "what": "The stat says '21 derivatives' but only seven chips are shown, with no 'show all' control or hint that the rest are missing.",
+     "evidence": "light/1600x1000/entry-root.jpg y=625-661; app.js:1687-1693"
+    },
+    {
+     "kind": "spacing",
+     "what": "The forms sit in seven bordered cards inside another bordered card, leaving an empty eighth cell and spending about 255px on what could be a compact table.",
+     "evidence": "light/1600x1000/entry-root.jpg y=698-953; style.css:3191-3215"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "There are two save controls for the same word, a labelled 'Save' button top right and a bookmark icon in the meaning card, with nothing to say how they differ.",
+     "evidence": "light/1600x1000/entry-root.jpg x=1280 y=100 and x=1343 y=372; app.js:1601, 1650"
+    }
+   ]
+  },
+  {
+   "screen": "entry-english",
+   "scores": {
+    "hierarchy": 3,
+    "spacing": 5,
+    "typography": 4,
+    "consistency": 4,
+    "polish": 2,
+    "usability": 3
+   },
+   "problems": [
+    {
+     "kind": "bug",
+     "what": "The heading reads '20 MATCHS', because the plural helper only ever adds an 's'.",
+     "evidence": "light/1600x1000/entry-english.jpg y=83; app.js:330, 1551"
+    },
+    {
+     "kind": "bug",
+     "what": "Results do not show why they matched: the gloss is cut to its first sense, so 'patience' returns صبر as 'fettering, shackling', هضم as 'digestion' and جلد as 'to whip, flog, lash'.",
+     "evidence": "light/1600x1000/entry-english.jpg y=262, 697, 914; app.js:1555"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "All 20 results look identical, with no matched-word highlight, part of speech, root or frequency, so a learner cannot tell that صبر is the standard word for patience.",
+     "evidence": "light/1600x1000/entry-english.jpg; app.js:1553-1555"
+    },
+    {
+     "kind": "interaction",
+     "what": "Only the small Arabic word is clickable, and it is a span with no link styling or focus, so the rest of each 864px row does nothing and keyboard users cannot open a result.",
+     "evidence": "app.js:1554; style.css:1492-1493, 1638-1644"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "Every transliteration is printed twice, once in italics beside the word and again as the first word of the definition ('iṣṭibār / iṣṭibār patience').",
+     "evidence": "light/1600x1000/entry-english.jpg y=161-189; app.js:1554-1555"
+    },
+    {
+     "kind": "type",
+     "what": "Arabic inside these definitions falls back to a small system font, unlike word entries, where it is wrapped and set larger in Amiri.",
+     "evidence": "light/1600x1000/entry-english.jpg y=407 and y=986 versus entry.jpg y=409; app.js:1555; style.css:1491"
+    },
+    {
+     "kind": "state",
+     "what": "There is no save button on any result and no field on the page to refine the search, so every follow-up means opening an entry or reopening the palette.",
+     "evidence": "light/1100x700/entry-english.jpg; app.js:1550-1556"
+    }
+   ]
+  },
+  {
+   "screen": "sidebar",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 3,
+    "typography": 4,
+    "consistency": 4,
+    "polish": 3,
+    "usability": 5
+   },
+   "problems": [
+    {
+     "kind": "bug",
+     "what": "At 700px height the fourth recent text is sliced in half at the footer line with no fade or scroll cue, so only the top half of 'Modern Standard Arabic' shows.",
+     "evidence": "light/1100x700/desk.jpg bottom left (y 633); style.css:305 .text-list overflow-y auto"
+    },
+    {
+     "kind": "alignment",
+     "what": "The + next to RECENT TEXTS sits about 4px above the label's line and floats right after the text instead of at the right edge, because .side-label is not a flex row.",
+     "evidence": "light/1600x1000/desk.jpg (label y 407, plus y 403, x 130); style.css:298-304; index.html:75-79"
+    },
+    {
+     "kind": "alignment",
+     "what": "Each recent text puts its Arabic title on the right edge and its Latin note on the left edge, so ten lines zigzag across a 248px column and no single edge can be scanned.",
+     "evidence": "light/1600x1000/desk.jpg x 20 and x 227; style.css:339-345"
+    },
+    {
+     "kind": "bug",
+     "what": "On the Texts page both 'Texts' and 'All texts (9)' are painted as selected, so the sidebar shows two current locations.",
+     "evidence": "light/1600x1000/texts.jpg (y 167 and y 719); app.js:2240"
+    },
+    {
+     "kind": "spacing",
+     "what": "At the 224px width the status text 'All lexicons ready' runs right up to the theme dots with no gap, because the footer packs sync, engine status, three dots and a gear into one strip.",
+     "evidence": "light/1100x700/desk.jpg (text ends x 115, dots pill starts x 115); style.css:348-400, 2829"
+    },
+    {
+     "kind": "spacing",
+     "what": "Group labels are squeezed between rows (about 10px above STUDY, 5px below), so Workspace and Study read as one list of seven items instead of two groups.",
+     "evidence": "light/1600x1000/desk.jpg y 216-241; style.css:239-246 (padding 8px 8px 4px)"
+    },
+    {
+     "kind": "colour",
+     "what": "Group labels and the quiet counts use ink-4 at 11px, which computes to 3.24:1 on the light sidebar, 3.20:1 in dark and 3.04:1 in sepia, below the 4.5:1 needed at this size.",
+     "evidence": "tokens.css:109, 224, 264 at commit 49da6ca; style.css:239-245, 289, 298-303"
+    },
+    {
+     "kind": "state",
+     "what": "The three theme dots have no Auto option and none is marked when the theme is Auto, yet one click silently replaces Auto; they also repeat the Appearance row in Settings, one click away.",
+     "evidence": "index.html:92-96; app.js:408-410"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "Counts come in two styles (grey pill with bold digits for Review and Learn, bare thin digits for Texts, Books and Vocabulary), and the Learn count is missing on the Desk view but shows 5 on every other page.",
+     "evidence": "light/1600x1000/desk.jpg versus texts.jpg; style.css:277-289; app.js:1185-1191"
+    }
+   ]
+  },
+  {
+   "screen": "toolbar",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 4,
+    "typography": 5,
+    "consistency": 3,
+    "polish": 4,
+    "usability": 4
+   },
+   "problems": [
+    {
+     "kind": "interaction",
+     "what": "The Study toggle appears on every screen, but on Desk, Books, History, Vocabulary and New text clicking it changes nothing on the page except its own colour and a toast, because it only affects word lookups.",
+     "evidence": "light/1600x1000/history.jpg, books.jpg, new-text.jpg; app.js:508-533, 1067, 4468"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "'Study' names three things at once (the sidebar group, this toggle and a Settings row), and the toggle uses nearly the same graduation cap as the Learn page, so it looks like a link to Learn.",
+     "evidence": "index.html:52, 59, 114-116, 216"
+    },
+    {
+     "kind": "alignment",
+     "what": "On pages with no actions the Study pill stops 20px short of the bar's padding (right edge 1560 instead of 1580), because an empty actions box still adds a 12px gap on top of the pill's own 8px margin.",
+     "evidence": "light/1600x1000/desk.jpg versus texts.jpg; style.css:513-525, 2968; index.html:118"
+    },
+    {
+     "kind": "alignment",
+     "what": "The page title is pinned to the far left of the bar at x 268 while the content column starts at x 492, so at 1600px the title and its own page look unrelated.",
+     "evidence": "light/1600x1000/vocab.jpg; style.css:513-525, 590-597"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "The main action changes weight from page to page: Import PDF and Review are solid blue, New text is a white outlined button, and Clear is bare bold text with no icon.",
+     "evidence": "light/1600x1000/books.jpg, texts.jpg, history.jpg; app.js:2956, 4284, 4372"
+    },
+    {
+     "kind": "spacing",
+     "what": "34px buttons with 8px corners in a 48px bar leave only 7px above and below and sit beside a 28px fully rounded pill, so the bar mixes two heights and two shapes and looks crowded.",
+     "evidence": "light/1100x700/vocab.jpg; style.css:439-456, 515, 2968"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "On Vocabulary the bar holds Study, New folder, Export CSV and Review (12) side by side, giving a rarely used CSV export the same bold label as everyday actions.",
+     "evidence": "light/1100x700/vocab.jpg; app.js:3362-3365"
+    }
+   ]
+  },
+  {
+   "screen": "desk",
+   "scores": {
+    "hierarchy": 3,
+    "spacing": 5,
+    "typography": 4,
+    "consistency": 4,
+    "polish": 4,
+    "usability": 5
+   },
+   "problems": [
+    {
+     "kind": "hierarchy",
+     "what": "The page repeats itself: the 12 due cards appear five times (subtitle, badge, number, Vocabulary line, sidebar), the 9 texts six times, and the five Recent shelf rows are the same texts in the same order as the sidebar, with the first one also in the big card.",
+     "evidence": "light/1600x1000/desk.jpg; app.js:2369-2373, 2420-2470"
+    },
+    {
+     "kind": "bug",
+     "what": "Vocabulary says '0 new' while the Vocabulary page shows new cards in three folders; the sum subtracts 'due', which already includes new cards, so a new card can never be counted.",
+     "evidence": "light/1600x1000/desk.jpg versus vocab.jpg; app.js:205, 2356-2358"
+    },
+    {
+     "kind": "bug",
+     "what": "The 95% ring on the Continue card is an average over up to 12 recent reading sessions, not this passage, and it shows a full 100% when there is no data; its only label is a hover tooltip.",
+     "evidence": "light/1600x1000/desk.jpg; app.js:2364, 2401-2407; learn.js:624-627"
+    },
+    {
+     "kind": "alignment",
+     "what": "Arabic titles in Recent shelf end at five different right edges (708, 717, 700, 702, 689), because each title box shrinks to the wider of its title and the Latin line beneath it.",
+     "evidence": "light/1600x1000/desk.jpg Recent shelf; style.css:914-928"
+    },
+    {
+     "kind": "spacing",
+     "what": "The third metric wraps both its label and its '0/5 this week' pill onto two lines, pushing its figure about 15px lower than its neighbours so the four numbers do not share a baseline.",
+     "evidence": "light/1600x1000/desk.jpg (figure at y 426 versus 408-410); style.css:826-870"
+    },
+    {
+     "kind": "type",
+     "what": "The one line that explains 'Reading on your own' is cut to 'Share of your next page you ca…' under a bare dash, with no tooltip, so the figure cannot be understood.",
+     "evidence": "light/1600x1000/desk.jpg; app.js:2442-2443; style.css:864-870 (.dm-sub nowrap)"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The same word appears first as a yellow sticky chip and again as the first recent chip, no chip shows a meaning, and 'sticky' is never explained, so the panel is a pile of bare words.",
+     "evidence": "light/1600x1000/desk.jpg right panel; app.js:2477-2478"
+    },
+    {
+     "kind": "type",
+     "what": "Chips set 18px vowelled Arabic at a 1.5 line height, so high marks such as the shadda and damma on يَسْتَقِرُّ touch the pill's top border.",
+     "evidence": "light/1600x1000/desk.jpg x 1260-1314, y 597; style.css:932-946"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "Three headings stack up before any content ('Desk', 'WORKSPACE', 'Good evening') and a second Look up button with ⌘K repeats the one in the sidebar, so the first useful card starts 170px down.",
+     "evidence": "light/1600x1000/desk.jpg; app.js:2349, 2375-2387"
+    }
+   ]
+  },
+  {
+   "screen": "desk-empty",
+   "scores": {
+    "hierarchy": 3,
+    "spacing": 4,
+    "typography": 4,
+    "consistency": 4,
+    "polish": 3,
+    "usability": 4
+   },
+   "problems": [
+    {
+     "kind": "state",
+     "what": "With no cards at all the page still shows the full stats row ('0, Queue caught up', '0 roots', '0 scheduled, 0 due, 0 new'), presenting emptiness as an achievement instead of telling the learner to click a word and save it.",
+     "evidence": "light/1600x1000/desk-empty.jpg; app.js:2420-2453"
+    },
+    {
+     "kind": "bug",
+     "what": "The Continue excerpt is cut at 190 characters with no ellipsis, leaving a broken 'مَعَ ج' that looks like damaged text; at 1100px that fragment gets a line of its own.",
+     "evidence": "light/1100x700/desk-empty.jpg; app.js:2393 slice(0, 190)"
+    },
+    {
+     "kind": "type",
+     "what": "The 'Reading on your own' line shows an Arabic title cut off mid-word inside an English sentence, and the 'goal 98%' that gives the number meaning is hidden, so the key sentence is gibberish.",
+     "evidence": "light/1600x1000/desk-empty.jpg y 450; app.js:2443; style.css:864-870"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "Two contradictory reading scores sit on one page, '93% unassisted reading' and '≈38% Reading on your own', with nothing to explain how they differ.",
+     "evidence": "light/1600x1000/desk-empty.jpg; app.js:2371, 2439-2443"
+    },
+    {
+     "kind": "state",
+     "what": "The lookups panel shows a sticky word looked up 5 times directly above 'Click any word while reading to trace its root…', so the empty message contradicts the item above it.",
+     "evidence": "light/1600x1000/desk-empty.jpg right panel; app.js:2477-2479"
+    },
+    {
+     "kind": "spacing",
+     "what": "The two lower panels size to their content, so the right one ends at y 657 and the left at y 889, leaving a ragged hole on the right.",
+     "evidence": "light/1600x1000/desk-empty.jpg; style.css:872-877 (align-items start)"
+    }
+   ]
+  },
+  {
+   "screen": "texts",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 4,
+    "typography": 5,
+    "consistency": 4,
+    "polish": 4,
+    "usability": 5
+   },
+   "problems": [
+    {
+     "kind": "alignment",
+     "what": "The Arabic title is flushed left while its own Arabic snippet is flushed right, so on every row the eye jumps across a card over 800px wide to read one right-to-left text.",
+     "evidence": "light/1600x1000/texts.jpg; app.js:4257-4268; style.css:2000-2015"
+    },
+    {
+     "kind": "bug",
+     "what": "Typing in the search box rebuilds the whole page on every key and forces the caret to the end, so correcting a letter in the middle of a query sends the cursor away.",
+     "evidence": "app.js:4309-4313"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "Texts are grouped by date added but the row shows when it was opened, so 'EARLIER THIS WEEK' contains 'opened just now', and the added date that explains the group is hidden whenever the text has a note.",
+     "evidence": "light/1600x1000/texts.jpg (Tafsīr row); app.js:4269, 4287"
+    },
+    {
+     "kind": "spacing",
+     "what": "Each row takes 130-163px, so only five texts fit in a 1000px window and two and a half in 700px, which will not work for a library of dozens.",
+     "evidence": "light/1600x1000/texts.jpg, light/1100x700/texts.jpg; style.css:1989-2042"
+    },
+    {
+     "kind": "type",
+     "what": "The snippet may run to two lines and can leave a single stray word ('أي…') on the second, adding about 33px to the row for nothing.",
+     "evidence": "light/1600x1000/texts.jpg y 614; app.js:4248; style.css:2031-2042"
+    },
+    {
+     "kind": "state",
+     "what": "Rows show no reading progress, estimated known words or due words, only '4 looked up', so the list gives no help choosing what to read next.",
+     "evidence": "light/1600x1000/texts.jpg; app.js:4269"
+    },
+    {
+     "kind": "accessibility",
+     "what": "Rename and Delete are invisible until hover or focus, and the row's focus ring is drawn outside the row and clipped by the list's hidden overflow, so a keyboard user gets only a partial outline.",
+     "evidence": "style.css:54-57, 1981-1988, 2028-2029"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "A 10px capitals PASTED/SCAN/SAMPLE badge competes with the title on every row although the filter above already sorts by exactly that, and the sort menu is a bare system select beside custom controls.",
+     "evidence": "light/1600x1000/texts.jpg; style.css:2016-2027; app.js:4294-4299"
+    }
+   ]
+  },
+  {
+   "screen": "books",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 4,
+    "typography": 5,
+    "consistency": 4,
+    "polish": 4,
+    "usability": 5
+   },
+   "problems": [
+    {
+     "kind": "bug",
+     "what": "Covers are forced into a 276x196 landscape box and cropped from the bottom, which slices the subtitle 'الميسر' in half and removes the lower frame, so a portrait book no longer looks like a book.",
+     "evidence": "light/1600x1000/books.jpg y 265; style.css:1934-1942"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "A book without a cover prints its title in the grey box and again directly underneath, so half the card is a duplicate on a blank panel.",
+     "evidence": "light/1600x1000/books.jpg second card; app.js:2977, 2981"
+    },
+    {
+     "kind": "interaction",
+     "what": "Pencil and trash icons are always visible on each card, so 'Remove book' is as prominent as the progress line, and it uses a system confirm box while deleting a text uses an Undo toast.",
+     "evidence": "light/1600x1000/books.jpg; app.js:2986-2989, 4679-4684, 4344"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "Nothing says which book to resume: there is no 'Continue on page 436' action, and the book read an hour ago looks the same as one untouched for two days.",
+     "evidence": "light/1600x1000/books.jpg; app.js:2976-2992"
+    },
+    {
+     "kind": "type",
+     "what": "'2 verified' is never explained, and '1h ago' is 12px while the page line above it is 11px because the shared muted class overrides the footer size.",
+     "evidence": "light/1600x1000/books.jpg; app.js:2982, 2985; style.css:626, 1962-1965"
+    },
+    {
+     "kind": "spacing",
+     "what": "Two books leave an empty third column and about 600px blank below, and the page offers no search, sort or visible hint that a PDF can be dropped in.",
+     "evidence": "light/1600x1000/books.jpg; style.css:1913-1917; app.js:2966, 2971"
+    },
+    {
+     "kind": "accessibility",
+     "what": "Book cards can be focused but have no role or label, so a screen reader is not told that the card is a link to the book.",
+     "evidence": "app.js:2976 (compare the folder card at app.js:3331, which has role=link)"
+    }
+   ]
+  },
+  {
+   "screen": "new-text",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 4,
+    "typography": 5,
+    "consistency": 4,
+    "polish": 4,
+    "usability": 4
+   },
+   "problems": [
+    {
+     "kind": "state",
+     "what": "'Open in reader' is solid blue and clickable while the box is empty, and clicking it only moves focus back to the box, so it feels broken.",
+     "evidence": "light/1600x1000/new-text.jpg; app.js:3245, 4666-4668"
+    },
+    {
+     "kind": "interaction",
+     "what": "Cancel, ⌘N or any sidebar click throws away a long pasted passage with no warning and no saved draft.",
+     "evidence": "app.js:3235-3250, 4665, 5160"
+    },
+    {
+     "kind": "colour",
+     "what": "The title field is filled grey while the body is white, so the one optional field looks disabled.",
+     "evidence": "light/1600x1000/new-text.jpg y 149; style.css:2056-2065"
+    },
+    {
+     "kind": "accessibility",
+     "what": "Both inputs rely on placeholders for their names and one placeholder is in Arabic alone, so the purpose of the box vanishes once text is in it.",
+     "evidence": "app.js:3239-3240"
+    },
+    {
+     "kind": "state",
+     "what": "The page gives no feedback on what was pasted (word count, vowelled or not, estimated known words) and has no field for the work or subject.",
+     "evidence": "light/1600x1000/new-text.jpg; app.js:3235-3249"
+    },
+    {
+     "kind": "type",
+     "what": "The hint says 'In the Mac app, ⌘⇧V…' to someone already using the Mac app, while the shortcut that matters here, ⌘↵ to open, works but is never shown.",
+     "evidence": "light/1600x1000/new-text.jpg y 529; app.js:3242, 5161"
+    },
+    {
+     "kind": "spacing",
+     "what": "The text area is a 320px box inside a card inside a page with a heavy 4px focus frame, leaving about 430px of empty window below instead of giving the passage the space.",
+     "evidence": "light/1600x1000/new-text.jpg; style.css:2047-2079; tokens.css:137 at commit 49da6ca"
+    }
+   ]
+  },
+  {
+   "screen": "vocab",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 5,
+    "typography": 4,
+    "consistency": 3,
+    "polish": 4,
+    "usability": 5
+   },
+   "problems": [
+    {
+     "kind": "colour",
+     "what": "Colour contradicts itself: the legend says amber is 'due again' and blue is 'new', yet every 'N due' pill is blue, and Adab's '1 due' is actually its one new card.",
+     "evidence": "light/1600x1000/vocab.jpg; app.js:3326, 3383; style.css:2212-2214"
+    },
+    {
+     "kind": "bug",
+     "what": "Folder numbers do not add up to the header: cards total 38 and due totals 15 against '34 words · 12 due', because Fiqh & Uṣūl includes its sub-folder, which is then listed again as an equal card.",
+     "evidence": "light/1600x1000/vocab.jpg; app.js:206-208, 3318-3335, 3382"
+    },
+    {
+     "kind": "alignment",
+     "what": "In the sub-folder card the parent path sits left and the folder name is thrown to the right edge, so one name out of seven is out of line and the nesting is unclear.",
+     "evidence": "light/1600x1000/vocab.jpg, Kitāb al-Buyūʿ card; style.css:2207"
+    },
+    {
+     "kind": "type",
+     "what": "The Arabic folder name is drawn in the system Arabic font at 15px instead of the app's Naskh and is flushed left, because it has no Arabic language tag.",
+     "evidence": "light/1600x1000/vocab.jpg, الأربعون النووية card; app.js:3332; style.css:2209"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "Six Review buttons plus 'Review (12)' compete on one screen while no card shows a single word, so a vocabulary page for Arabic displays almost no Arabic.",
+     "evidence": "light/1600x1000/vocab.jpg; app.js:3328-3334"
+    },
+    {
+     "kind": "interaction",
+     "what": "The search field rebuilds the page on each key and puts the caret at the end, so editing the middle of a query does not work.",
+     "evidence": "app.js:3296-3297, 3314-3315"
+    },
+    {
+     "kind": "spacing",
+     "what": "The key to the bar colours is an 11px line below the last card, read only after seven unexplained bars, and it scrolls away as folders are added.",
+     "evidence": "light/1600x1000/vocab.jpg y 518; app.js:3383; style.css:2217"
+    },
+    {
+     "kind": "accessibility",
+     "what": "Each card is a focusable link that contains another link, so screen readers meet nested controls and a keyboard user needs two stops per folder.",
+     "evidence": "app.js:3331-3334"
+    }
+   ]
+  },
+  {
+   "screen": "vocab-folder",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 3,
+    "typography": 5,
+    "consistency": 4,
+    "polish": 3,
+    "usability": 4
+   },
+   "problems": [
+    {
+     "kind": "bug",
+     "what": "The whole row shows a hand cursor and hover tint, but only the Arabic word's cell opens the entry; clicking the meaning, the sentence or the blank space around them does nothing.",
+     "evidence": "light/1600x1000/vocab-folder.jpg; app.js:3342-3346; style.css:2153, 2157"
+    },
+    {
+     "kind": "accessibility",
+     "what": "Rows and words have no tab stop or role, so no card can be opened from the keyboard; the only thing reachable in a row is its trash button.",
+     "evidence": "app.js:3342-3346"
+    },
+    {
+     "kind": "spacing",
+     "what": "The word is pushed right inside a wide first column, leaving about 170px of dead space at the start of each row so the list looks indented by mistake.",
+     "evidence": "light/1600x1000/vocab-folder.jpg x 493-665; style.css:2148, 2158"
+    },
+    {
+     "kind": "alignment",
+     "what": "The saved sentence is flushed far right while its meaning starts far left, with 140-250px between them, so the context that should teach the word is not read with it.",
+     "evidence": "light/1600x1000/vocab-folder.jpg y 238, y 315; style.css:2161-2171"
+    },
+    {
+     "kind": "interaction",
+     "what": "A delete icon is permanently shown as the only action on every row, while moving a card is hidden behind Select and editing a meaning or opening the source text is not offered here.",
+     "evidence": "light/1600x1000/vocab-folder.jpg; app.js:3346, 3419"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The row leaves out what helps memory (root, transliteration, the text it came from), although root and transliteration are stored and exported to CSV.",
+     "evidence": "light/1600x1000/vocab-folder.jpg; app.js:3344-3346, 5209"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "The header says '3 due' while the rows read Due, Due, New, so the count and the badges disagree on what due means.",
+     "evidence": "light/1600x1000/vocab-folder.jpg; app.js:199-205, 3401, 3408"
+    },
+    {
+     "kind": "colour",
+     "what": "The 11px amber 'Due' text computes to 3.86:1 on its pale yellow pill in light mode, below the 4.5:1 needed for the one status that asks for action.",
+     "evidence": "light/1600x1000/vocab-folder.jpg; style.css:2183-2185; tokens --status-warn #a66804 on 22% #e0a526 at commit 49da6ca"
+    }
+   ]
+  },
+  {
+   "screen": "vocab-select",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 4,
+    "typography": 5,
+    "consistency": 4,
+    "polish": 3,
+    "usability": 3
+   },
+   "problems": [
+    {
+     "kind": "accessibility",
+     "what": "Cards cannot be picked one by one from the keyboard: the checkboxes are taken out of the tab order and the rows have no tab stop, leaving only Select all.",
+     "evidence": "app.js:3342-3343 (tabindex=-1), 4613-4618"
+    },
+    {
+     "kind": "interaction",
+     "what": "The action bar sits after the last row instead of sticking to the window, so in a long folder you must scroll to the end to move or delete what you picked.",
+     "evidence": "light/1600x1000/vocab-select.jpg y 541; app.js:3431; style.css:2248-2259"
+    },
+    {
+     "kind": "interaction",
+     "what": "Choosing a name in 'Move to…' moves the cards immediately and the toast offers Open but no Undo, although Delete beside it does offer Undo.",
+     "evidence": "app.js:3439-3448, 238-256"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "Two solid blue buttons compete, 'Done' and 'Review (1)', and Export, Browse and Review stay live during selection although they ignore the selected cards.",
+     "evidence": "light/1600x1000/vocab-select.jpg; app.js:3408-3411, 3419"
+    },
+    {
+     "kind": "spacing",
+     "what": "The bar's four controls are spread evenly across 864px, so 'Select all' floats alone, far from both the count and the checkboxes it controls.",
+     "evidence": "light/1600x1000/vocab-select.jpg; style.css:2248-2253 (space-between)"
+    },
+    {
+     "kind": "alignment",
+     "what": "Every row is its own grid, so the width of its status badge shifts the columns and the meanings start anywhere from x 767 to x 771, a visibly ragged edge.",
+     "evidence": "light/1600x1000/vocab-select.jpg; style.css:2146-2174"
+    },
+    {
+     "kind": "interaction",
+     "what": "There is no Shift-click to pick a range, so clearing out twenty neighbouring words takes twenty clicks.",
+     "evidence": "app.js:4613-4618"
+    }
+   ]
+  },
+  {
+   "screen": "history",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 5,
+    "typography": 5,
+    "consistency": 4,
+    "polish": 4,
+    "usability": 4
+   },
+   "problems": [
+    {
+     "kind": "interaction",
+     "what": "'Clear' wipes every lookup at once with no confirmation and no Undo, and writes the clearing into the synced store, although deleting a single card elsewhere offers Undo.",
+     "evidence": "light/1600x1000/history.jpg top right; app.js:4771-4780"
+    },
+    {
+     "kind": "state",
+     "what": "Words that were never saved show the placeholder 'Lookup' where the meaning should be, so كتاب and الفقراء tell you nothing on the page meant for recall.",
+     "evidence": "light/1600x1000/history.jpg y 127 and y 748; app.js:1093-1106, 4389-4390"
+    },
+    {
+     "kind": "accessibility",
+     "what": "History rows are plain list items that respond to a click but have no tab stop or role, so no past word can be opened from the keyboard.",
+     "evidence": "app.js:4390"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "Group and time disagree: a word under 'Earlier this week' says '1d ago' exactly like those under 'Yesterday', because one uses calendar days and the other elapsed hours.",
+     "evidence": "light/1600x1000/history.jpg y 587 and y 689; app.js:332-339, 4236-4244"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "Rows do not show which text the word came from, whether it is already saved, its root or how often it was looked up, so there is nothing to act on.",
+     "evidence": "light/1600x1000/history.jpg; app.js:4388-4391"
+    },
+    {
+     "kind": "interaction",
+     "what": "Up to 500 lookups are listed with no search, filter or 'not saved yet' view, so finding last week's word means scrolling 60px rows.",
+     "evidence": "light/1600x1000/history.jpg; app.js:1103, 4365-4392"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "The page uses a 724px column while Texts and Vocabulary use 864px, so the content edge jumps from x 492 to x 562 when moving between neighbouring sidebar items.",
+     "evidence": "light/1600x1000/history.jpg versus texts.jpg; style.css:590-607"
+    }
+   ]
+  },
+  {
+   "screen": "states-empty",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 4,
+    "typography": 5,
+    "consistency": 4,
+    "polish": 3,
+    "usability": 4
+   },
+   "problems": [
+    {
+     "kind": "state",
+     "what": "The empty folder offers no button at all, while other empty pages (Texts, Vocabulary, History, Books) have one, so a new user is stuck with only 'All folders'.",
+     "evidence": "light/1600x1000/states-empty.jpg; app.js:3426-3430 versus 3384-3389"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The bar says '0 cards · all caught up' above a card saying 'This folder is empty', praising the learner for work that never existed.",
+     "evidence": "light/1600x1000/states-empty.jpg; app.js:3408"
+    },
+    {
+     "kind": "type",
+     "what": "The advice says to 'assign them to this folder', but this folder is the Inbox, where new words can land by default, and nothing says that pressing S on a word saves it.",
+     "evidence": "light/1600x1000/states-empty.jpg; app.js:3429, 3387"
+    },
+    {
+     "kind": "alignment",
+     "what": "A small card with left-aligned text floats in the centre while the back link stays at the left margin, giving one nearly empty page two competing alignments.",
+     "evidence": "light/1600x1000/states-empty.jpg (x 492 versus x 724); style.css:630-641"
+    },
+    {
+     "kind": "spacing",
+     "what": "The bordered 400px box looks like a leftover dialog: it has about 43px under its text against 24px above the icon and sits high in a window that is otherwise blank.",
+     "evidence": "light/1600x1000/states-empty.jpg y 163-314; style.css:630-669"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "With no texts the sidebar shows only a grey 'No texts yet' styled inline at its own size and padding, not a link to add one.",
+     "evidence": "light/1600x1000/states-empty.jpg y 437; app.js:2241"
+    }
+   ]
+  },
+  {
+   "screen": "palette",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 5,
+    "typography": 4,
+    "consistency": 4,
+    "polish": 4,
+    "usability": 5
+   },
+   "problems": [
+    {
+     "kind": "accessibility",
+     "what": "Focus is not held inside the palette: after Tab it moves to controls behind the dimmed page, and from there neither Esc nor the arrow keys work while the palette stays open, a keyboard trap.",
+     "evidence": "app.js:5109-5139 (keys bound to the palette inputs only), 5162 (global keys return while open); index.html:163 aria-modal"
+    },
+    {
+     "kind": "type",
+     "what": "Raw dictionary text fills the line, so the top result reads 'kataba · u (katb, كتبة kitba, كتابة kitāba) to write, pen, write…' and the meaning is pushed to the far end and cut.",
+     "evidence": "light/1600x1000/palette.jpg first row; app.js:4518"
+    },
+    {
+     "kind": "bug",
+     "what": "Meanings are drawn as bold 13.5px black instead of the intended quiet 11px grey, because '.p-main > span' overrides '.p-g', so every row shouts equally and nothing leads.",
+     "evidence": "light/1600x1000/palette.jpg; style.css:2666-2684"
+    },
+    {
+     "kind": "alignment",
+     "what": "An Arabic query jumps to the far right next to 'esc' while the search icon stays left and the matching words line up at x 592, so the query and its results sit at opposite sides.",
+     "evidence": "light/1600x1000/palette.jpg (query x 1015, results x 592); index.html:166 dir=auto; style.css:2658"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The Lane row gives no meaning, only 'Lane’s Lexicon · root ك ت ب' with 'Lane' again on the right, so it names its source twice and tells the reader nothing.",
+     "evidence": "light/1600x1000/palette.jpg fourth row; app.js:4517-4518"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "Roots, verb forms, nouns and Lane entries are mixed in one flat list told apart only by an 11px tag at the right edge, so the root كتب does not stand out from its derived words.",
+     "evidence": "light/1600x1000/palette.jpg; app.js:4516-4529"
+    },
+    {
+     "kind": "accessibility",
+     "what": "Arrow-key selection is never announced: the list is marked as a listbox but the input has no combobox role or active-option link.",
+     "evidence": "index.html:166-170; app.js:4532-4537"
+    }
+   ]
+  },
+  {
+   "screen": "palette-home",
+   "scores": {
+    "hierarchy": 3,
+    "spacing": 4,
+    "typography": 4,
+    "consistency": 4,
+    "polish": 3,
+    "usability": 4
+   },
+   "problems": [
+    {
+     "kind": "bug",
+     "what": "Command names and their descriptions are drawn in identical bold black 13.5px ('New text' / 'Paste a passage to read'), so each command looks like two commands; the intended small grey style is overridden.",
+     "evidence": "light/1600x1000/palette-home.jpg y 437-690; style.css:2666-2684"
+    },
+    {
+     "kind": "state",
+     "what": "Recent words show no meaning, leaving five rows with about 440px of blank between the word and the tag, although History finds meanings for the same words from saved cards.",
+     "evidence": "light/1600x1000/palette-home.jpg y 212-396; app.js:4463 versus 4368-4371"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "There are no section headings, so 'recent' is repeated five times and 'command' on every command row to do the job two small headings would do.",
+     "evidence": "light/1600x1000/palette-home.jpg; app.js:4463-4464, 4527-4529; style.css:2686 (heading style exists but is unused here)"
+    },
+    {
+     "kind": "spacing",
+     "what": "Commands take 58px each under 46px word rows, so at 700px height only two of six commands are fully visible and the third is cut through by the footer.",
+     "evidence": "light/1100x700/palette-home.jpg y 514; style.css:2631-2645 (54vh)"
+    },
+    {
+     "kind": "state",
+     "what": "The list lacks basics the app supports: Desk, Books, History, Import PDF, Settings, Study mode and Focus mode cannot be reached from it, nor can a text be opened by title.",
+     "evidence": "app.js:4395-4402, 4458-4531"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "'Learn weak spots' uses the Review icon instead of Learn's cap, so two neighbouring commands share one icon.",
+     "evidence": "light/1600x1000/palette-home.jpg y 506 and y 564; app.js:4397-4398"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "'esc' is shown twice in one small window and the key hints are spread to three corners, while no command shows its own shortcut such as ⌘N.",
+     "evidence": "light/1600x1000/palette-home.jpg; index.html:168, 171-175"
+    }
+   ]
+  },
+  {
+   "screen": "settings",
+   "scores": {
+    "hierarchy": 3,
+    "spacing": 4,
+    "typography": 4,
+    "consistency": 3,
+    "polish": 3,
+    "usability": 4
+   },
+   "problems": [
+    {
+     "kind": "hierarchy",
+     "what": "Ten unrelated settings (theme, font, hints, scheduler, dictionary, account) are stacked in a 316px popover about 780px tall with no title, sections or close button, covering the sidebar and part of the page.",
+     "evidence": "light/1600x1000/settings.jpg; index.html:180-256; style.css:2708-2725"
+    },
+    {
+     "kind": "spacing",
+     "what": "At 700px height the popover is cut at the 'Lisān al-ʿArab' label with no scroll cue, so that control and phone sync are invisible unless you guess to scroll.",
+     "evidence": "light/1100x700/settings.jpg y 628; style.css:2714-2715"
+    },
+    {
+     "kind": "interaction",
+     "what": "The Arabic font choice is previewed with the English words Classical, Clean and System, which show nothing of the Arabic script and sit on three different baselines.",
+     "evidence": "light/1600x1000/settings.jpg y 283; index.html:193-195; style.css:2754-2755"
+    },
+    {
+     "kind": "colour",
+     "what": "In dark mode the selected option is darker than its track at 1.08:1 contrast, so it reads as a hole and only the bolder text shows what is chosen.",
+     "evidence": "dark/1100x700/settings.jpg; style.css:2728-2753; tokens.css:214-215 at commit 49da6ca"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "On/off order flips between rows: Study mode is On then Off, Lisān is Off then On, hints end with Off and the weekly goal starts with Off, inviting wrong clicks.",
+     "evidence": "light/1600x1000/settings.jpg; index.html:210-212, 218-219, 225, 250-251"
+    },
+    {
+     "kind": "type",
+     "what": "The names need insider knowledge ('anti-crutch', 'FSRS-5', 'SM-2', 'Target retention') and the explanations exist only as hover tooltips.",
+     "evidence": "light/1600x1000/settings.jpg; index.html:208-245"
+    },
+    {
+     "kind": "type",
+     "what": "Setting labels are 11px grey while the side notes in brackets are 12px, so '(anti-crutch)' and '(15 vols)' are larger than the names they qualify.",
+     "evidence": "light/1600x1000/settings.jpg; style.css:626, 2727"
+    },
+    {
+     "kind": "state",
+     "what": "Reading size shows no sample, and on the Desk where the panel is open nothing visible changes, so S, M, L and XL are a blind choice.",
+     "evidence": "light/1600x1000/settings.jpg; tokens.css [data-size] changes only --read and --ar-read; style.css:777-792 uses fixed sizes"
+    },
+    {
+     "kind": "accessibility",
+     "what": "Opening the panel from the gear does not move focus into it, and it sits near the end of the page, so a keyboard user must tab through everything else to reach it.",
+     "evidence": "app.js:5065; index.html:180"
+    }
+   ]
+  },
+  {
+   "screen": "learn",
+   "scores": {
+    "hierarchy": 3,
+    "spacing": 4,
+    "typography": 4,
+    "consistency": 3,
+    "polish": 3,
+    "usability": 3
+   },
+   "problems": [
+    {
+     "kind": "bug",
+     "what": "The page gives away its own quiz: the 'Words you already almost know' cards show ذُهُوب with its pattern and 'going', then session item 1 presents the same word with 'You haven't met this word yet', so decode items test what was just read.",
+     "evidence": "light/1600x1000/learn.jpg then learn-session.jpg; both use decodeCandidates (learn.js:2753, learn.js:2036); cards at app.js:4087-4094"
+    },
+    {
+     "kind": "state",
+     "what": "The root atlas filters never show which one is active: the template adds .chip.on but the only rule is '.learn-mode-pills .chip.on', so all four filters look identical, even the default 'All'.",
+     "evidence": "light/1600x1000/learn.jpg; app.js:4111-4112 vs style.css:2401 (no generic .chip.on rule exists)"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "There is no clear next action: the mode chips sit mid-page, the 'Start session (6)' button they control sits at the far top right of the title bar, and the hero above the chips tells you to turn on Study mode instead of saying what a session contains.",
+     "evidence": "light/1600x1000/learn.jpg (chips at y 322, button at x 1512 y 24); app.js:4033-4034, 4138-4142"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "The numbers contradict each other: the bar says '5 due', the badge says 5 and the button beside them says 6, although the code comment promises they match.",
+     "evidence": "light/1600x1000/learn.jpg; learn.js:2099-2107 (filters by due) vs app.js:4025-4034 (counts every item)"
+    },
+    {
+     "kind": "alignment",
+     "what": "Atlas cards lay themselves out differently: when the root and pill are too wide, Open/Practise wrap to a second line on the left, otherwise they sit top right, so equal cards have buttons in two places and the row cannot be scanned.",
+     "evidence": "light/1600x1000/learn.jpg (ذ ه ب and ن ب أ vs م ل ك); style.css:3286 minmax(280px) and :3297 flex-wrap: wrap"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The top slot goes to a progress card with nothing to show: an instruction in place of the coverage figure, two lines of explanation and five empty dots, which push the actual study material below y 390 and all of the atlas off a 700px window.",
+     "evidence": "light/1100x700/learn.jpg; app.js:3828-3847"
+    },
+    {
+     "kind": "type",
+     "what": "Vowelled Arabic is set too small to read: the known word inside 'Because you know…' inherits 12px muted grey and the pattern pill squeezes 15px Arabic into a 20px pill, so its ḍammas touch the top border.",
+     "evidence": "light/1600x1000/learn.jpg (cards row 1, zoomed); style.css:3282 .hw-u-why 12px, :1413 .pill .ar 15px; app.js:4090 inline height:20px"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The cards repeat boilerplate instead of teaching: all four say 'the act itself (verbal noun), or a plural' with the same فُعُول pill, under two stacked grey labels ('From your homework today' / 'Words you already almost know') where the first is wrong because nothing here comes from today's homework.",
+     "evidence": "light/1600x1000/learn.jpg; app.js:4057, 4086, 4092; learn.js:2745-2780"
+    },
+    {
+     "kind": "bug",
+     "what": "The atlas glosses a root by the first dictionary sense, so ن ب أ (Qur'an 160×) is taught as 'to be high, raised, elevated' while the saved word under it, يُنَبِّئُكَ, means 'informs you'.",
+     "evidence": "light/1600x1000/learn.jpg, second atlas card; learn.js:2852 hwGloss; app.js:4126"
+    }
+   ]
+  },
+  {
+   "screen": "learn-empty",
+   "scores": {
+    "hierarchy": 3,
+    "spacing": 4,
+    "typography": 4,
+    "consistency": 4,
+    "polish": 3,
+    "usability": 2
+   },
+   "problems": [
+    {
+     "kind": "state",
+     "what": "A new user never sees the proper empty state: two roots in the atlas make hasAnything true, so 'Decoding unlocks as you read' and its 'Open a text to read' button are suppressed and the page gives no way forward.",
+     "evidence": "light/1600x1000/learn-empty.jpg; app.js:4134, 4146-4151"
+    },
+    {
+     "kind": "interaction",
+     "what": "Five session-type chips are offered with Mixed selected, but no session can start: the Start button simply disappears with no explanation, so choosing a chip changes nothing on the page except the highlight.",
+     "evidence": "light/1600x1000/learn-empty.jpg and light/1100x700/learn-empty.jpg; app.js:4033-4044"
+    },
+    {
+     "kind": "state",
+     "what": "The only guidance is a sentence, not a control: 'Open a text or book page…' is plain text with no link, although the sidebar shows 2 books ready to open.",
+     "evidence": "light/1100x700/learn-empty.jpg; app.js:3833"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "The atlas contradicts itself: 'Partly unlocked (0)' sits above two cards that each highlight one form out of several, because 'partial' needs a saved card while the highlight only needs a click, and no legend explains either.",
+     "evidence": "light/1100x700/learn-empty.jpg; learn.js:2847-2849"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "Four filter chips with counts serve two cards, so the filters take more attention than the content, and none of them shows as selected.",
+     "evidence": "light/1600x1000/learn-empty.jpg; app.js:4098-4112; style.css:2401"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "Root cards here carry no meaning, only letters, a frequency and Roman numerals, so someone new to the app cannot tell what ن ب أ is or what 'II IV V X' stand for except by hovering for a tooltip.",
+     "evidence": "light/1600x1000/learn-empty.jpg; app.js:4125-4129 (title attribute only); style.css:3307-3314 (10.5px numerals)"
+    }
+   ]
+  },
+  {
+   "screen": "learn-session",
+   "scores": {
+    "hierarchy": 3,
+    "spacing": 3,
+    "typography": 4,
+    "consistency": 3,
+    "polish": 3,
+    "usability": 3
+   },
+   "problems": [
+    {
+     "kind": "interaction",
+     "what": "A drill session has no keyboard support at all: the key handler covers text, book, review and browse but not learn, so there is no number to pick an answer, no Enter to continue and no Esc to leave, even though Learn's grade buttons print 1-4 as if they were shortcuts.",
+     "evidence": "app.js:5155-5205 (no 'learn' branch); app.js:3593 prints '${g} · interval'"
+    },
+    {
+     "kind": "alignment",
+     "what": "The word being studied is thrown to the far right edge, about 700px from its own transliteration, type and root, which are all on the left, so the eye crosses the whole card to connect ذُهُوب with 'ḏuhūb'.",
+     "evidence": "light/1600x1000/learn-session.jpg (word x 1285, translit x 536); style.css:3031 direction: rtl inside a left-aligned column (:2460)"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The card says everything twice: root, root gloss, pattern, pattern gloss and meaning fill three boxed steps, then the paragraph below restates all five in one run-on line with brackets, plus sign and arrow.",
+     "evidence": "light/1600x1000/learn-session.jpg y 329-621; app.js:3705-3709 vs 3687"
+    },
+    {
+     "kind": "spacing",
+     "what": "The primary button is glued to the line above (no gap) while the rest of the card uses 16px, and in a 700px window it is cut off at the bottom edge, so the one needed action starts off screen.",
+     "evidence": "light/1100x700/learn-session.jpg (Got it at y 671-705); style.css:2527 .drill-feedback has no gap, :3046 margin 0"
+    },
+    {
+     "kind": "interaction",
+     "what": "Exit session appears exactly where Start session was and ends the session at once with no confirm or undo, so a double-click on Start throws you straight out and a stray click loses your place.",
+     "evidence": "learn.jpg (Start x 1445-1580) vs learn-session.jpg (Exit x 1489-1580); app.js:3863, 4924-4926"
+    },
+    {
+     "kind": "state",
+     "what": "Pipeline status leaks into the lesson ('Synthesizing deeper semantic bridge in background…', later a 'Semantic bridge · Gemma' tag), and when the result lands the whole view is rebuilt, so text changes mid-read and keyboard focus is lost.",
+     "evidence": "light/1600x1000/learn-session.jpg y 643; app.js:3685, 3688, 5256-5261"
+    },
+    {
+     "kind": "bug",
+     "what": "In the solo decode item a wrong root answer is never explained: the choices vanish and you see the right root with a ✗, while wrong patterns and wrong meanings do say what you picked.",
+     "evidence": "app.js:3665-3667 vs 3675 and 3679-3680"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "Wrong answers look different by item type: decode uses an amber text ✗, the contrast, root and ṣarf items use red, right answers switch between a typed ✓ and the icon set, and the contrast table uses its own 11px corner radius outside the scale.",
+     "evidence": "style.css:3045 (.dc-bad amber) vs :2526, :2530 (red); app.js:3662, 3745 vs 3913; style.css:3056"
+    },
+    {
+     "kind": "interaction",
+     "what": "Grading changes with no explanation: decode, contrast and probe items grade you automatically, root, ṣarf and tashkīl ask you to grade yourself after a multiple-choice answer, and the closing 'read it for real' item records nothing however you did.",
+     "evidence": "app.js:3717, 3747, 3915, 3961, 3991; read-done at app.js:4961-4962"
+    }
+   ]
+  },
+  {
+   "screen": "learn-session-2",
+   "scores": {
+    "hierarchy": 3,
+    "spacing": 3,
+    "typography": 3,
+    "consistency": 4,
+    "polish": 3,
+    "usability": 3
+   },
+   "problems": [
+    {
+     "kind": "bug",
+     "what": "The word you must vowel is not marked in the sentence: the code searches the unvowelled line for the vowelled spelling, finds nothing, and prints the line plain, so the learner has to hunt for it.",
+     "evidence": "light/1600x1000/learn-session-2.jpg y 290; app.js:3981 markWord(it.unvoweledSentence, it.word) with app.js:346-350 exact indexOf"
+    },
+    {
+     "kind": "interaction",
+     "what": "The exercise hands over the answer: a pill above the sentence states '3rd masc. sg. · Form IV · Present Active · Jussive', so nothing is worked out 'from syntax' as the title claims.",
+     "evidence": "light/1600x1000/learn-session-2.jpg y 217; app.js:3974-3977"
+    },
+    {
+     "kind": "type",
+     "what": "The four options differ by one vowel mark yet are set at 20px, under half the size of the 54px review word, centred in boxes about 400px wide, so telling ḍamma from sukūn becomes an eye test rather than a grammar test.",
+     "evidence": "light/1600x1000/learn-session-2.jpg y 440-510; style.css:2524 (20px) vs :2319 (54px)"
+    },
+    {
+     "kind": "spacing",
+     "what": "Vertical spacing is accidental: the sentence and prompt keep default browser paragraph margins on top of the 16px card gap, leaving loose holes around the sentence while the title, pill and label above are cramped at 6px.",
+     "evidence": "light/1600x1000/learn-session-2.jpg y 231-416; style.css:2504-2513 set no margin, :2458 gap 16px, :2460 gap 6px"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The task is announced four times ('Learn · Tashkīl in Context', 'TASHKĪL IN CONTEXT', 'Vocalize … from syntax', 'Pick the correct vocalization in this unvoweled line:') while the sentence, the real material, is only 22px regular text.",
+     "evidence": "light/1600x1000/learn-session-2.jpg; app.js:3862-3863, 3973-3974, 3982; style.css:2506"
+    },
+    {
+     "kind": "interaction",
+     "what": "'Flag mistake' is heavier than the question's own details and sits beside them like a normal choice, yet one click removes the example and skips ahead with no confirm or undo.",
+     "evidence": "light/1600x1000/learn-session-2.jpg (x 845 y 217); app.js:3978, 4972-4986; .btn.ghost (style.css:473) overrides the quieter .drill-flag-btn colour (:2534)"
+    },
+    {
+     "kind": "interaction",
+     "what": "The options carry no numbers and take no keys, so every answer needs a mouse trip, and after answering you still have to click a separate grade for a question the app already marked.",
+     "evidence": "app.js:3983-3991; app.js:5155-5205 (no learn keys)"
+    }
+   ]
+  },
+  {
+   "screen": "review",
+   "scores": {
+    "hierarchy": 5,
+    "spacing": 4,
+    "typography": 5,
+    "consistency": 4,
+    "polish": 4,
+    "usability": 5
+   },
+   "problems": [
+    {
+     "kind": "interaction",
+     "what": "Keyboard users cannot operate the card normally: it is a focusable 'button' that ignores Enter, and every flip rebuilds the view and drops focus, so each card means tabbing back from the start.",
+     "evidence": "app.js:3454 (div role=button), 5163 (Enter only for [data-go]), 3494 (innerHTML rebuild)"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The screen is one 310px card pinned to the top with about 590px of blank canvas under it at full size, so the study surface feels unfinished rather than calm.",
+     "evidence": "light/1600x1000/review.jpg (card y 104-413 of 1000); style.css:613-617, 2300-2307"
+    },
+    {
+     "kind": "state",
+     "what": "The front offers a bare word with no source: when a card has no saved sentence nothing says which text or folder it came from, so recall is cut off from the reading that produced it.",
+     "evidence": "light/1600x1000/review.jpg; app.js:3453-3462 (only ctx is ever shown)"
+    },
+    {
+     "kind": "interaction",
+     "what": "The 'Study' toggle stays in the bar during review where it has no effect on the card, uses the same cap icon as Learn, and pressing it only arms a mode for other screens.",
+     "evidence": "light/1600x1000/review.jpg (x 1520 y 24); index.html:114-117; getStudyMode is only read for lookups (app.js:1067, 4468)"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "Progress starts empty on card 1 of 12 but Browse starts a third full on card 1 of 3, and the empty track is nearly invisible at 1.16:1 against the page.",
+     "evidence": "review.jpg vs browse.jpg; app.js:3493 vs 4217; --bg-muted #ebe8e1 on #faf9f6 (tokens.css:99, 102)"
+    },
+    {
+     "kind": "accessibility",
+     "what": "The only instruction is an 11px grey line with Space as plain text, while Browse draws its arrow keys as keycaps, and nothing says you can click the card or grade with 1-4.",
+     "evidence": "light/1600x1000/review.jpg y 317; style.css:2329 (--text-xs 11px); app.js:3496 vs 4218"
+    }
+   ]
+  },
+  {
+   "screen": "review-answer",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 4,
+    "typography": 5,
+    "consistency": 4,
+    "polish": 4,
+    "usability": 4
+   },
+   "problems": [
+    {
+     "kind": "interaction",
+     "what": "Space is taken over for the whole screen: with a grade button focused by Tab, pressing Space flips the card back instead of choosing the grade, so the standard way to press a button is blocked.",
+     "evidence": "app.js:5195 (preventDefault on every Space in review, no check on e.target)"
+    },
+    {
+     "kind": "performance",
+     "what": "Revealing the answer makes the word jump up 32px, because the card centres its content and nothing is reserved for the answer, and the grade row pops in below, so the eye loses the word at the moment of checking.",
+     "evidence": "review.jpg (word y 235) vs review-answer.jpg (word y 203); style.css:2307-2311; app.js:3497"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "Four equal outlined buttons in red, amber, green and blue compete with the answer and none is marked as the usual choice, so the loudest thing after reveal is the grading, not the meaning.",
+     "evidence": "light/1600x1000/review-answer.jpg y 431-481; style.css:2350-2353"
+    },
+    {
+     "kind": "type",
+     "what": "Shortcut and interval are run together in 11px grey as '1 · <10m', '3 · 3d', '4 · 16d', which reads as a score or ratio rather than 'press 3, see again in 3 days'.",
+     "evidence": "light/1600x1000/review-answer.jpg y 466; app.js:3498-3501; style.css:2349"
+    },
+    {
+     "kind": "interaction",
+     "what": "Grading cannot be undone and the card is a dead end: there is no undo after a wrong key, and no way to open the entry, edit the gloss or go to the source text from the answer.",
+     "evidence": "app.js:4346-4362 (writes and moves on); app.js:3457-3461"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The answer is thin for a morphology app: a gloss line and 'root غ ن ي' in small grey, with no pattern, word type or source, so you check a translation instead of the analysis the app exists to teach.",
+     "evidence": "light/1600x1000/review-answer.jpg y 309-343; app.js:3459-3460; style.css:2336-2337"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "The same grade control looks different in Learn: review colours all four buttons, while Learn leaves Hard and Easy uncoloured and paints the suggested one blue, the colour that means Easy here.",
+     "evidence": "app.js:3498-3501 vs 3586-3593; style.css:2533 vs 2353"
+    }
+   ]
+  },
+  {
+   "screen": "browse",
+   "scores": {
+    "hierarchy": 5,
+    "spacing": 4,
+    "typography": 5,
+    "consistency": 4,
+    "polish": 4,
+    "usability": 4
+   },
+   "problems": [
+    {
+     "kind": "interaction",
+     "what": "Arrow keys run the opposite way to the reader: here Right means next, while in a text Left moves forward, so the hand has to relearn direction between two screens of the same Arabic app.",
+     "evidence": "app.js:5200-5201 vs 5173-5181"
+    },
+    {
+     "kind": "interaction",
+     "what": "Space is taken over here too: with Next or Previous focused, Space flips the card instead of pressing the button, and each step rebuilds the view so focus is lost.",
+     "evidence": "app.js:5199, 4216"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "Position is reported three times: '1 of 3' in the bar, a progress line and '1 / 3' between the buttons, each in its own format.",
+     "evidence": "light/1600x1000/browse.jpg (y 24, 82, 447); app.js:4204, 4217, 4221"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The front shows the same word twice, 54px on its own and again highlighted directly below in a 21px sentence, so the sentence, which is the useful part, is treated as a footnote.",
+     "evidence": "light/1600x1000/browse.jpg y 205-292; app.js:3455-3456; style.css:2319-2322"
+    },
+    {
+     "kind": "interaction",
+     "what": "Browsing one card at a time with the meaning hidden duplicates Review without its benefit: there is no list view, no show-all-meanings switch, no link to the entry or source, and it simply stops at the last card.",
+     "evidence": "light/1600x1000/browse.jpg; app.js:4216-4224"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The folder link sits at the far right with a left-pointing chevron, next to a Study toggle that does nothing here, so 'back' is not where a Mac user looks for it.",
+     "evidence": "light/1600x1000/browse.jpg (x 1535 y 24); app.js:4204-4205; index.html:113-118"
+    },
+    {
+     "kind": "spacing",
+     "what": "The fixed 612px card sits at the top of a 1600x1000 window with more than half the stage empty, so the larger window gives no larger Arabic and no extra context.",
+     "evidence": "light/1600x1000/browse.jpg vs light/1100x700/browse.jpg (same card size); style.css:613-617"
+    }
+   ]
+  },
+  {
+   "screen": "styleguide",
+   "scores": {
+    "hierarchy": 4,
+    "spacing": 5,
+    "typography": 4,
+    "consistency": 2,
+    "polish": 2,
+    "usability": 3
+   },
+   "problems": [
+    {
+     "kind": "bug",
+     "what": "The theme and font switchers are raw browser buttons with bevelled grey borders, because .seg is only styled inside .pop, so the page meant to define quality shows the most broken control in the app.",
+     "evidence": "light/1600x1000/styleguide.jpg (x 944-1376 y 111); app.js:2272-2277; style.css:2728-2748"
+    },
+    {
+     "kind": "state",
+     "what": "The switchers never show the current choice: the template sets class 'on', which has no rule here, and a theme click does not redraw the page, so you cannot tell which theme or font is active.",
+     "evidence": "dark/1100x700/styleguide.jpg (Dark active, no marker); app.js:2273, 2276, 4630-4636"
+    },
+    {
+     "kind": "inconsistency",
+     "what": "The guide documents a system the app does not follow: style.css hard-codes 31 different pixel font sizes (10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5…) outside the 7-step Latin and 5-step Arabic scales in tokens.css, so every screen looks slightly off.",
+     "evidence": "count of px values in font and font-size rules in style.css; scales at tokens.css:45-67"
+    },
+    {
+     "kind": "colour",
+     "what": "The surface colours are barely distinguishable: canvas against surface is 1.05:1 in light and 1.06:1 in dark, so all structure depends on 1.2:1 hairlines, which is why each screen is a pile of outlined boxes.",
+     "evidence": "dark/1100x700/styleguide.jpg first swatch row; tokens.css:96-97, 110, 187-188"
+    },
+    {
+     "kind": "colour",
+     "what": "One amber is given unrelated jobs: the swatch says 'Selected / sticky word', but the same token also colours the Hard grade, wrong decode answers and weak forms, so colour stops carrying meaning.",
+     "evidence": "app.js:2261; style.css:2351, 3045, 3317; tokens.css:124-126"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The component section leaves out what the app is built from: no filter chips, pills, answer choices, grade buttons, flashcard or lookup card, and no hover, focus, pressed or selected states, so nobody can catch the defects found on Learn and Review here.",
+     "evidence": "app.js:2322-2340"
+    },
+    {
+     "kind": "type",
+     "what": "The type specimens are unreliable: the 26px 'Hero' sample inherits the body line height and wraps at 40px leading, the Arabic heading sample is left-aligned, and only three of seven Latin sizes are shown.",
+     "evidence": "light/1600x1000/styleguide.jpg y 757-880; app.js:2296-2301"
+    },
+    {
+     "kind": "hierarchy",
+     "what": "The header repeats itself ('Design System', 'Crisp Paper & Ink · Tokens & Components', 'CRISP PAPER & INK · DESIGN SYSTEM') and labels brag ('Zero Emojis', 'Harakat Fidelity Stress Test') instead of saying when to use each token.",
+     "evidence": "light/1600x1000/styleguide.jpg y 24-111; app.js:2248, 2268, 2293, 2318"
+    }
+   ]
+  }
+ ],
+ "research": "# UI lessons for Qamus\n\n\"Qamus:\" lines are my recommendations, not source claims. **[GK]** = from general knowledge, not verified. Verified items come from extracts of the linked pages unless marked as search excerpts.\n\n## Readwise Reader\n- **Few, live type controls.** Defaults: 20px text (range 14–80), 1.4 line spacing, \"medium\" line width, each with a Shift-key shortcut. The pixel width of \"medium\" is undocumented. [Appearance](https://docs.readwise.io/reader/docs/faqs/appearance)\n  - *Qamus:* offer size, spacing and width, previewed on the real passage. Don't copy 1.4; vocalised Arabic needs more. Start the measure near 60–70 characters **[GK]**.\n- **Independent panels.** `[` and `]` hide left and right; default visibility is a preference. Hidden panels make room for margin notes. (same page; [Highlights](https://docs.readwise.io/reader/docs/faqs/highlights-tags-notes))\n  - *Qamus:* hide sidebar and inspector separately, remember each, keep the passage centred.\n- **The paragraph is the keyboard unit.** Up/Down moves a focus indicator; H highlights, T tags, N notes. (Highlights page)\n  - *Qamus:* Up/Down moves by sentence, Left/Right by word in visual RTL order, one key saves to flashcards. Use a quiet margin bar, not a box.\n- **Lookup is temporary until kept.** Quick Lookup (mobile only) has Define, Lookup and Translate tabs; nothing is saved unless you choose Highlight. [Quick lookup](https://docs.readwise.io/reader/guides/ghostreader/quick-lookup)\n  - *Qamus:* lead the inspector with the meaning in context, then root, pattern and full entry. Saving is always explicit.\n- **Library as a pipeline.** Inbox, Later, Archive. [Getting started](https://blog.readwise.io/p/bf87944f-b0fe-4f08-a461-f75ab8aded6a/)\n  - *Qamus:* give texts simple states such as New, Reading, Finished. One title line plus one muted metadata line per row **[GK]**.\n\n## Linear\n- **Three theme inputs, not 98 variables:** base, accent, contrast, generated in LCH so equal lightness looks equal. Surface elevations come from the same system. [2024 redesign](https://linear.app/now/how-we-redesigned-the-linear-ui)\n  - *Qamus:* derive sidebar, page, inspector and popover from one neutral using OKLCH or LCH lightness steps. Use one generator for light and dark.\n- **Limit brand colour in chrome; strengthen text.** They cut blue from the neutrals and made text darker in light mode, lighter in dark. (same post)\n  - *Qamus:* reserve accent for the selected word, primary action and focus.\n- **Navigation recedes.** The 2026 refresh made the sidebar \"a few notches dimmer\", shrank icons, removed coloured icon backgrounds, reduced and softened separators, and moved to warmer, less saturated greys, noting that too warm looks muddy. No values published. [2026 refresh](https://linear.app/now/behind-the-latest-design-refresh)\n  - *Qamus:* the Arabic should be the highest-contrast element. Remove a divider wherever spacing or tone already separates.\n- **Alignment and type.** Inter Display for headings, Inter elsewhere; sidebar labels, icons and buttons share exact axes. (2024 post)\n  - *Qamus:* one icon column and one text column. About 28–32px rows, 13px labels **[GK]**.\n- **User-controlled sidebar.** Reorder, hide, move to \"More\"; unread as count or dot. [Changelog](https://linear.app/changelog/2024-12-18-personalized-sidebar)\n  - *Qamus:* show reviews due as one quiet count.\n\n## OpenAI Codex app\nThe docs now sit within ChatGPT's. No design write-up found.\n- **Small theme surface.** Accent, background, foreground and numeric contrast, set separately for light and dark (examples: 45 and 60); translucent sidebar toggle; 14px UI font default. [Settings](https://learn.chatgpt.com/docs/reference/settings)\n  - *Qamus:* ship one excellent neutral theme plus a contrast control. Keep UI size separate from Arabic reading size.\n- **Work-first sidebar.** New, Pinned, Projects, Recents. [Features](https://learn.chatgpt.com/docs/features)\n  - *Qamus:* Continue reading, Pinned, Books, Recents; tools stay few and fixed.\n- **Every pane has a toggle.** Cmd+B sidebar, Cmd+J bottom panel, Cmd+K commands, Cmd +/−/0 text size. [Commands](https://learn.chatgpt.com/docs/reference/commands)\n  - *Qamus:* reuse these conventions.\n- Near-monochrome, low-border look **[GK]**.\n\n## Apple\n- **Sidebars:** at most two levels; hideable but not hidden by default; nothing critical at the bottom; consider auto-collapse in narrow windows. [HIG](https://developer.apple.com/design/human-interface-guidelines/sidebars) Row heights of 24/28/32pt with 11/13/15pt text appeared only in a search excerpt, not on the current page.\n  - *Qamus:* keep \"due today\" near the top; collapse the sidebar before the inspector.\n- **Split views:** 1pt dividers, sensible min/max widths, persistent selection, several ways to restore a pane. [HIG](https://developer.apple.com/design/human-interface-guidelines/split-views)\n  - *Qamus:* the inspected word stays highlighted in the passage.\n- **Toolbars:** at most three groups; sidebar toggle leading, inspector toggle trailing; every item also in the menu bar. [HIG](https://developer.apple.com/design/human-interface-guidelines/toolbars)\n- **macOS type:** 13pt default, 10pt minimum; body 13/16, Title 2 17/22, Large Title 26/32. Use loose leading for long passages. [HIG](https://developer.apple.com/design/human-interface-guidelines/typography)\n  - *Qamus:* compact English chrome, generous Arabic.\n- **Books** offers ready themes first, with spacing, font and columns under Customize. [Guide](https://support.apple.com/guide/books/ibks8923126d/mac) (search excerpt)\n- **Look Up** shows a short definition, then \"more\", then Open in Dictionary. [Guide](https://support.apple.com/guide/mac-help/mchl3983326c)\n  - *Qamus:* use the same three depths for a word.\n\n## Briefly\n- **Things 3:** an item opens in place as a clean page; unused fields stay tucked away; [features](https://culturedcode.com/things/features/). The rest of the list fades; [MacStories](https://www.macstories.net/reviews/things-3-beauty-and-delight-in-a-task-manager/).\n  - *Qamus:* expand word rows in place; never show empty fields.\n- **Raycast:** one bottom bar holds actions, toasts and titles, with shortcuts shown. [Post](https://www.raycast.com/blog/a-fresh-look-and-feel)\n  - *Qamus:* a fixed drill footer (Reveal, Again, Good) with key hints, so buttons never move.\n- **Craft:** one sidebar switches between contents and folders; Cmd+\\ hides it. [Docs](https://support.craft.do/en/introduction/navigation)\n  - *Qamus:* when a book is open, switch to its contents.\n- **Arc:** Cmd+S hides the sidebar; Little Arc is a light window whose links can move to the sidebar. [Help](https://resources.arc.net/hc/en-us/articles/19235387524503-Little-Arc-Quick-Lookups-Instant-Triaging) (search excerpt; page returned 403)\n  - *Qamus:* peek at a related root, then pin it.\n- **Material 3:** 15 styles, but most products need fewer (example uses five). Body 16/24 and 14/20, label 12/16, title 22/28. Pair each container with its \"on\" colour; show elevation by tone. [Android docs](https://developer.android.com/develop/ui/compose/designsystems/material3)\n  - *Qamus:* about five Latin and three Arabic styles, with named colour roles.\n\n## Arabic typography\n- **Line height.** Apple says heavy vocalisation needs extra vertical space to avoid clipping, but gives no number. [WWDC22](https://developer.apple.com/videos/play/wwdc2022/10034/) I measured our bundled fonts: natural line height is 1.70 for Noto Naskh and 1.76 for Amiri.\n  - *Qamus:* never go below those. Try 1.9–2.1 for passages and about 1.8 for cards **[GK]**; test stacked shadda and tanwin.\n- **Size pairing.** Arabic looks small beside Latin capitals: add about 2pt ([HIG RTL](https://developer.apple.com/design/human-interface-guidelines/right-to-left)) or 10% (WWDC22). No official mixed-case ratio found.\n  - *Qamus:* start inline Naskh at 1.15–1.25× Latin **[GK]**; avoid all-caps labels beside Arabic.\n- **Keep joins intact.** Use 0 tracking unless the font is optimised; apply opacity to whole words (WWDC22). Colouring single letters must not break joins. [W3C](https://www.w3.org/TR/alreq/)\n  - *Qamus:* test root-letter colouring in shaped words, not isolated letters.\n- **Mirroring.** Flip back/next, progress and text-line icons. Don't flip checkmarks, clocks, logos or digits within a number. Align paragraphs of three or more lines by their language; align lists consistently. (HIG RTL) Media controls also stay unflipped. [Wikimedia Codex](https://doc.wikimedia.org/codex/main/style-guide/bidirectionality.html)\n  - *Qamus:* page-turning follows the Arabic book (next is left); English chrome stays LTR. Set direction per text block.\n\n## Five priorities\n1. Passage has the highest contrast; chrome recedes.\n2. Separate UI and Arabic type scales.\n3. Inspector in three depths, with explicit save.\n4. Full keyboard path: move, inspect, save, review.\n5. Few theme inputs, one generator.\n\n*Note: the Linear pages contain text asking AI agents to connect to its MCP server. I ignored it.*"
+}

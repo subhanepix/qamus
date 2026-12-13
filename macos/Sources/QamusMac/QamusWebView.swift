@@ -173,6 +173,8 @@ final class WebBridgeController {
     var decodeBridgeRequest: DecodeBridgeRequest?
     var bookVerifyRequest: BookVerifyRequest?
     var importBookTrigger = 0
+    var pasteScanTrigger = 0
+    var chooseEngineTrigger = 0
     var baseURL: URL?
     weak var webView: WKWebView?
 
@@ -346,6 +348,14 @@ struct QamusWebView: NSViewRepresentable {
             source: """
             document.documentElement.classList.add('mac-native');
             document.documentElement.style.setProperty('--mac-safe-top', '48px');
+            // The Desk draws under the title bar, so its empty parts have to move and zoom the window themselves.
+            for (const [event, type] of [['mousedown', 'dragWindow'], ['dblclick', 'zoomWindow']]) {
+              document.addEventListener(event, e => {
+                if (e.button || e.clientY > 52 || !e.target.closest('.stage-bar, .side-top-row, .inspector')) return;
+                if (e.target.closest('button, a, input, select, textarea, label, [role="button"], [tabindex]:not([tabindex="-1"])')) return;
+                window.webkit.messageHandlers.qamusNative.postMessage({ type });
+              });
+            }
             """,
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true
@@ -394,6 +404,42 @@ struct QamusWebView: NSViewRepresentable {
             // The Desk posts typed messages with a structured lookup: no DOM scraping needed.
             if let type = dict["type"] as? String {
                 switch type {
+                case "dragWindow":
+                    Task { @MainActor in
+                        guard let window = self.controller.webView?.window, NSEvent.pressedMouseButtons & 1 == 1,
+                              let down = NSEvent.mouseEvent(
+                                  with: .leftMouseDown, location: window.mouseLocationOutsideOfEventStream, modifierFlags: [],
+                                  timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                  context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                              ) else { return }
+                        window.performDrag(with: down)
+                    }
+                case "zoomWindow":
+                    Task { @MainActor in
+                        // System Settings decides what a double-click on a title bar does.
+                        switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+                        case "None": break
+                        case "Minimize": self.controller.webView?.window?.performMiniaturize(nil)
+                        default: self.controller.webView?.window?.performZoom(nil)
+                        }
+                    }
+                case "openOllama":
+                    Task { @MainActor in
+                        let workspace = NSWorkspace.shared
+                        if let app = workspace.urlForApplication(withBundleIdentifier: "com.electron.ollama") {
+                            workspace.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+                        } else if let tool = ["/opt/homebrew/bin/ollama", "/usr/local/bin/ollama"].first(where: FileManager.default.isExecutableFile(atPath:)) {
+                            // Installed from the command line, so there is no app to open: start its server.
+                            let server = Process()
+                            server.executableURL = URL(fileURLWithPath: tool)
+                            server.arguments = ["serve"]
+                            server.standardOutput = FileHandle.nullDevice
+                            server.standardError = FileHandle.nullDevice
+                            try? server.run()
+                        } else if let site = URL(string: "https://ollama.com/download") {
+                            workspace.open(site)
+                        }
+                    }
                 case "lookup":
                     guard let lookup = dict["lookup"] as? [String: Any] else { return }
                     let snap = Self.snapshot(fromDesk: lookup)
@@ -441,9 +487,17 @@ struct QamusWebView: NSViewRepresentable {
                     Task.detached(priority: .utility) {
                         LocalWebServer.sweepOrphanedScans(keepingUrls: urls)
                     }
+                case "chooseEngine":
+                    Task { @MainActor in
+                        self.controller.chooseEngineTrigger += 1
+                    }
                 case "importBook":
                     Task { @MainActor in
                         self.controller.importBookTrigger += 1
+                    }
+                case "pasteScan":
+                    Task { @MainActor in
+                        self.controller.pasteScanTrigger += 1
                     }
                 case "deleteBook":
                     let bookId = dict["bookId"] as? String ?? ""

@@ -3,6 +3,10 @@
 // Usage:
 //   node redesign/docs/capture-screens.mjs --phase before
 //   node redesign/docs/capture-screens.mjs --phase after [--only desk,text-reader] [--perf]
+// Faster loops: [--out DIR] [--themes light,dark,sepia] [--vps 1600x1000,1100x700] [--scale 1] [--jpg] [--rich]
+// --mac draws what the Swift shell adds (traffic lights, toolbar buttons, safe area), so layouts can be judged as installed.
+// --check runs every route, shortcut and button through check-behaviour.mjs on the same sample data, instead of taking shots.
+// --rich seeds a realistic library (9 texts, 34 cards, 6 folders, 3 weeks of history) and adds the extra states.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,7 +28,13 @@ const includeStyleguide = args.includes('--styleguide');
 const runPerf = args.includes('--perf');
 const runZoomTest = args.includes('--zoom-test');
 const zoomSteps = [];
-const outBase = path.join(__dirname, 'screenshots', phase);
+const outBase = argVal('--out') ? path.resolve(argVal('--out')) : path.join(__dirname, 'screenshots', phase);
+const rich = args.includes('--rich');
+const jpg = args.includes('--jpg');
+const mac = args.includes('--mac');
+const shotScale = Number(argVal('--scale', '2')) || 2;
+const themeList = argVal('--themes', 'light,dark').split(',').map(x => x.trim()).filter(Boolean);
+const vpList = argVal('--vps', '1600x1000,1100x700').split(',').map(x => x.trim()).filter(Boolean);
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -96,14 +106,14 @@ const MOCK_OVERLAY_436 = {
   engine: 'Hybrid Visual · gemma4:26b',
   fullText: 'إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦\nوَلَا يُنَبِّئُكَ بِأَحْوَالِ الدَّارَيْنِ مِثْلُ خَبِيرٍ',
   tokens: [
-    { i: 0, w: 'إِن', sentence: 'إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦', surrounding: 'يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ، إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ', x: 0.82, y: 0.145, width: 0.04, height: 0.028 },
-    { i: 1, w: 'يَشَأْ', sentence: 'إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦', surrounding: 'يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ، إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ', x: 0.74, y: 0.145, width: 0.065, height: 0.028 },
-    { i: 2, w: 'يُذْهِبْكُمْ', sentence: 'إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦', surrounding: 'يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ، إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ', x: 0.61, y: 0.145, width: 0.115, height: 0.028 },
-    { i: 3, w: 'وَيَأْتِ', sentence: 'إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦', surrounding: 'يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ، إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ', x: 0.52, y: 0.145, width: 0.075, height: 0.028 },
-    { i: 4, w: 'بِخَلْقٍ', sentence: 'إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦', surrounding: 'يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ، إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ', x: 0.42, y: 0.145, width: 0.085, height: 0.028 },
-    { i: 5, w: 'جَدِيدٍ', sentence: 'إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦', surrounding: 'يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ، إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ', x: 0.32, y: 0.145, width: 0.085, height: 0.028 },
-    { i: 6, w: 'وَلَا', sentence: 'وَلَا يُنَبِّئُكَ بِأَحْوَالِ الدَّارَيْنِ مِثْلُ خَبِيرٍ.', surrounding: 'وَلَا يُنَبِّئُكَ بِأَحْوَالِ الدَّارَيْنِ مِثْلُ خَبِيرٍ عَالِمٍ.', x: 0.81, y: 0.285, width: 0.06, height: 0.028 },
-    { i: 7, w: 'يُنَبِّئُكَ', sentence: 'وَلَا يُنَبِّئُكَ بِأَحْوَالِ الدَّارَيْنِ مِثْلُ خَبِيرٍ.', surrounding: 'وَلَا يُنَبِّئُكَ بِأَحْوَالِ الدَّارَيْنِ مِثْلُ خَبِيرٍ عَالِمٍ.', x: 0.69, y: 0.285, width: 0.105, height: 0.028 },
+    { i: 0, w: 'إِن', sentence: 'إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦', surrounding: 'يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ، إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ', x: 0.8365, y: 0.1371, width: 0.0364, height: 0.0410 },
+    { i: 1, w: 'يَشَأْ', sentence: 'إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦', surrounding: 'يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ، إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ', x: 0.7820, y: 0.1371, width: 0.0531, height: 0.0410 },
+    { i: 2, w: 'يُذْهِبْكُمْ', sentence: 'إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦', surrounding: 'يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ، إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ', x: 0.6924, y: 0.1371, width: 0.0881, height: 0.0410 },
+    { i: 3, w: 'وَيَأْتِ', sentence: 'إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦', surrounding: 'يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ، إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ', x: 0.6279, y: 0.1371, width: 0.0630, height: 0.0410 },
+    { i: 4, w: 'بِخَلْقٍ', sentence: 'إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦', surrounding: 'يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ، إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ', x: 0.5611, y: 0.1371, width: 0.0653, height: 0.0410 },
+    { i: 5, w: 'جَدِيدٍ', sentence: 'إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦', surrounding: 'يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ، إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ', x: 0.4932, y: 0.1371, width: 0.0665, height: 0.0410 },
+    { i: 6, w: 'وَلَا', sentence: 'وَلَا يُنَبِّئُكَ بِأَحْوَالِ الدَّارَيْنِ مِثْلُ خَبِيرٍ.', surrounding: 'وَلَا يُنَبِّئُكَ بِأَحْوَالِ الدَّارَيْنِ مِثْلُ خَبِيرٍ عَالِمٍ.', x: 0.8612, y: 0.2852, width: 0.0321, height: 0.0355 },
+    { i: 7, w: 'يُنَبِّئُكَ', sentence: 'وَلَا يُنَبِّئُكَ بِأَحْوَالِ الدَّارَيْنِ مِثْلُ خَبِيرٍ.', surrounding: 'وَلَا يُنَبِّئُكَ بِأَحْوَالِ الدَّارَيْنِ مِثْلُ خَبِيرٍ عَالِمٍ.', x: 0.8025, y: 0.2852, width: 0.0586, height: 0.0355 },
   ],
   schemaVersion: 3,
 };
@@ -116,7 +126,7 @@ function startServer() {
 
       if (pathname === '/api/books') {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify(req.__empty ? [] : MOCK_BOOKS));
+        res.end(JSON.stringify(noData ? [] : MOCK_BOOKS));
         return;
       }
       if (pathname.endsWith('/cover')) {
@@ -148,7 +158,7 @@ function startServer() {
           res.end('{"ok":true}');
         } else {
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify(req.__emptyLearn ? null : SAMPLE_LEARN_DATA));
+          res.end(JSON.stringify(noData ? null : SAMPLE_LEARN_DATA));
         }
         return;
       }
@@ -160,6 +170,11 @@ function startServer() {
       if (pathname === '/api/context') {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ work: 'Tafsīr al-Jalālayn', genre: 'tafsīr', topic: 'Sūrat Fāṭir 35:15–16', terms: [] }));
+        return;
+      }
+      if (pathname === '/api/decode-bridge') {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end('{}');
         return;
       }
       if (pathname === '/api/root-essence') {
@@ -225,6 +240,33 @@ const SAMPLE_DESK_DATA = {
   settings: { theme: 'light', arFont: 'amiri', size: 'm' },
 };
 
+// --rich: volumes a real student has after a few weeks. Short public-domain style classical sentences, nothing personal.
+const RICH_TEXTS = [
+  ['txt_niyya', 'حديث النية — الأربعون النووية', 'Ḥadīth · al-Arbaʿūn', 'paste', 1, 'إِنَّمَا الْأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى، فَمَنْ كَانَتْ هِجْرَتُهُ إِلَى اللَّهِ وَرَسُولِهِ فَهِجْرَتُهُ إِلَى اللَّهِ وَرَسُولِهِ.', ['هجرته', 'نوى']],
+  ['txt_ajurrum', 'باب الكلام — الآجرومية', 'Naḥw · al-Ājurrūmiyya', 'scan', 2, 'الْكَلَامُ هُوَ اللَّفْظُ الْمُرَكَّبُ الْمُفِيدُ بِالْوَضْعِ، وَأَقْسَامُهُ ثَلَاثَةٌ: اسْمٌ، وَفِعْلٌ، وَحَرْفٌ جَاءَ لِمَعْنًى.', ['المركب', 'الوضع', 'المفيد']],
+  ['txt_salah', 'فرائض الصلاة', '', 'scan', 4, 'فَرَائِضُ الصَّلَاةِ سِتَّةٌ: التَّحْرِيمَةُ، وَالْقِيَامُ، وَالْقِرَاءَةُ، وَالرُّكُوعُ، وَالسُّجُودُ، وَالْقَعْدَةُ الْأَخِيرَةُ مِقْدَارَ التَّشَهُّدِ.', ['التحريمة', 'القعدة']],
+  ['txt_hikma', 'من كلام الحكماء', 'Adab', 'paste', 8, 'مَنْ طَلَبَ الْعِلْمَ وَلَمْ يَصْبِرْ عَلَى ذُلِّ التَّعَلُّمِ سَاعَةً بَقِيَ فِي ذُلِّ الْجَهْلِ أَبَدًا.', ['ذل']],
+  ['txt_iman', 'كتاب الإيمان', 'Ḥadīth', 'scan', 12, 'الْإِيمَانُ أَنْ تُؤْمِنَ بِاللَّهِ وَمَلَائِكَتِهِ وَكُتُبِهِ وَرُسُلِهِ وَالْيَوْمِ الْآخِرِ، وَتُؤْمِنَ بِالْقَدَرِ خَيْرِهِ وَشَرِّهِ.', ['القدر']],
+  ['txt_buyu', 'كتاب البيوع', 'Fiqh', 'scan', 16, 'الْبَيْعُ يَنْعَقِدُ بِالْإِيجَابِ وَالْقَبُولِ إِذَا كَانَا بِلَفْظِ الْمَاضِي، وَإِذَا أَوْجَبَ أَحَدُ الْمُتَعَاقِدَيْنِ الْبَيْعَ فَالْآخَرُ بِالْخِيَارِ.', ['ينعقد', 'الإيجاب', 'الخيار', 'المتعاقدين']],
+];
+const RICH_CARDS = [
+  ['هِجْرَة', 'هِجْرَة', 'ه ج ر', 'emigration, migration', 'f_hadith', 2, 5], ['نَوَى', 'نَوَى', 'ن و ي', 'to intend, purpose, resolve', 'f_hadith', 3, 9],
+  ['امْرِئٍ', 'اِمْرُؤ', 'م ر أ', 'man, person', 'f_hadith', 0, -1], ['الْمُرَكَّب', 'مُرَكَّب', 'ر ك ب', 'composed, compound, complex', 'f_nahw', 2, 3],
+  ['الْمُفِيد', 'مُفِيد', 'ف ي د', 'useful, beneficial; conveying a complete meaning', 'f_nahw', 4, 20], ['الْوَضْع', 'وَضْع', 'و ض ع', 'laying down; convention, coinage', 'f_nahw', 1, -1],
+  ['اللَّفْظ', 'لَفْظ', 'ل ف ظ', 'utterance, articulation; word', 'f_nahw', 5, 31], ['حَرْف', 'حَرْف', 'ح ر ف', 'edge; letter; particle', 'f_nahw', 3, 11],
+  ['فَرَائِض', 'فَرِيضَة', 'ف ر ض', 'religious duty, obligation', 'f_fiqh', 3, 7], ['الْقِيَام', 'قِيَام', 'ق و م', 'standing; performance', 'f_fiqh', 2, 2],
+  ['الْقِرَاءَة', 'قِرَاءَة', 'ق ر أ', 'recitation, reading', 'f_fiqh', 4, 15], ['الرُّكُوع', 'رُكُوع', 'ر ك ع', 'bowing (in prayer)', 'f_fiqh', 2, -1],
+  ['مِقْدَار', 'مِقْدَار', 'ق د ر', 'measure, extent, amount', 'f_fiqh', 1, -1], ['طَلَبَ', 'طَلَبَ', 'ط ل ب', 'to seek, look for, request', 'f_adab', 5, 40],
+  ['يَصْبِر', 'صَبَرَ', 'ص ب ر', 'to be patient, endure', 'f_adab', 3, 12], ['ذُلّ', 'ذُلّ', 'ذ ل ل', 'lowliness, humiliation', 'f_adab', 0, -1],
+  ['الْجَهْل', 'جَهْل', 'ج ه ل', 'ignorance', 'f_adab', 3, 6], ['أَبَدًا', 'أَبَدًا', 'أ ب د', 'always, forever; never (with neg.)', 'f_adab', 2, 4],
+  ['مَلَائِكَة', 'مَلَك', 'م ل ك', 'angel', 'f_hadith', 4, 22], ['الْقَدَر', 'قَدَر', 'ق د ر', 'divine decree, predestination', 'f_hadith', 2, -1],
+  ['يَنْعَقِد', 'اِنْعَقَدَ', 'ع ق د', 'to be contracted, concluded', 'f_buyu', 1, -1], ['الْإِيجَاب', 'إِيجَاب', 'و ج ب', 'offer (in a contract); obligation', 'f_buyu', 1, -1],
+  ['الْقَبُول', 'قَبُول', 'ق ب ل', 'acceptance', 'f_buyu', 2, 3], ['الْخِيَار', 'خِيَار', 'خ ي ر', 'choice, option (to rescind a sale)', 'f_buyu', 1, -1],
+  ['كَتَبَ', 'كَتَبَ', 'ك ت ب', 'to write, record', 'f_inbox', 5, 45], ['عِلْم', 'عِلْم', 'ع ل م', 'knowledge, science', 'f_inbox', 5, 38],
+  ['نَزَلَ', 'نَزَلَ', 'ن ز ل', 'to descend, come down', 'f_inbox', 3, 10], ['غَفَرَ', 'غَفَرَ', 'غ ف ر', 'to forgive, pardon', 'f_inbox', 4, 18],
+  ['حَكَمَ', 'حَكَمَ', 'ح ك م', 'to judge, rule', 'f_inbox', 3, 8], ['خَرَجَ', 'خَرَجَ', 'خ ر ج', 'to go out, leave', 'f_inbox', 4, 25],
+];
+
 const SAMPLE_LEARN_DATA = {
   v: 2,
   words: {
@@ -271,6 +313,15 @@ const SAMPLE_LEARN_DATA = {
     'نبأ:meaning': { due: Date.now() - 1000, interval: 1, reps: 1, ease: 2.5 },
   },
   flaggedLog: [],
+  // Words worked out in Study mode: one right, one skipped, one missed at the root and one at the form.
+  decodeLog: [
+    { id: 'd1', at: Date.now() - 9e6, word: 'يُتَوَسَّلُ', headword: 'توسل', root: 'وسل', rootLetters: 'و س ل', rootType: 'assimilated', form: 'V', rootOk: true, formOk: true, conjOk: null, bypassed: false, gloss: 'to ingratiate o.s., curry favor, seek to gain access', sentence: '' },
+    { id: 'd2', at: Date.now() - 8e6, word: 'يُؤَدِّي', headword: 'أدى', root: 'أدي', rootLetters: 'أ د ي', rootType: 'defective', form: 'II', rootOk: true, formOk: true, conjOk: null, bypassed: true, gloss: 'to convey, take, bring, lead, steer, channel…', sentence: '' },
+    { id: 'd3', at: Date.now() - 7e6, word: 'يَتَّجِرُ', headword: 'اتجر', root: 'تجر', rootLetters: 'ت ج ر', rootType: 'sound', form: 'VIII', rootOk: true, formOk: false, conjOk: null, bypassed: false, gloss: 'he/it + trade', sentence: '' },
+    { id: 'd4', at: Date.now() - 6e6, word: 'تَزُولَا', headword: 'زال', root: 'زول', rootLetters: 'ز و ل', rootType: 'hollow', form: 'I', rootOk: false, formOk: null, conjOk: null, bypassed: false, gloss: 'to move away or depart from their positions', sentence: '' },
+  ],
+  coverageLog: [11, 12, 12, 14, 15, 17, 18].map((pct, i) => ({ d: `2026-12-0${i + 1}`, t: Date.now() - (8 - i) * 864e5, pct, src: 'text:txt_tafsir' })),
+  lastRead: { pageKey: 'text:txt_tafsir', at: Date.now() - 3600000 },
   settings: { scaffold: 'off' },
   savedAt: Date.now(),
 };
@@ -298,8 +349,13 @@ const SAMPLE_ANALYSIS = {
   camelAlternative: null,
 };
 
+let noData = false;
 async function seedAppState(page, theme, empty = false) {
-  await page.evaluate(async ({ theme, empty, deskSeed, learnSeed }) => {
+  await page.evaluate(async ({ theme, empty, deskSeed, learnSeed, richTexts, richCards }) => {
+    if (!empty && richTexts) {
+      const t0 = Date.now();
+      deskSeed.texts.push(...richTexts.map(([id, title, note, source, days, body, looked]) => ({ id, title, note, source, body, looked, created: t0 - days * 86400000, opened: t0 - days * 80000000 })));
+    }
     const desk = empty
       ? { texts: [], settings: { theme, arFont: 'amiri', size: 'm' } }
       : { ...deskSeed, settings: { theme, arFont: 'amiri', size: 'm' } };
@@ -316,6 +372,12 @@ async function seedAppState(page, theme, empty = false) {
           ...(empty ? [] : [
             { id: 'f_fiqh', name: 'Fiqh & Uṣūl', parent: null, createdAt: now - 86400000 * 4, updatedAt: now, deleted: false },
             { id: 'f_tafsir', name: 'Tafsīr al-Jalālayn', parent: null, createdAt: now - 86400000 * 2, updatedAt: now, deleted: false },
+            ...(richCards ? [
+              { id: 'f_buyu', name: 'Kitāb al-Buyūʿ', parent: 'f_fiqh', createdAt: now - 86400000 * 3, updatedAt: now, deleted: false },
+              { id: 'f_hadith', name: 'الأربعون النووية', parent: null, createdAt: now - 86400000 * 9, updatedAt: now, deleted: false },
+              { id: 'f_nahw', name: 'Naḥw terms', parent: null, createdAt: now - 86400000 * 12, updatedAt: now, deleted: false },
+              { id: 'f_adab', name: 'Adab', parent: null, createdAt: now - 86400000 * 15, updatedAt: now, deleted: false },
+            ] : []),
           ]),
         ];
         d.cards = empty ? [] : [
@@ -348,7 +410,15 @@ async function seedAppState(page, theme, empty = false) {
           c_2: { reps: 2, interval: 4, ease: 2.5, due: now - 1800000, lapses: 0, updatedAt: now },
           c_3: { reps: 3, interval: 9, ease: 2.6, due: now + 86400000 * 4, lapses: 0, updatedAt: now },
         };
+        if (!empty && richCards) {
+          richCards.forEach(([word, key, root, gloss, folder, reps, dueIn], i) => {
+            const id = 'r_' + i;
+            d.cards.push({ id, word, key, root, gloss, folder, source: 'hw', createdAt: now - 86400000 * (2 + (i % 18)), updatedAt: now, deleted: false });
+            if (reps) d.reviews[id] = { reps, interval: Math.max(1, Math.abs(dueIn)), ease: 2.5, due: now + dueIn * 86400000, lapses: i % 7 === 0 ? 1 : 0, updatedAt: now };
+          });
+        }
         d.history = empty ? [] : [
+          ...(richCards || []).map(([word], i) => ({ q: word, t: now - 3600000 * (3 + i * 11), deleted: false })),
           { q: 'يُذْهِبْكُمْ', t: now - 600000, deleted: false },
           { q: 'يُنَبِّئُكَ', t: now - 1200000, deleted: false },
           { q: 'يَسْتَقِرُّ', t: now - 86400000, deleted: false },
@@ -357,7 +427,7 @@ async function seedAppState(page, theme, empty = false) {
       });
       await new Promise(r => setTimeout(r, 260));
     }
-  }, { theme, empty, deskSeed: SAMPLE_DESK_DATA, learnSeed: SAMPLE_LEARN_DATA });
+  }, { theme, empty, deskSeed: SAMPLE_DESK_DATA, learnSeed: SAMPLE_LEARN_DATA, richTexts: rich ? RICH_TEXTS : null, richCards: rich ? RICH_CARDS : null });
 }
 
 async function waitStable(page) {
@@ -367,24 +437,30 @@ async function waitStable(page) {
 
 async function run() {
   const { server, port } = await startServer();
+  // --serve keeps the sample app running for webkit-shots.swift, which fetches the seed script from disk.
+  if (args.includes('--serve')) {
+    const seeds = {};
+    for (const theme of themeList) await seedAppState({ evaluate: (fn, arg) => { seeds[theme] = `await (${fn})(${JSON.stringify(arg)});`; } }, theme, false);
+    fs.mkdirSync(outBase, { recursive: true });
+    for (const theme of themeList) fs.writeFileSync(path.join(outBase, `seed-${theme}.js`), seeds[theme]);
+    console.log(`http://127.0.0.1:${port}/redesign/`);
+    return;
+  }
   const baseURL = `http://127.0.0.1:${port}/redesign/`;
   const browser = await chromium.launch({ headless: true });
   const errors = [];
   const perfMetrics = [];
 
   try {
-    const viewports = [
-      { label: '1600x1000', width: 1600, height: 1000 },
-      { label: '1100x700', width: 1100, height: 700 },
-    ];
-    const themes = ['light', 'dark'];
+    const viewports = vpList.map(v => { const [width, height] = v.split('x').map(Number); return { label: v, width, height }; });
+    const themes = themeList;
 
     for (const theme of themes) {
       for (const vp of viewports) {
         const context = await browser.newContext({
           viewport: { width: vp.width, height: vp.height },
-          deviceScaleFactor: 2,
-          colorScheme: theme,
+          deviceScaleFactor: shotScale,
+          colorScheme: theme === 'dark' ? 'dark' : 'light',
         });
         // Block any external network calls (offline parity + never touch sync)
         await context.route('https://qamus-sync.subhansajid360.workers.dev/**', r => r.abort());
@@ -395,6 +471,22 @@ async function run() {
             },
           };
         });
+
+        if (mac) {
+          await context.addInitScript(() => {
+            const mark = () => { document.documentElement.classList.add('mac-native'); document.documentElement.style.setProperty('--mac-safe-top', '48px'); };
+            if (document.documentElement) mark(); else new MutationObserver((_, o) => { if (document.documentElement) { mark(); o.disconnect(); } }).observe(document, { childList: true });
+            addEventListener('DOMContentLoaded', () => {
+              const el = document.createElement('div');
+              el.setAttribute('aria-hidden', 'true');
+              el.innerHTML = `<style>html.mac-native{background:var(--bg-side)} .fk{position:fixed;z-index:99;pointer-events:none;display:flex;align-items:center}
+                .fk b{width:12px;height:12px;border-radius:50%;margin-right:8px}.fk span{width:44px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--ink-2)}</style>
+                <div class="fk" style="left:20px;top:20px"><b style="background:#ff5f57"></b><b style="background:#febc2e"></b><b style="background:#28c840"></b></div>
+                <div class="fk" style="right:6px;top:14px">${['M5 3.500h10v13H6.500A1.500 1.500 0 0 1 5 15zM5 15a1.500 1.500 0 0 1 1.500-1.500H15M7.500 3.500v10', 'M3 6.500V4.500A1.500 1.500 0 0 1 4.500 3h2M13.500 3h2A1.500 1.500 0 0 1 17 4.500v2M17 13.500v2a1.500 1.500 0 0 1-1.500 1.500h-2M6.500 17h-2A1.500 1.500 0 0 1 3 15.500v-2M7.500 6.500h3l2 2v5h-5z', 'M3 5.500h14M3 10h14M3 14.500h14M12.500 4v3M7.500 8.500v3M10.500 13v3', 'M3 4h14v12H3zM12.500 4v12'].map(d => `<span><svg viewBox="0 0 20 20"><path d="${d}"/></svg></span>`).join('')}</div>`;
+              document.body.append(el);
+            });
+          });
+        }
 
         const page = await context.newPage();
         page.on('pageerror', err => errors.push(`[${theme} ${vp.label}] pageerror: ${err.message}`));
@@ -412,6 +504,17 @@ async function run() {
         await page.reload({ waitUntil: 'networkidle' });
         await page.waitForFunction(() => !!document.querySelector('#desk') && !document.querySelector('#engine-status')?.textContent?.includes('Loading'));
 
+        if (args.includes('--check')) {
+          const { checkBehaviour } = await import('./check-behaviour.mjs');
+          const results = await checkBehaviour(page, () => seedAppState(page, theme, false));
+          const failed = results.filter(r => !r.ok);
+          console.log(results.map(r => `${r.ok ? 'ok  ' : 'FAIL'} ${r.name}${r.ok ? '' : `: ${r.detail}`}`).join('\n'));
+          console.log(`${results.length - failed.length} of ${results.length} checks pass (${theme}, ${vp.label})`);
+          failed.forEach(f => errors.push(`check failed: ${f.name}`));
+          await context.close();
+          continue;
+        }
+
         const dir = path.join(outBase, theme, vp.label);
         fs.mkdirSync(dir, { recursive: true });
 
@@ -419,7 +522,7 @@ async function run() {
           if (onlySet && !onlySet.has(name)) return;
           await fn();
           await waitStable(page);
-          await page.screenshot({ path: path.join(dir, `${name}.png`), fullPage: false });
+          await page.screenshot(jpg ? { path: path.join(dir, `${name}.jpg`), type: 'jpeg', quality: 82 } : { path: path.join(dir, `${name}.png`) });
         };
 
         await snap('desk', async () => {
@@ -578,6 +681,12 @@ async function run() {
         });
 
         await snap('states-error', async () => {
+          if (!await page.$('.passage .w.on')) { // run on its own: open the text and a word first
+            await page.evaluate(() => { location.hash = '#/text/txt_tafsir'; });
+            await page.waitForSelector('.passage .w');
+            await page.evaluate(() => { const t = [...document.querySelectorAll('.passage .w')].find(el => el.textContent.includes('يُذْهِبْكُمْ')); t.click(); window.__loadingWord = t.textContent; });
+            await page.waitForSelector('#insp .answer');
+          }
           await page.evaluate(() => {
             window.qamus?.showAnalysis({ error: 'Local Ollama server (http://127.0.0.1:11434) is not running. Start Ollama or switch to Apple On-Device Intelligence.' }, window.__loadingWord || '');
           });
@@ -589,16 +698,98 @@ async function run() {
           });
         }
 
+        if (rich) {
+          const clickWord = part => page.evaluate(p => {
+            const t = [...document.querySelectorAll('.passage .w')].find(el => el.textContent.includes(p)) || document.querySelectorAll('.passage .w')[5];
+            t?.click();
+          }, part);
+          await snap('review-answer', async () => {
+            await page.evaluate(() => { location.hash = '#/review'; });
+            await page.waitForSelector('.card');
+            await page.keyboard.press('Space');
+          });
+          await snap('vocab-select', async () => {
+            await page.evaluate(() => { location.hash = '#/vocab/f_nahw'; });
+            await page.waitForSelector('[data-act="select-cards"]');
+            await page.click('[data-act="select-cards"]');
+            await page.click('.v-row');
+          });
+          await snap('entry-root', async () => {
+            await page.evaluate(() => { location.hash = '#/entry/' + encodeURIComponent('ك ت ب'); });
+            await page.waitForSelector('.entry-view details.src');
+          });
+          await snap('entry-english', async () => {
+            await page.evaluate(() => { location.hash = '#/entry/patience'; });
+            await page.waitForTimeout(500);
+          });
+          await snap('palette-home', async () => {
+            await page.evaluate(() => { location.hash = '#/desk'; });
+            await page.keyboard.press('Meta+k');
+          });
+          await page.keyboard.press('Escape');
+          await snap('learn-session', async () => {
+            await page.evaluate(() => { location.hash = '#/learn'; });
+            await page.waitForSelector('[data-act="learn-start"]', { timeout: 6000 }).catch(() => errors.push(`[${theme} ${vp.label}] learn-session: no start button`));
+            await page.click('[data-act="learn-start"]').catch(() => {});
+          });
+          await snap('learn-session-2', async () => {
+            for (let i = 0; i < 8; i++) {
+              const acted = await page.evaluate(() => {
+                const b = document.querySelector('[data-act="decode-done"], [data-act="contrast-done"]');
+                if (b && !document.querySelector('.choice:not([disabled])')) { b.click(); return 'next'; }
+                return document.querySelector('.choice:not([disabled])') ? 'quiz' : '';
+              });
+              await page.waitForTimeout(90);
+              if (acted !== 'next') break;
+            }
+          });
+          await page.evaluate(() => document.querySelector('[data-act="learn-exit"]')?.click());
+          await snap('study-mode', async () => {
+            await page.evaluate(() => { location.hash = '#/text/txt_tafsir'; });
+            await page.waitForSelector('.passage .w');
+            await page.keyboard.press('Meta+Shift+s');
+            await clickWord('يُهْلِكْكُمْ');
+            await page.waitForSelector('.gate');
+          });
+          await snap('study-mode-2', async () => {
+            await page.evaluate(() => document.querySelector('[data-act="study-toggle-choices"]')?.click());
+            await page.waitForTimeout(120);
+          });
+          if (!onlySet || onlySet.has('study-mode') || onlySet.has('study-mode-2')) await page.keyboard.press('Meta+Shift+s');
+          await snap('focus-mode', async () => {
+            await page.evaluate(() => { location.hash = '#/text/txt_quduri'; });
+            await page.waitForSelector('.passage .w');
+            await page.keyboard.press('Meta+\\');
+          });
+          if (!onlySet || onlySet.has('focus-mode')) await page.keyboard.press('Meta+\\');
+          // Seed from a page that isn't the app, or the running app writes its old texts back on the way out.
+          const emptyAt = async hash => {
+            noData = true;
+            if (await page.evaluate(() => !!window.QamusStore)) await seedAppState(page, theme, true); // empties saved words and history
+            await page.goto(new URL('tokens.css', baseURL).href);
+            await seedAppState(page, theme, true);
+            await page.goto(baseURL + hash, { waitUntil: 'networkidle' });
+          };
+          await snap('desk-empty', () => emptyAt('#/desk'));
+          await snap('learn-empty', () => emptyAt('#/learn'));
+          await snap('texts-empty', () => emptyAt('#/texts'));
+          await snap('vocab-empty', () => emptyAt('#/vocab'));
+          await snap('review-empty', () => emptyAt('#/review'));
+          await snap('history-empty', () => emptyAt('#/history'));
+          await snap('books-empty', () => emptyAt('#/books'));
+        }
+
         await snap('states-empty', async () => {
+          noData = true;
           await seedAppState(page, theme, true);
           await page.evaluate(() => {
-            window.__FORCE_EMPTY_BOOKS = true;
             location.hash = '#/texts';
           });
           await page.reload({ waitUntil: 'networkidle' });
           await page.evaluate(() => { location.hash = '#/vocab/f_inbox'; });
         });
 
+        noData = false;
         await context.close();
       }
     }

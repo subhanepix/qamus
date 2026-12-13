@@ -1123,6 +1123,15 @@ export function isDrillEligible(enc, kind = 'any') {
 }
 
 /** Excludes a bad encounter from all future Learn sessions and logs it for inspection. */
+export function unflagEncounter(encounterId) {
+  const enc = learnDb.encounters.find(e => e.id === encounterId);
+  if (!enc) return false;
+  delete enc.flagged;
+  const at = learnDb.flaggedLog.findLastIndex(x => x.id === encounterId);
+  if (at >= 0) learnDb.flaggedLog.splice(at, 1);
+  persistLearn();
+  return true;
+}
 export function flagEncounter(encounterId, reason = 'user-flagged') {
   if (!encounterId) return false;
   const enc = learnDb.encounters.find(e => e.id === encounterId);
@@ -1281,7 +1290,7 @@ export function rankWeakSpots({ texts = [], cards = [], limit = 4 } = {}) {
       score,
       evidence: status === 'confirmed'
         ? `Confirmed by a check · ${hits.length} slip${hits.length === 1 ? '' : 's'}${recentWeek ? ` (${recentWeek} this week)` : ''}`
-        : `Checking: ${hits.length} possible slip${hits.length === 1 ? '' : 's'} on words whose root you knew`,
+        : `${hits.length} possible slip${hits.length === 1 ? '' : 's'} on words whose root you knew`,
       encounters: hits.map(x => x.e).sort((x, y) => y.at - x.at),
     };
   }).filter(Boolean).sort((a, b) => (a.status === b.status ? 0 : a.status === 'confirmed' ? -1 : 1) || b.score - a.score || b.total - a.total);
@@ -2021,7 +2030,7 @@ export function buildLearnSession({ texts = [], cards = [], mode = 'mixed', focu
         items.push(buildRootItem({
           root: rk, letters: m.rootLetters || displayRootLetters([...rk].join(' ')),
           rootType: m.rootType || rootType(rk),
-          evidence: `Missed decode on ${m.word}`,
+          evidence: `You missed it in ${m.word}`,
           hwHint: hwHintForRoot(rk),
           encounters: (learnDb.encounters || []).filter(e => e.root === rk).slice(-6),
         }));
@@ -2205,19 +2214,28 @@ export function previewNewRoots(words = [], { cards = null, texts = [], n = 3 } 
 }
 
 /** One sample a day (the latest wins), for the 30-day trend. */
-export function logCoverage(pct) {
+// A harder text gives a lower number, so each day's estimate remembers the text or book it was for.
+const coverageSource = key => String(key || '').split(':').slice(0, 2).join(':');
+export function logCoverage(pct, key = '') {
   if (!Number.isFinite(pct)) return;
   const d = dayKey();
   const last = learnDb.coverageLog[learnDb.coverageLog.length - 1];
-  if (last && last.d === d) last.pct = pct;
-  else learnDb.coverageLog.push({ d, t: Date.now(), pct });
+  if (last && last.d === d) Object.assign(last, { pct, src: coverageSource(key) });
+  else learnDb.coverageLog.push({ d, t: Date.now(), pct, src: coverageSource(key) });
   if (learnDb.coverageLog.length > 120) learnDb.coverageLog = learnDb.coverageLog.slice(-120);
   persistLearn();
 }
 
-export function coverageTrend(days = 30) {
+// The last estimate, unless it was for a different text or book.
+export function lastCoverage(key) {
+  const last = learnDb.coverageLog.at(-1);
+  return last && last.src === coverageSource(key) ? last.pct : null;
+}
+
+export function coverageTrend(days = 30, key = '') {
   const since = Date.now() - days * DAY_MS;
-  return learnDb.coverageLog.filter(x => (x.t || 0) >= since);
+  const src = coverageSource(key);
+  return learnDb.coverageLog.filter(x => (x.t || 0) >= since && (!src || x.src === src));
 }
 
 /** The first page you could read at 98%+: noted once, quietly. Returns true the one time it happens. */
@@ -2856,6 +2874,7 @@ export function buildRootAtlas({ cards = null, texts = [], filter = 'all' } = {}
       rootType: m.rootType,
       rtLabel: ROOT_TYPE_META[m.rootType]?.label || 'Sound',
       core,
+      rid,
       quran,
       encounters: m.encounters,
       savedWords: m.savedWords.slice(0, 3),
@@ -2892,6 +2911,7 @@ export function getRootFormsSummary(rid, highlightForm = '') {
     wazn: VERB_PATTERNS[f[1]]?.wazn || '',
     sense: VERB_PATTERNS[f[1]]?.sense || '',
     gloss: f[3] ? hwGloss(f[3], '', 8) : '',
+    html: f[3] || '',
     active: highlightForm && highlightForm.toUpperCase() === f[1],
   }));
 }
