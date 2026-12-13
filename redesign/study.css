@@ -62,8 +62,8 @@
 .d-sentence.bare mark { padding: 0 0.14em 0.12em; } /* no vowels above to leave room for */
 .d-head { position: relative; min-height: 26px; display: flex; align-items: center; justify-content: center; gap: var(--sp-4); margin: clamp(20px, 12vh - 56px, 72px) 0 var(--sp-5); font-size: var(--text-sm); color: var(--ink-3); }
 /* On a tall window the answer stays near the question instead of at the far edge */
-.d-body { min-height: min(52vh, 400px); padding-bottom: var(--sp-3); }
-.d-body:has(.choices):not(:has(.d-after)) { min-height: min(52vh, 400px); }
+.d-body { min-height: min(460px, 100dvh - 256px); padding-bottom: var(--sp-3); }
+.d-body:has(.choices):not(:has(.d-after)) { min-height: min(460px, 100dvh - 256px); }
 .d-head .btn.ghost { margin-right: -9px; font-weight: 400; color: var(--ink-3); }
 .d-head .btn.ghost:hover { color: var(--ink-1); }
 .learn-page .drill-foot, .card + .drill-foot { margin-top: 0; }
@@ -74,7 +74,7 @@
 .eg .ar { color: var(--ink-1); }
 .is-decode .d-after { margin-top: 0; }
 .is-decode .pairs { gap: 0; }
-.is-decode .pairs > div { min-height: 72px; padding: 18px 0 var(--sp-3); border-top: 1px solid var(--line); }
+.is-decode .pairs > div { min-height: 72px; padding: 15px 0; border-top: 1px solid var(--line); }
 .is-decode .pairs .ar { font-size: 26px; line-height: 1.6; }
 .dc-val .muted { color: var(--ink-2); }
 .d-word { text-align: left; unicode-bidi: plaintext; margin: 0 0 -2px; }
@@ -110,7 +110,7 @@
 .paradigm span + span { font-size: var(--text-sm); color: var(--ink-3); }
 
 .dc-steps { margin-top: var(--sp-6); list-style: none; padding: 0; }
-.dc-steps li { min-height: 72px; padding: 18px 0 var(--sp-3); border-top: 1px solid var(--line); display: grid; grid-template-columns: 148px minmax(0, 1fr); align-items: baseline; }
+.dc-steps li { min-height: 72px; padding: 15px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 148px minmax(0, 1fr); align-items: baseline; }
 .dc-steps li.now { display: block; }
 .dc-steps h3 { font-size: var(--text-sm); font-weight: 400; color: var(--ink-3); }
 .dc-steps .now h3 { margin: var(--sp-2) 0 var(--sp-3); font-size: var(--text-md); font-weight: 600; color: var(--ink-1); }
@@ -148,7 +148,7 @@
 .spot-row.one { min-height: 52px; }
 .spot-row.one > :is(.row-ar, .row-main) { align-self: center; }
 .spot-row > .tag svg { width: 12px; height: 12px; align-self: center; color: var(--ink-3); }
-.spot-ev .ar { font-size: 18px; line-height: 1; }
+.spot-ev .ar { font-size: 19px; line-height: 1; }
 .spot-form { margin-left: var(--sp-3); }
 .spot-ev { display: block; margin-top: 7px; line-height: 26px; font-size: var(--text-sm); color: var(--ink-3); overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; }
 .root-row { grid-template-columns: 92px minmax(0, 1fr) 252px 92px; }

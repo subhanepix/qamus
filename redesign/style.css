@@ -171,7 +171,7 @@ html.mac-native .desk.focus-mode .stage-bar { padding-left: 84px; }
 .desk.focus-mode .focus-restore-btn { display: inline-grid; }
 .bar-group { display: inline-flex; align-items: center; }
 /* Two halves of one control, so it doesn't read as the window's own back and forward */
-.bar-group.joined { border-radius: var(--r-sm); background: var(--fill-1); }
+.bar-group.joined { border-radius: var(--r-sm); }
 .bar-group.joined .icon-btn + .icon-btn::before { content: ""; position: absolute; left: 0; height: 14px; width: 1px; background: var(--line-2); }
 .bar-group.joined .icon-btn { position: relative; }
 .bar-group + .bar-group, .bar-group + .btn, .bar-group + .icon-btn { margin-left: var(--sp-2); }
@@ -385,6 +385,7 @@ button.pill:hover { color: var(--ink-1); text-decoration: underline; text-underl
 .palette-list li[data-pi] { min-height: 46px; padding: 4px 10px; display: grid; grid-template-columns: 100px 84px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); border-radius: var(--r-sm); cursor: pointer; scroll-margin: 34px 0 6px; }
 .palette-list .p-tr { font-size: var(--text-sm); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette-list .p-ar + .p-main { grid-column: 2 / span 2; }
+.palette-list.has-tr .p-ar + .p-main { grid-column: 3; }
 .palette-list li.is-cmd { grid-template-columns: 17px minmax(0, 1fr) auto; min-height: 36px; }
 .palette-list li.is-cmd [lang="ar"] { font-family: var(--ar); font-size: 19px; line-height: 1.5; text-align: left; }
 .palette-list li[aria-selected="true"] { background: var(--fill-2); }
@@ -439,7 +440,7 @@ button.pill:hover { color: var(--ink-1); text-decoration: underline; text-underl
 .sg-pick .sg-note { width: 110px; }
 .sg .page-sub, .sg .sec-note { max-width: 66ch; }
 .sg-sub { margin: var(--sp-5) 0 var(--sp-3); font-size: var(--text-sm); font-weight: 400; color: var(--ink-3); }
-.sg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: var(--sp-4); align-items: start; }
+.sg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: var(--sp-4); align-items: start; }
 .sg-swatch { display: grid; grid-template-columns: 34px 1fr; gap: 0 10px; align-items: center; font-size: var(--text-sm); }
 .sg-swatch { align-items: start; line-height: 1.4; }
 .sg-swatch i { grid-row: span 3; width: 34px; height: 34px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line-2); }

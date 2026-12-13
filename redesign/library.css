@@ -110,7 +110,7 @@
 .v-ctx mark { background: none; color: var(--ink-1); }
 .v-row .tag { justify-content: flex-end; }
 .select-dock { position: sticky; bottom: var(--sp-5); z-index: 5; width: fit-content; max-width: 100%; margin: var(--sp-8) auto 0; padding: 6px 6px 6px 16px; display: flex; align-items: center; gap: var(--sp-2); border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-pop); }
-.sd-count { font-size: var(--text-sm); margin-right: var(--sp-3); white-space: nowrap; }
+.sd-count { font-size: var(--text-base); margin-right: var(--sp-3); white-space: nowrap; }
 .select-dock .field { width: 108px; }
 .select-dock .btn.ghost { margin-left: calc(-1 * var(--sp-2)); margin-right: var(--sp-2); }
 
@@ -127,3 +127,9 @@
 }
 /* "Move to…" opens a list of places; it does not hold a value, so it gets the pull-down mark */
 #v-move { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23808080' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E"); }
+
+/* The saved sentence runs on under the root and the date, which only use the line above */
+@media (min-width: 761px) {
+  .vocab-list:not(.paths) .v-ctx { margin-right: calc(-1 * (var(--root-col) + 84px + 2 * var(--sp-4))); }
+  .vocab-list:not(.paths) .v-row:has(.v-ctx) > .row-acts { top: 26px; }
+}

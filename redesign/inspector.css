@@ -214,11 +214,18 @@ details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: 
 .entry-view .answer + .answer { margin-top: var(--sp-10, 40px); }
 
 .hw-actions .btn .ar { position: relative; top: 3px; font-size: 17px; line-height: 1; }
-.hw-actions .btn.had svg { color: var(--known); }
 .entry-view .phrases.stacked .ph-ar .tr { display: block; margin: 0; }
 .en-row .en-main { color: var(--ink-3); }
 .gate .exits .btn kbd { margin-left: 3px; }
 .hw-head .hw-word { overflow-wrap: normal; word-break: keep-all; } /* a joined word never breaks in two */
 .fact-n { margin-left: 7px; color: var(--ink-3); }
-.gate .exits { gap: 6px; }
-.gate .exits .btn.sm { padding: 0 7px; }
+.gate .gate-actions.exits { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.gate .exits .btn { font-weight: 450; color: var(--ink-2); }
+.gate .exits .btn:only-child { grid-column: 1 / -1; }
+
+.answers-same { margin-top: var(--sp-4); }
+.entry-view .phrases h4 { margin-bottom: 7px; }
+.en-idiom .tr { display: none; } /* most phrases have no printed reading, so none shows one */
+.more-senses { display: inline-flex; align-items: center; gap: 3px; }
+.more-senses svg { width: 11px; height: 11px; stroke-width: 2; }
+.insp-body .hw-actions .icon-btn:last-child { margin-right: -7px; }

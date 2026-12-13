@@ -342,8 +342,8 @@ function ago(t) {
 function dueLabel(c) {
   const d = c.due - Date.now();
   if (d <= 0) return 'due now';
-  if (d < DAY) return `in ${Math.max(1, Math.round(d / 36e5))}h`;
-  return `in ${Math.round(d / DAY)}d`;
+  if (d < DAY) return `in ${plural(Math.max(1, Math.round(d / 36e5)), 'hour')}`;
+  return `in ${plural(Math.round(d / DAY), 'day')}`;
 }
 const markWord = (sentence, w) => {
   if (!sentence) return '';
@@ -402,6 +402,7 @@ const ICON = Object.fromEntries(Object.entries({
   book: '<path d="M4.5 15.5V5A2 2 0 0 1 6.5 3h9v11h-9.5a1.5 1.5 0 0 0 0 3h9.5"/>',
   review: '<rect x="3" y="6.5" width="14" height="10" rx="1.5"/><path d="M5 4h10"/>',
   learn: '<path d="M10 4 18 7.8 10 11.6 2 7.8z"/><path d="M5.5 9.7v3.6c0 1.2 2 2.2 4.5 2.2s4.5-1 4.5-2.2V9.7"/>',
+  tray: '<path d="M3 11.5 5.2 4.6a1 1 0 0 1 1-.6h7.6a1 1 0 0 1 1 .6L17 11.5V15a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M3 11.5h3.8l1.2 2h4l1.2-2H17"/>',
   vocab: '<path d="M6 3h8a1 1 0 0 1 1 1v13l-5-3.4L5 17V4a1 1 0 0 1 1-1z"/>',
   save: '<path d="M6 3h8a1 1 0 0 1 1 1v13l-5-3.4L5 17V4a1 1 0 0 1 1-1z"/>',
   history: '<circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.7 1.6"/>',
@@ -1444,8 +1445,8 @@ function renderGrammarTray() {
   if (a && a.error) {
     const off = /11434|ollama|econnrefused|could not connect|offline/i.test(a.error);
     return show(
-      bar({ note: shut ? `<b>${!off ? 'Grammar help couldn’t run' : /11434|ollama/i.test(a.error) ? 'Grammar help needs Ollama, and it isn’t running' : 'The grammar model isn’t answering'}</b>` : '', right: !shut ? '' : native() && /11434|ollama/i.test(a.error) ? '<button type="button" class="btn sm" data-act="open-ollama">Start Ollama</button>' : '<button type="button" class="btn sm" data-act="analyze">Try again</button>' }),
-      `<div class="gt-error" role="alert"><p>${!off ? 'Grammar help couldn’t run this time.' : /11434|ollama/i.test(a.error) ? 'Grammar help needs Ollama, the app that runs the model on your Mac, and it isn’t running.' : 'Grammar help needs its model, and it isn’t answering. Wait a moment, then try again.'} Dictionary lookups still work.</p><div class="toolbar">${native() && /11434|ollama/i.test(a.error) ? '<button type="button" class="btn sm" data-act="open-ollama">Start Ollama</button><button type="button" class="btn ghost sm" data-act="analyze">Try again</button>' : '<button type="button" class="btn sm" data-act="analyze">Try again</button>'}${native() ? '<button type="button" class="btn ghost sm" data-act="choose-engine">Choose another model</button>' : ''}</div><details><summary>${ICON.next}Details</summary><p class="muted small">${esc(a.error)}</p></details></div>`,
+      bar({ note: shut ? `<b class="off">${!off ? 'Grammar help couldn’t run' : /11434|ollama/i.test(a.error) ? 'Grammar help needs Ollama, and it isn’t running' : 'The grammar model isn’t answering'}</b>` : '', right: !shut ? '' : native() && /11434|ollama/i.test(a.error) ? '<button type="button" class="btn sm" data-act="open-ollama">Start Ollama</button>' : '<button type="button" class="btn sm" data-act="analyze">Try again</button>' }),
+      `<div class="gt-error" role="alert"><p>${!off ? 'Grammar help couldn’t run this time.' : /11434|ollama/i.test(a.error) ? 'Grammar help needs Ollama, the app that runs the model on your Mac, and it isn’t running.' : 'Grammar help needs its model, and it isn’t answering. Wait a moment, then try again.'}</p><p>Dictionary lookups still work.</p><div class="toolbar">${native() && /11434|ollama/i.test(a.error) ? '<button type="button" class="btn sm" data-act="open-ollama">Start Ollama</button><button type="button" class="btn ghost sm" data-act="analyze">Try again</button>' : '<button type="button" class="btn sm" data-act="analyze">Try again</button>'}${native() ? '<button type="button" class="btn ghost sm" data-act="choose-engine">Choose another model</button>' : ''}</div><details><summary>${ICON.next}Details</summary><p class="muted small">${esc(a.error)}</p></details></div>`,
     );
   }
 
@@ -1619,7 +1620,7 @@ function answerHtml(a, { lead, full, sameHead, hasSave }) {
     ${lead && sameHead && (full || !a.label) ? '' : `<header class="answer-head">${lead && sameHead ? '' : `<span class="ar" lang="ar">${esc(withVowels(a.head, a.tr))}</span>${tr ? `<span class="tr">${esc(tr)}</span>` : ''}`}<span class="answer-src"${a.label ? ` title="${esc(a.label)}"` : ''}>${esc(wordKind(a) || a.label || '')}</span>${hasSave ? '' : saveBtn(a)}</header>`}
     ${forms ? `<p class="def answer-forms">${forms}</p>` : ''}
     <div class="def">${body}</div>
-    ${long ? `<button type="button" class="link more-senses" data-act="more-senses">${n > SENSES_SHOWN ? `Show all ${n} senses` : 'Show all'}</button>` : ''}
+    ${long ? `<button type="button" class="link more-senses" data-act="more-senses">${n > SENSES_SHOWN ? `Show all ${n} senses` : 'Show all'} ${ICON.chevDown}</button>` : ''}
   </article>`;
 }
 
@@ -1671,13 +1672,14 @@ function entryHtml(m, { full, highlightForm = '' }) {
     if (m.sources.particles?.[0]) facts.push(`<span class="ar" lang="ar">${esc(m.sources.particles[0].arCat)}</span>`);
     if (prof?.badge && (full || !m.roots[0]?.quran) && prof.tone !== 'muted' && !/qur/i.test(prof.badge)) facts.push(`<span title="${esc(prof.guidance || '')}">${esc({ Core: `Core ${isRoot ? 'root' : 'word'}`, 'Multi-sense': 'Many senses', Uncommon: `Uncommon ${isRoot ? 'root' : 'word'}` }[prof.badge] || prof.badge)}</span>`);
     if (m.exactHarakat) facts.push('<span>Vowels match</span>');
-    if (prof?.isSticky) facts.push(`<span title="You keep coming back to this word">Looked up ${prof.lookups}×</span>`);
+    if (elsewhere) facts.push('<span title="You have this word from another sentence">Saved before</span>');
+    else if (prof?.isSticky) facts.push(`<span title="You keep coming back to this word">Looked up ${prof.lookups}×</span>`);
   }
 
   parts.push(`${back}<header class="hw-head">
     <h2 class="hw-word" lang="ar">${esc(isRoot ? m.roots[0].letters : layered && ctx.word ? ctx.word : hasTashkeel(m.word) ? m.word : withVowels(m.word, m.tr))}</h2>
     <div class="hw-actions">
-      ${layered ? closeBtn : `${primaryTarget ? `<button type="button" class="btn${primarySaved ? ' saved' : elsewhere ? ' had' : ''}" data-act="save-primary" title="${esc(elsewhere ? 'You have this word from another sentence. This adds the one you are reading (S)' : primaryTip)}">${elsewhere ? ICON.saved : ICON.save}<span class="lbl">${primarySaved ? 'Saved' : elsewhere ? 'Save here' : 'Save'}${isRoot ? ` <span class="ar" lang="ar">${esc(withVowels(primaryTarget.head, primaryTarget.tr))}</span>` : ''}</span></button>` : ''}
+      ${layered ? closeBtn : `${primaryTarget ? `<button type="button" class="btn${primarySaved ? ' saved' : ''}" data-act="save-primary" title="${esc(elsewhere ? 'You have this word from another sentence. This adds the one you are reading (S)' : primaryTip)}">${ICON.save}<span class="lbl">${primarySaved ? 'Saved' : elsewhere ? 'Save here' : 'Save'}${isRoot ? ` <span class="ar" lang="ar">${esc(withVowels(primaryTarget.head, primaryTarget.tr))}</span>` : ''}</span></button>` : ''}
       ${full ? `<button type="button" class="icon-btn" data-copy="${esc(m.word)}" title="Copy the word" aria-label="Copy the word">${ICON.copy}</button>`
     : `<button type="button" class="icon-btn" data-act="open-entry" title="Full entry (↵)" aria-label="Open the full entry">${ICON.link}</button>${closeBtn}`}`}
     </div>
@@ -1699,7 +1701,7 @@ function entryHtml(m, { full, highlightForm = '' }) {
   }
 
   if (m.answers.length && open) {
-    parts.push(`<section class="hw-answers">${m.answers.map((x, i) => (i === 1 && !full ? '<h3 class="answers-more">Also from these letters</h3>' : '') + answerHtml(x, { lead: i === 0, full, sameHead: !isRoot && x.head === m.word, hasSave: i === 0 && primaryTarget?.key === x.key })).join('')}</section>`);
+    parts.push(`<section class="hw-answers">${m.answers.map((x, i) => (i !== 1 ? '' : !full ? '<h3 class="answers-more">Also from these letters</h3>' : isRoot ? '' : '<h3 class="block-title answers-same">Same letters, another word</h3>') + answerHtml(x, { lead: i === 0, full, sameHead: !isRoot && x.head === m.word, hasSave: i === 0 && primaryTarget?.key === x.key })).join('')}</section>`);
   }
   if (open && prof?.saveNudge && !primarySaved) {
     parts.push(`<p class="hw-nudge"><span>${esc(prof.saveNudge)}</span><button type="button" class="btn sm" data-act="save-primary"><span class="lbl">Save</span></button></p>`);
@@ -1993,8 +1995,8 @@ function studyStepHtml(m, step, rf) {
       ${st.hintShown ? `<p class="fb"><span dir="auto">${esc(ch.peelHint)}</span>${ch.rtLabel ? ` <span class="muted">${esc(ch.rtLabel)}</span>` : ''}</p>` : ''}
       ${actions(`${st.hintShown ? '' : '<button type="button" class="btn sm help" data-act="study-peel">Hint</button>'}
         <button type="button" class="btn sm help" data-act="study-toggle-choices">${st.showChoices ? 'Type it instead' : 'Give me choices'}</button>`)}
-      ${exits(`<button type="button" class="btn sm help" data-act="study-form">${st.misses >= 2 ? 'Show the root' : 'Skip to the form'} <kbd class="key-hint">⇧↵</kbd></button>
-        <button type="button" class="btn sm help" data-act="study-meaning">Show the meaning <kbd class="key-hint">⌘↵</kbd></button>`)}
+      ${exits(`<button type="button" class="btn sm quiet" data-act="study-form">${st.misses >= 2 ? 'Show the root' : 'Skip to form'} <kbd class="key-hint">⇧↵</kbd></button>
+        <button type="button" class="btn sm quiet" data-act="study-meaning">Show meaning <kbd class="key-hint">⌘↵</kbd></button>`)}
     </section>`;
   }
 
@@ -2012,7 +2014,7 @@ function studyStepHtml(m, step, rf) {
   return `<section class="gate" data-step="2">${stepBar(2)}${head(2, `Root <span class="ar" lang="ar">${esc(ch.rootLetters)}</span>`)}
     ${ch.rootCore ? `<p class="muted">${esc(ch.rootCore)}</p>` : ''}
     ${formHtml}${conjHtml}
-    ${exits('<button type="button" class="btn sm help" data-act="study-meaning">Show the meaning <kbd class="key-hint">Space</kbd></button>')}
+    ${exits('<button type="button" class="btn sm quiet" data-act="study-meaning">Show the meaning <kbd class="key-hint">Space</kbd></button>')}
   </section>`;
 }
 
@@ -2038,7 +2040,7 @@ function entryFormsMapHtml(m, highlightForm = '') {
   const r = state.byId.get(rid);
   if (r && !rows.some(f => f.roman === 'I')) rows.unshift({ roman: 'I', arabic: r[1], show: vowelFormI(r[1], r[6]), wazn: VERB_PATTERNS.I?.wazn || '', sense: VERB_PATTERNS.I?.sense || '', gloss: plain(formICut(r)), tr: r[6], active: highlightForm.toUpperCase() === 'I' });
   return `<section class="block"><h3 class="block-title">Verb forms</h3><div class="list forms-list">
-    <div class="list-head form-row" aria-hidden="true"><span></span><span>Verb</span><span>Meaning</span><span>Pattern</span></div>
+    <div class="list-head form-row" aria-hidden="true"><span>Form</span><span>Verb</span><span>Meaning</span><span>Pattern</span></div>
     ${rows.map(f => `<button type="button" class="row form-row${f.active && highlightForm ? ' picked' : ''}" data-q="${esc(f.arabic || m.word)}">
       <span class="rom">${esc(f.roman)}</span><span class="row-ar" lang="ar">${esc(f.show || f.arabic)}</span><span class="row-main">${mixAr(senseLine(f.html ? plain(f.html) : f.gloss || '', f.tr || '', 46) || f.sense)}</span><span class="row-meta"><span class="ar" lang="ar">${esc(f.wazn)}</span></span>
     </button>`).join('')}</div></section>`;
@@ -2214,7 +2216,7 @@ function render() {
   render.at = location.hash;
   desk.dataset.route = r.name;
   desk.classList.remove('no-study'); // the switch hides where it would change nothing
-  const navName = { browse: 'vocab', book: 'books' }[r.name] || r.name;
+  const navName = { browse: 'vocab', book: 'books', new: 'texts' }[r.name] || r.name;
   $$('.nav-item, .tab-item[data-route]').forEach(a => { if (a.dataset.route === navName) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   // Three panes only while reading a text or (on demand) inside a PDF book; elsewhere the full entry lives in the centre.
   const isReading = r.name === 'text' || r.name === 'book';
@@ -2333,7 +2335,7 @@ function renderStyleguide() {
       <div class="row h-row picked"><span class="row-ar" lang="ar">نَبَّأَ</span><span class="row-main">to inform, notify</span><span></span><span class="row-meta">Selected</span></div></div>`)}
     ${sec('Words in a passage', '', `<p class="passage sg-passage" lang="ar" dir="rtl"><span class="w">إِن</span> <span class="w">يَشَأْ</span> <span class="w on">يُذْهِبْكُمْ</span> <span class="w known">وَيَأْتِ</span> <span class="w sticky">بِخَلْقٍ</span> <span class="w">جَدِيدٍ</span></p><p class="sg-note">Selected, saved, and looked up often.</p>`)}
     ${sec('Empty, loading, error', '', `<div class="sg-trio">
-      <div class="state-empty"><div class="state-icon">${ICON.vocab}</div><h3>No saved words yet</h3><p>While you read, press <kbd>S</kbd> on a word to save it.</p><div class="state-actions"><button type="button" class="btn primary">Open a text</button></div></div>
+      <div class="state-empty"><div class="state-icon">${ICON.vocab}</div><h3>No saved words yet</h3><p>While you read, click a word, then press <kbd>S</kbd> to save it.</p><div class="state-actions"><button type="button" class="btn primary">Open a text</button></div></div>
       <div class="state-loading" aria-hidden="true"><span class="skel skel-lg"></span><span class="skel skel-md"></span><span class="skel skel-sm"></span></div>
       <div class="state-error-banner">${ICON.warn}<div class="err-body">Grammar help couldn’t run. Dictionary lookups still work.</div></div></div>`)}
     ${sec('Icons', 'One set, 20-point grid, 1.5-point line.', `<div class="sg-icons">${Object.entries(ICON).map(([k, v]) => `<span>${v}${k}</span>`).join('')}</div>`)}
@@ -2391,7 +2393,7 @@ function renderDesk() {
   const today = [
     cards.length ? `<a class="row today" href="#/review">${ICON.review}<span class="row-main">${due ? `${plural(due, 'card')} to review` : 'Reviews are done for now'}</span>${due ? '<span class="btn sm">Review</span>' : `<span class="row-meta">${plural(cards.length, 'saved word')}</span>`}</a>` : '',
     toLearn ? `<a class="row today has-mid" href="#/learn">${ICON.learn}<span class="row-main">${toLearn === 1 ? '1 root or form to practise' : `${toLearn} roots and forms to practise`}</span>${weekly.on ? `<span class="row-meta">${weekly.met ? 'Weekly goal met' : `${weekly.done} of ${weekly.size} sessions this week`}</span>` : '<span></span>'}<span class="btn sm">Practise</span></a>` : '',
-    known ? `<a class="row today" href="#/learn">${ICON.text}<span class="row-main">You know about ${known.pct}% of ${known.label && !/^book:/.test(known.key) ? `<bdi${isAr(known.label) ? ' class="ar" lang="ar"' : ''}>${esc(known.label)}</bdi>` : 'your next page'}. Reading feels easy at 98%.</span><span class="row-meta">See what to learn${ICON.next}</span></a>` : '',
+    known ? `<a class="row today" href="#/learn">${ICON.learn}<span class="row-main">You know about ${known.pct}% of ${known.label && !/^book:/.test(known.key) ? `<bdi${isAr(known.label) ? ' class="ar" lang="ar"' : ''}>${esc(known.label)}</bdi>` : 'your next page'}. Reading feels easy at 98%.</span><span class="row-meta">See what to learn${ICON.next}</span></a>` : '',
   ].filter(Boolean).join('');
 
   const savedGloss = new Map(cards.flatMap(c => [[norm(c.w), c.gloss], [norm(c.head), c.gloss]]));
@@ -3274,7 +3276,7 @@ function folderCardHtml(f, T, cards, depth = 0) {
   const enc = encodeURIComponent(f.id);
   const ar = isAr(f.name);
   return `<div class="row folder-row" data-go="#/vocab/${enc}" role="link" tabindex="0" style="--depth:${depth}">
-    ${ICON.folder}
+    ${f.id === INBOX ? ICON.tray : ICON.folder}
     <span class="${ar ? 'row-ar" lang="ar' : 'row-main'}" dir="auto">${esc(f.name)}${nested ? `<span class="times">with ${plural(T.rows.filter(r => T.parent(r.f) === f.id).length, 'folder')} inside</span>` : ''}</span>
     <span class="row-meta" title="Known means you remembered it at least twice${nested ? '. Includes the folders inside' : ''}">${own.total ? `${own.mastered} of ${own.total} known` : st.total ? '' : 'Empty'}</span>
     <span class="folder-known">${own.total ? `<span class="track" aria-hidden="true"><i style="width:${Math.round((own.mastered / own.total) * 100)}%"></i></span>` : ''}</span>
@@ -3284,6 +3286,12 @@ function folderCardHtml(f, T, cards, depth = 0) {
 }
 
 // A few words either side of the one you saved, so it stays in sight on a single line.
+// A verse bracket whose other half was cut away only looks broken.
+const wholeVerses = t => {
+  if (t.lastIndexOf('﴿') > t.lastIndexOf('﴾')) t = t.replace(/﴿(?=[^﴿]*$)/, '');
+  if (t.includes('﴾') && (t.indexOf('﴿') < 0 || t.indexOf('﴾') < t.indexOf('﴿'))) t = t.replace('﴾', '');
+  return t;
+};
 const ctxFull = new WeakMap();
 let ctxInk = null;
 function fitSentences() {
@@ -3299,10 +3307,7 @@ function fitSentences() {
     const line = (from, to) => {
       let t = words.slice(from, to).join(' ');
       if (to < words.length) t = t.replace(/[\s،؛:.]+$/, '');
-      // A verse bracket whose other half was cut away only looks broken.
-      if (t.lastIndexOf('﴿') > t.lastIndexOf('﴾')) t = t.replace(/﴿(?=[^﴿]*$)/, '');
-      if (t.includes('﴾') && (t.indexOf('﴿') < 0 || t.indexOf('﴾') < t.indexOf('﴿'))) t = t.replace('﴾', '');
-      return `${from ? '… ' : ''}${t.trim()}${to < words.length ? '…' : ''}`;
+      return `${from ? '… ' : ''}${wholeVerses(t).trim()}${to < words.length ? '…' : ''}`;
     };
     const fits = (from, to) => wide(line(from, to)) <= room[n];
     let from = 0, to = words.length;
@@ -3325,7 +3330,7 @@ function cardListHtml(list, T, { showFolder = false, select = false } = {}) {
       <span class="row-ar" lang="ar">${esc(c.head)}</span>
       <span class="v-main"><span class="v-gloss">${mixAr(c.gloss || 'No meaning saved')}</span>${from ? `<span class="v-ctx" lang="ar">${markWord(from.text, from.w)}</span>` : ''}</span>
       <span class="row-meta">${showFolder ? `${esc(pathName(T.of(c), T))}` : c.root ? `<span class="ar" lang="ar">${esc(c.root)}</span>` : ''}</span>
-      <span class="tag ${st.k === 'due' || st.k === 'new' ? 'due' : ''}">${esc(st.label)}</span>
+      <span class="tag ${st.k === 'due' || st.k === 'new' ? 'due' : ''}"${st.k === 'later' ? ` title="Next review ${esc(st.label)}"` : ''}>${esc(st.label)}</span>
       ${select ? '' : `<span class="row-acts"><button type="button" class="icon-btn sm danger" data-act="del-card" data-id="${esc(c.id)}" title="Delete" aria-label="Delete ${esc(c.head)}">${ICON.trash}</button></span>`}
     </div>`;
   }).join('')}</div>`;
@@ -3352,7 +3357,7 @@ function renderFolders() {
   const rows = T.rows.filter(({ f }) => f.id !== INBOX || inInbox || T.rows.length === 1);
   const hits = q ? cards.filter(c => matchCard(c, q)) : [];
   if (!cards.length && rows.length <= 1 && !vocabUi.newFolder) {
-    view.innerHTML = `<div class="col">${pageHead('Vocabulary')}${emptyState(ICON.vocab, 'No saved words yet', `${db.texts.length ? 'While you read,' : 'Add a text, then'} press <kbd>S</kbd> on a word to save it with its sentence. Saved words come back as review cards.`, readBtn())}
+    view.innerHTML = `<div class="col">${pageHead('Vocabulary')}${emptyState(ICON.vocab, 'No saved words yet', `${db.texts.length ? 'While you read, click' : 'Add a text, click'} a word, then press <kbd>S</kbd> to save it with its sentence. Saved words come back as review cards.`, readBtn())}
       <p class="state-aside">Already saving words on the Qamus website? <button type="button" class="link" data-act="open-settings" data-tab="data">Sync them</button></p></div>`;
     return;
   }
@@ -3399,7 +3404,7 @@ function renderFolder(id) {
     ${direct.length ? `${subs.length ? '<h3 class="sec-title sub-title">In this folder</h3>' : ''}
       ${direct.length > 8 || q ? `<div class="toolbar">${searchHtml('v-filter', 'Search this folder', vocabUi.filter)}</div>` : ''}
       ${shown.length ? cardListHtml(shown, T, { select: vocabUi.select }) : `<p class="none">Nothing here matches “${esc(q)}”.</p>`}`
-      : subs.length ? '' : emptyState(ICON.folder, id === INBOX ? 'Your inbox is empty' : 'No words in here yet', `${id === INBOX ? 'New words wait here until you move them to a folder.<br>' : ''}${db.texts.length ? 'While you read,' : 'Add a text, then'} press <kbd>S</kbd> on a word to save it. ${id === INBOX ? '' : all.length ? 'Or select words in another folder and move them here.' : 'Then move it here.'}`,
+      : subs.length ? '' : emptyState(id === INBOX ? ICON.tray : ICON.folder, id === INBOX ? 'Your inbox is empty' : 'No words in here yet', `${id === INBOX ? 'New words wait here until you move them to a folder.<br>' : ''}${db.texts.length ? 'While you read, click' : 'Add a text, click'} a word, then press <kbd>S</kbd> to save it. ${id === INBOX ? '' : all.length ? 'Or select words in another folder and move them here.' : 'Then move it here.'}`,
         readBtn())}
     ${vocabUi.select ? `<div class="select-dock" role="toolbar" aria-label="Selected words">
       <span class="sd-count">${n ? `${plural(n, 'word')} selected` : 'Click words to select, shift-click for a range'}</span>
@@ -3429,7 +3434,7 @@ function cardFaceHtml(card, flipped) {
   const sameHead = norm(card.head) === norm(card.w);
   const ctx = card.ctx ? { text: card.ctx, w: card.w } : sentenceFor(card);
   return `<div class="card" data-act="flip">
-      <p class="c-word" lang="ar">${esc(card.w || card.head)}</p>
+      <p class="c-word" lang="ar">${esc(openPair(card.w || card.head))}</p>
       ${ctx ? `<p class="c-ctx" lang="ar">${markWord(tidySentence(ctx.text), ctx.w)}</p>` : ''}
       <div class="c-back${flipped ? ' shown' : ''}" aria-live="polite" ${flipped ? '' : 'aria-hidden="true"'}>
         <p class="c-gloss">${mixAr(card.gloss || 'No meaning saved')}</p>
@@ -3632,6 +3637,7 @@ function finishLearnItem() {
 }
 
 // One answer button for every quiz. Once answered, the right one and your pick stay marked.
+const openPair = w => String(w).replace(/^([يتنب]ُ)(?=[يتنبث]َ)/, '$1ـ'); // damma then fatha on two short letters print on top of each other
 const clearOfKaf = t => String(t).replace(/([بتثنيئسشصضطظعغفقلمهحجخ][\u064B-\u0652]+)(?=ك)/g, '$1ــ'); // a short join, so the kaf's stroke doesn't cover the vowel you are asked about
 const choiceBtn = (i, label, attrs, { ar = false, state: st = '', off = false } = {}) =>
   `<button type="button" class="choice${st ? ' ' + st : ''}" ${attrs} ${off ? 'disabled' : ''}><kbd>${i + 1}</kbd><span${ar ? ' class="ar" lang="ar"' : ''}>${esc(ar ? clearOfKaf(label) : label)}</span>${st === 'right' ? ICON.check : st === 'wrong' ? ICON.close : ''}</button>`;
@@ -3668,7 +3674,7 @@ function decodeBody(it) {
     <p class="d-sub">${[it.translit ? `<span>${esc(it.translit)}</span>` : '', finished ? '' : `<span>${it.kind === 'verb' ? 'Verb' : 'Noun or adjective'}</span>`, it.inTexts ? '<span>In your texts</span>' : ''].filter(Boolean).join('')}</p>
     <ol class="dc-steps">
       ${part('root', 'Root', it.stage !== 'solo' || ans.root !== undefined, `${arSpan(it.letters)}${core ? `<span class="muted">${mixAr(clip(core, 140).replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase()).replace(/\.$/, ''))}</span>` : ''}`, 'What is its root?')}
-      ${part('pattern', 'Pattern', it.stage === 'worked' || ans.pattern !== undefined, `${arSpan(it.pattern.wazn)}<span class="muted">Often ${esc(it.pattern.tendency)}</span>`, 'Which pattern is it built on?')}
+      ${part('pattern', 'Pattern', it.stage === 'worked' || ans.pattern !== undefined, `${arSpan(it.pattern.wazn)}<span class="muted">often ${esc(it.pattern.tendency)}</span>`, 'Which pattern is it built on?')}
       ${part('meaning', 'Meaning', finished, `<strong class="dc-mean">${esc(it.gloss)}</strong>`, 'So what does it mean?')}
     </ol>
     ${finished ? `<div class="d-after">
@@ -3706,7 +3712,7 @@ function readBody(it) {
     ${revealed ? `<div class="d-after"><p><strong>${esc(it.gloss || it.word)}</strong></p>
       <p class="d-sub"><span class="ar" lang="ar">${esc(it.word)}</span><span>root ${arSpan(it.letters)}</span><span>pattern ${arSpan(it.pattern.wazn)}, ${esc(it.pattern.tendency)}</span></p></div>`
     : `<p class="d-note">You just practised ${arSpan(it.pattern.wazn)}. Read the sentence and work out the marked word.</p>`}`,
-  foot: revealed ? '<button type="button" class="btn primary lg" data-act="read-done">Continue <kbd aria-label="Return">${ICON.ret}</kbd></button>' : '<button type="button" class="btn primary lg" data-act="read-reveal">Show meaning <kbd aria-label="Return">${ICON.ret}</kbd></button>' };
+  foot: revealed ? `<button type="button" class="btn primary lg" data-act="read-done">Continue <kbd aria-label="Return">${ICON.ret}</kbd></button>` : `<button type="button" class="btn primary lg" data-act="read-reveal">Show meaning <kbd aria-label="Return">${ICON.ret}</kbd></button>` };
 }
 
 function rootBody(it) {
@@ -3742,8 +3748,8 @@ function formBody(it) {
       ${pickList(q.choices, q.correct)}` : ''}
     ${!q || revealed ? `<div class="d-after">${probe && !lastSub ? '' : explain}${probe && lastSub ? probeResultHtml(it) : ''}</div>`
       : `<p class="d-note">${probe ? 'You know this word’s root. Get these right and the form stops counting as a weak spot.' : esc(it.evidence)}${it.questions.length > 1 ? ` Example ${learnSession.subIdx + 1} of ${it.questions.length}.` : ''}</p>`}`,
-  foot: q && !revealed ? unsureBtn : q && !lastSub ? '<button type="button" class="btn primary lg" data-act="drill-next-q">Next example <kbd aria-label="Return">${ICON.ret}</kbd></button>'
-    : probe ? '<button type="button" class="btn primary lg" data-act="probe-done">Continue <kbd aria-label="Return">${ICON.ret}</kbd></button>' : gradeBarHtml(it.skillId, 'sarf', it.skillKey, !q || ok ? 3 : 1) };
+  foot: q && !revealed ? unsureBtn : q && !lastSub ? `<button type="button" class="btn primary lg" data-act="drill-next-q">Next example <kbd aria-label="Return">${ICON.ret}</kbd></button>`
+    : probe ? `<button type="button" class="btn primary lg" data-act="probe-done">Continue <kbd aria-label="Return">${ICON.ret}</kbd></button>` : gradeBarHtml(it.skillId, 'sarf', it.skillKey, !q || ok ? 3 : 1) };
 }
 
 function tashkilBody(it) {
@@ -3894,7 +3900,6 @@ function renderLearn() {
   const sec = (title, note, body, extra = '') => `<section class="sec"><div class="sec-head"><h3 class="sec-title">${title}</h3>${extra}</div>${note ? `<p class="sec-note">${note}</p>` : ''}<div class="list">${body}</div></section>`;
   // "he/it + trade" is how the analyser glues a word's parts together; the root's own meaning reads better than that.
   const eqGloss = d => cleanGloss((/ \+ /.test(d.gloss || '') && d.rootCore?.replace(/^[IVX]+ /, '')) || d.gloss || d.rootCore || '').replace(/\bo\.s\./g, 'oneself').replace(/…$|\.{3}$/, '');
-  const openPair = w => String(w).replace(/^([يتنب]ُ)(?=[يتنبث]َ)/, '$1ـ'); // damma then fatha on two short letters print on top of each other
   const eqRow = (d, tag, cls) => `<button type="button" class="row spot-row" data-q="${esc(d.headword || d.word)}" data-full="1">
       <span class="row-ar" lang="ar">${esc(openPair(d.word))}</span>
       <span class="row-main">${mixAr(eqGloss(d))}<span class="spot-ev">Root&ensp;${arSpan(d.rootLetters)}${d.form ? `<span class="spot-form">Form ${esc(d.form)}</span>` : ''}</span></span>
@@ -3906,9 +3911,9 @@ function renderLearn() {
   const oneWazn = feed.unlocks.length > 1 && feed.unlocks.every(u => u.wazn === feed.unlocks[0].wazn) ? feed.unlocks[0].wazn : '';
   const homework = [
     feed.missed.length ? sec('Words that caught you out', '', feed.missed.map(m => eqRow(m, `Missed the ${slip(m)}`, 'miss')).join(''), `<button type="button" class="btn sm" data-act="learn-missed">Practise ${feed.missed.length === 1 ? 'it' : 'these'}</button>`) : '',
-    decoded.length ? sec('Worked out while reading', '', decoded.map(d => eqRow(d, d.bypassed ? 'Skipped' : slip(d) ? `Missed the ${slip(d)}` : 'Got it', d.bypassed ? '' : slip(d) ? 'miss' : 'known')).join('')) : '',
+    decoded.length ? sec('From study mode', '', decoded.map(d => eqRow(d, d.bypassed ? 'Skipped' : slip(d) ? `Missed the ${slip(d)}` : 'Got it', d.bypassed ? '' : slip(d) ? 'miss' : 'known')).join('')) : '',
     feed.unlocks.length ? sec('Words you nearly know', `New words built from roots you already have${oneWazn ? `, all on the pattern ${arSpan(oneWazn)}` : ''}.`, feed.unlocks.map(u => `<button type="button" class="row spot-row" data-q="${esc(u.word)}" data-full="1">
-      <span class="row-ar" lang="ar">${esc(u.word)}</span><span class="row-main">${mixAr(u.gloss)}<span class="spot-ev">${u.knownSib ? `Same root as ${arSpan(u.knownSib)}` : `Root&ensp;${arSpan(u.letters)}`}</span></span>
+      <span class="row-ar" lang="ar">${esc(u.word)}</span><span class="row-main">${mixAr(u.gloss)}<span class="spot-ev">${u.knownSib ? `Same root as ${arSpan(clearOfKaf(u.knownSib))}` : `Root&ensp;${arSpan(u.letters)}`}</span></span>
       <span class="tag">${oneWazn ? '' : `Pattern ${arSpan(u.wazn)}`}${ICON.next}</span></button>`).join('')) : '',
   ].join('');
 
@@ -4022,10 +4027,10 @@ function fitWords(el) {
   let lo = 1, hi = words.length;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    el.textContent = `${words.slice(0, mid).join(' ')}…`;
+    el.textContent = `${wholeVerses(words.slice(0, mid).join(' '))}…`;
     if (over()) hi = mid - 1; else lo = mid;
   }
-  el.textContent = `${words.slice(0, lo).join(' ').replace(/[\s،؛:.]+$/, '')}…`;
+  el.textContent = `${wholeVerses(words.slice(0, lo).join(' ')).replace(/[\s،؛:.]+$/, '')}…`;
 }
 function textRowHtml(t, q) {
   const words = (t.body.match(WORD_RE) || []).length;
@@ -4395,8 +4400,9 @@ function updatePalette() {
   palItems = items;
   palSel = 0;
   let sec = '';
+  $('#palette-list').classList.toggle('has-tr', items.some(it => it.tr));
   $('#palette-list').innerHTML = items.map((it, i) => {
-    const s = it.sec || 'Dictionary', head = s !== sec && (sec = s) ? `<li class="p-head" role="presentation">${s}</li>` : '';
+    const s = it.sec || (items.some(x => x.tr) ? 'Hans Wehr' : 'Dictionary'), head = s !== sec && (sec = s) ? `<li class="p-head" role="presentation">${s}</li>` : '';
     const attrs = `role="option" id="pal-${i}" data-pi="${i}" aria-selected="${i === palSel}"`;
     return head + (it.type === 'cmd' || it.type === 'go'
       ? `<li class="is-cmd" ${attrs}><span class="p-icon">${it.icon}</span><span class="p-main"${it.type === 'go' && isAr(it.label) ? ' lang="ar"' : ''}>${esc(it.label)}</span>${it.key ? `<kbd>${it.key}</kbd>` : `<span class="p-k">${esc(it.when || '')}</span>`}</li>`
@@ -4511,7 +4517,7 @@ document.addEventListener('click', e => {
   if (menu && !menu.hidden && !t.closest('.menu-wrap')) closeMenu();
 
   const w = t.closest('.passage .w, .pdf-overlay .pdf-word');
-  if (w?.matches('.pdf-word') && $('.pdf-hint', view)) { $('.pdf-hint', view).remove(); try { localStorage.setItem('qamus.bookHint', '1'); } catch {} }
+  if (w?.matches('.pdf-word') && $('.pdf-hint:not(.gone)', view)) { $('.pdf-hint', view).classList.add('gone'); try { localStorage.setItem('qamus.bookHint', '1'); } catch {} }
   if (w) return selectToken(+w.dataset.i);
 
   const cl = t.closest('.answer.clamp .def');

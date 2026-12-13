@@ -88,11 +88,11 @@
 .gt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4) var(--sp-6); }
 .gt-sec h3 { font-size: var(--text-sm); font-weight: 400; color: var(--ink-3); margin-bottom: 1px; }
 .gt-sec p { line-height: var(--lh-read); }
-.gt-role-en { font-size: var(--text-md); font-weight: 600; }
+.gt-role-en { font-size: var(--text-base); font-weight: 600; line-height: var(--lh-read); }
 .gt-role[lang="ar"] { color: var(--ink-2); font-size: 20px; line-height: var(--ar-lh-row); text-align: left; }
 .gt-rels li { display: flex; align-items: baseline; gap: 10px; }
 .gt-rels li > .ar { font-size: 20px; line-height: 1.7; flex: none; }
-.gt-error { max-width: 64ch; display: grid; gap: var(--sp-3); }
+.gt-error { max-width: 92ch; display: grid; gap: var(--sp-3); }
 .gt-error summary { width: fit-content; display: flex; align-items: center; gap: 4px; list-style: none; color: var(--ink-3); font-size: var(--text-sm); border-radius: var(--r-xs); }
 .gt-error summary::-webkit-details-marker { display: none; }
 .gt-error summary svg { width: 12px; height: 12px; }
@@ -152,7 +152,7 @@
 
 /* ---------- Composer: a blank page, not a form ---------- */
 .composer { display: flex; flex-direction: column; min-height: 100%; padding-bottom: var(--sp-8); }
-#c-title { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: none; outline: none; padding: 0 0 var(--sp-2); font-size: var(--text-xl); font-weight: 600; line-height: 1.6; letter-spacing: -0.018em; }
+#c-title { width: 100%; border: 0; background: none; outline: none; padding: 0 0 var(--sp-2); font-size: var(--text-xl); font-weight: 600; line-height: 1.6; letter-spacing: -0.018em; }
 #c-title:placeholder-shown { font-size: var(--text-lg); font-weight: 400; letter-spacing: 0; }
 #c-title:lang(ar), #c-title:dir(rtl) { font-family: var(--ar); font-weight: 400; letter-spacing: 0; }
 #c-body { flex: 1; width: 100%; min-height: 46vh; margin-top: var(--sp-4); padding: 0; border: 0; background: none; outline: none; resize: none; overflow: hidden; font-family: var(--ar); font-size: var(--ar-read); line-height: var(--ar-lh); }
@@ -184,3 +184,14 @@
 .pdf-hint { position: absolute; left: 0; right: 0; top: 3px; text-align: center; pointer-events: none; font-size: var(--text-sm); color: var(--ink-3); }
 .focus-mode .pdf-hint { display: none; }
 .pdf-foot-bar .legend:empty { display: none; }
+
+.composer.blank #c-title { padding: 9px var(--sp-5); border-radius: var(--r-md); background: var(--fill-1); line-height: 1.5; }
+.composer.blank #c-title:focus { box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.composer.blank .paste { margin-top: var(--sp-3); }
+.pdf-stage:has(> .pdf-hint:not(.gone)) { padding-top: 44px; }
+.pdf-hint { top: 12px; }
+.pdf-hint.gone { visibility: hidden; }
+.pdf-stage:has(> .pdf-hint.gone) { padding-top: 44px; } /* the page must not jump as you click it; it settles on the next turn */
+.gt-note b.off { font-weight: 400; color: var(--ink-2); }
+.gt-error > p + p { margin-top: calc(-1 * var(--sp-2)); color: var(--ink-2); }
+.gt-bar { padding-right: 17px; }
