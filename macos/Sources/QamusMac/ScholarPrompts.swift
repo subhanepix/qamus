@@ -200,6 +200,7 @@ enum ScholarPrompts {
         - vocalized: target word only. vocalizedClause: <=18 words.
 
         ORTHOGRAPHY & VOICE: Keep printed letters and harakat on the target verbatim (ى stays ى; never alter printed passive ُ…ِ or prefixed فَ/وَ). Printed harakat outrank unvoweled defaults and CAMeL. Unvoweled verbs are ACTIVE unless syntax or sense require passive (incl. hollow, geminate, impersonal passives); active verbs get active glosses.
+        OCR MISREADS: Only if the target token is clearly NOT a valid Arabic word in context (1–2 misdotted/garbled OCR letters from a scan, e.g. يُنبثك for يُنَبِّئُكَ or يُذمِبْكُم for يُذْهِبْكُمْ, with no valid Buckwalter parse), analyze the intended word in context, put its corrected vocalized form in vocalized and its root in root, and briefly note the OCR typo in uncertaintyNote. Never alter valid Arabic words or printed harakat on real words.
 
         IʿRĀB:
         - Passive verb: promoted subject = نائب فاعل, never مفعول به. Doubly-transitive passive (أعطى/آتى/كسا/منح): nominative recipient = نائب فاعل; second noun/pronoun = مفعول به ثانٍ.

@@ -9,6 +9,13 @@
       "url": "http://127.0.0.1:8000"
     },
     {
+      "name": "site-learn",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["tests/serve.js", "8010"],
+      "port": 8010,
+      "url": "http://127.0.0.1:8010"
+    },
+    {
       "name": "worker",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "worker", "run", "dev", "--", "--port", "8787"],

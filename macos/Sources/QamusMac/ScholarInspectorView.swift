@@ -48,11 +48,10 @@ struct ScholarInspectorView: View {
         }
         .background {
             ZStack(alignment: .leading) {
-                VisualEffectSurface(material: .sidebar, blendingMode: .withinWindow)
-                theme.panelTint.opacity(0.55)
+                Rectangle().fill(theme.card())
                 Rectangle()
-                    .fill(theme.stroke(0.12))
-                    .frame(width: 0.5)
+                    .fill(theme.stroke(0.14))
+                    .frame(width: 1)
             }
             .ignoresSafeArea()
         }

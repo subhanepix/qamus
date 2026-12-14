@@ -42,12 +42,7 @@ struct ScanDockView: View {
 
             dockBody
         }
-        .background {
-            ZStack {
-                VisualEffectSurface(material: .contentBackground, blendingMode: .withinWindow)
-                theme.panelTint.opacity(0.5)
-            }
-        }
+        .background(theme.card())
         .overlay(
             RoundedRectangle(cornerRadius: 0)
                 .stroke(isDropTargeted ? theme.accent : Color.clear, lineWidth: 2)

@@ -5,7 +5,7 @@ import {
   initEngine, onEngineUpdate, state, resolveQuery, suggestions, glossFor, loadHw,
   uniqParses, rootLabel, stripHead, defHtml, arHtml, esc, plain, norm, isAr,
   laneKey, loadLaneEntries, arKeysFor, arShard, arHead, AR_IDS, AR_DICTS, VERB_PATTERNS,
-  searchEnglish, shortGloss, hasTashkeel, nearestMatches,
+  searchEnglish, shortGloss, hasTashkeel, nearestMatches, hwHave,
 } from '../engine.js';
 import {
   getScaffoldMode, setScaffoldMode,
@@ -15,6 +15,10 @@ import {
   attachNativeStore, markGateSeen, markProperNoun, isProperWord,
   recordEncounter, enrichEncounter, setEncounterTrip, getEncounter, flagEncounter,
   scheduleSkill, previewSkillInterval, rankWeakSpots, buildLearnSession, learnDueCount, compactRoot,
+  getStudyMode, setStudyMode, getWeeklyGoal, setWeeklyGoal, setCardsProvider, isRootKnown,
+  recordProbeResult, gradeDecode, learnRootIds, recordPageRead, estimateCoverage, previewNewRoots,
+  logCoverage, coverageTrend, noteFluentPage, takeMilestoneNote, recordSessionDone, weeklyProgress, learnDb,
+  persistLearn, hwGloss,
 } from './learn.js';
 import { ROOT_TYPE_META } from './sarf.js';
 
@@ -40,6 +44,8 @@ const SYNC_URL = lsGet('qamus.syncUrl') ?? 'https://qamus-sync.subhansajid360.wo
 const INBOX = 'f_inbox';
 const VALID_SOURCES = new Set(['hw', 'wikt', 'lane', 'lexicon', 'mufradat', 'mukhtar', 'custom']);
 const clip = (s, max = 2048) => String(s || '').trim().slice(0, max);
+// Learn's coverage estimate for your next page (filled in by refreshCoverage).
+let coverageState = { key: '', loading: false, pct: null, label: '', preview: [], at: 0 };
 
 // Desk-only state (reading texts & Desk appearance) stays in localStorage;
 // vocabulary cards, folders, SRS reviews, and lookup history live in shared QamusStore + QamusSync.
@@ -117,6 +123,7 @@ function targetSaveFolder() {
   const saved = lsGet('qamus.lastFolder');
   return saved && liveFolders().some(f => f.id === saved) ? saved : INBOX;
 }
+setCardsProvider(() => liveCards());
 function liveCards() {
   if (!Store) return db.cards || [];
   const revs = Store.doc.reviews || {};
@@ -346,21 +353,36 @@ function toast(msg, action) {
 }
 
 const ICON = {
-  save: '<svg viewBox="0 0 20 20"><path d="M5.5 3h9a.5.5 0 0 1 .5.5v13.3a.3.3 0 0 1-.47.25L10 14l-4.53 3.05a.3.3 0 0 1-.47-.25V3.5a.5.5 0 0 1 .5-.5z"/></svg>',
-  expand: '<svg viewBox="0 0 20 20"><path d="M11.5 3.5h5v5M8.5 16.5h-5v-5M16.5 3.5 11 9M3.5 16.5 9 11"/></svg>',
-  copy: '<svg viewBox="0 0 20 20"><rect x="7" y="7" width="9.5" height="9.5" rx="1.5"/><path d="M13 7V4.5A1.5 1.5 0 0 0 11.5 3h-7A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13H7"/></svg>',
-  plus: '<svg viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></svg>',
-  text: '<svg viewBox="0 0 20 20"><path d="M5 3.5h7l3 3v10H5z"/><path d="M8 9.5h5M8 12.5h5"/></svg>',
-  review: '<svg viewBox="0 0 20 20"><rect x="3.5" y="5" width="13" height="10" rx="1.5"/><path d="M6.5 3h7"/></svg>',
+  save: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 3h9a.5.5 0 0 1 .5.5v13.3a.3.3 0 0 1-.47.25L10 14l-4.53 3.05a.3.3 0 0 1-.47-.25V3.5a.5.5 0 0 1 .5-.5z"/></svg>',
+  expand: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11.5 3.5h5v5M8.5 16.5h-5v-5M16.5 3.5 11 9M3.5 16.5 9 11"/></svg>',
+  copy: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9.5" height="9.5" rx="1.5"/><path d="M13 7V4.5A1.5 1.5 0 0 0 11.5 3h-7A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13H7"/></svg>',
+  plus: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>',
+  text: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.5h7l3 3v10H5z"/><path d="M8 9.5h5M8 12.5h5"/></svg>',
+  book: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 4.5A2 2 0 0 1 6.5 3H16v13.5H6.5a2 2 0 0 0-2 1.5z"/><path d="M4.5 16a2 2 0 0 1 2-1.5H16"/></svg>',
+  review: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="5" width="13" height="10" rx="1.5"/><path d="M6.5 3h7"/></svg>',
+  learn: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5 17 7l-7 3.5L3 7z"/><path d="M5.5 8.5v4.5c0 1.4 2 2.5 4.5 2.5s4.5-1.1 4.5-2.5V8.5"/></svg>',
   vocab: ICON_VOCAB(),
-  moon: '<svg viewBox="0 0 20 20"><path d="M15.5 12.5A6 6 0 0 1 7.5 4.5a6 6 0 1 0 8 8z"/></svg>',
-  search: '<svg viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>',
-  trash: '<svg viewBox="0 0 20 20"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.7 10h6.6L14 6"/></svg>',
-  back: '<svg viewBox="0 0 20 20"><path d="M12 4.5 6.5 10l5.5 5.5"/></svg>',
-  next: '<svg viewBox="0 0 20 20"><path d="M8 4.5 13.5 10 8 15.5"/></svg>',
-  download: '<svg viewBox="0 0 20 20"><path d="M10 3.5v9M6.5 9 10 12.5 13.5 9M4 16h12"/></svg>',
-  edit: '<svg viewBox="0 0 20 20"><path d="M12.5 4.5l3 3L8 15H5v-3z"/></svg>',
-  folder: '<svg viewBox="0 0 20 20"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H8l1.5 1.5h6A1.5 1.5 0 0 1 17 8v6.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5z"/></svg>',
+  history: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.5"/></svg>',
+  moon: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 12.5A6 6 0 0 1 7.5 4.5a6 6 0 1 0 8 8z"/></svg>',
+  search: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>',
+  trash: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.7 10h6.6L14 6"/></svg>',
+  back: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4.5 6.5 10l5.5 5.5"/></svg>',
+  next: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4.5 13.5 10 8 15.5"/></svg>',
+  download: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v9M6.5 9 10 12.5 13.5 9M4 16h12"/></svg>',
+  edit: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5l3 3L8 15H5v-3z"/></svg>',
+  folder: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H8l1.5 1.5h6A1.5 1.5 0 0 1 17 8v6.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5z"/></svg>',
+  sparkle: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 11.7 7.3 16.5 9 11.7 10.7 10 15.5 8.3 10.7 3.5 9 8.3 7.3z"/><path d="M15.5 13.5v3M14 15h3"/></svg>',
+  check: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5 8.2 14.2 15.5 6.5"/></svg>',
+  warn: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5 17.2 16H2.8z"/><path d="M10 8.5v3.5"/><circle cx="10" cy="14" r=".6" fill="currentColor" stroke="none"/></svg>',
+  close: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/></svg>',
+  chevUp: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 12.5 10 8l4.5 4.5"/></svg>',
+  chevDown: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 7.5 10 12l4.5-4.5"/></svg>',
+  refresh: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 8A6 6 0 0 0 4.8 6.5M4.5 4v3h3M4.5 12A6 6 0 0 0 15.2 13.5M15.5 16v-3h-3"/></svg>',
+  zoomIn: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M9 6.5v5M6.5 9h5M13 13l4 4"/></svg>',
+  zoomOut: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M6.5 9h5M13 13l4 4"/></svg>',
+  toc: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13M3.5 10h9M3.5 14.5h11"/></svg>',
+  filter: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.5"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2"/></svg>',
+  settings: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.5"/><path d="M10 2.5v2m0 11v2m7.5-7.5h-2m-11 0h-2m12.8-5.3-1.4 1.4m-7.8 7.8-1.4 1.4m10.6 0-1.4-1.4M6.1 6.1 4.7 4.7"/></svg>',
 };
 function ICON_VOCAB() { return '<svg viewBox="0 0 20 20"><path d="M5.5 3h9a.5.5 0 0 1 .5.5v13.3a.3.3 0 0 1-.47.25L10 14l-4.53 3.05a.3.3 0 0 1-.47-.25V3.5a.5.5 0 0 1 .5-.5z"/></svg>'; }
 
@@ -384,6 +406,32 @@ function applySettings() {
   $$('#settings .seg[data-learn-setting="scaffold"] button').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.v === scMode));
   });
+  const study = getStudyMode();
+  $$('#settings .seg[data-learn-setting="study"] button').forEach(b => {
+    b.setAttribute('aria-pressed', String((b.dataset.v === 'on') === study));
+  });
+  const goal = getWeeklyGoal();
+  $$('#settings .seg[data-learn-setting="goal"] button').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.v === 'off' ? !goal.on : goal.on && +b.dataset.v === goal.size));
+  });
+  const st = $('#study-toggle');
+  if (st) {
+    st.setAttribute('aria-pressed', String(study));
+    st.classList.toggle('on', study);
+  }
+}
+
+function toggleStudyMode() {
+  const on = !getStudyMode();
+  setStudyMode(on);
+  applySettings();
+  // The word on screen switches too: back to its root in study mode, fully open without.
+  if (cur?.model && cur.encounterId && !cur.scaffold?.gated) {
+    cur.studyStep = on ? 1 : 0;
+    renderInspector();
+    renderGrammarTray();
+  }
+  toast(on ? 'Study mode on: root → form → meaning' : 'Study mode off');
 }
 
 function toggleFocus() {
@@ -408,6 +456,13 @@ onEngineUpdate(stage => {
   el.lastElementChild.textContent = STAGE_LABEL[stage] || stage;
   // A lookup made before Wiktionary arrived may be missing entries: refresh it quietly.
   if (stage === 'full' && cur?.stage && cur.stage !== 'full') lookup(cur.q, cur.ctx, { quiet: true, keepStack: true });
+  // Learn needs Hans Wehr (decode words) and morphology (coverage): redraw it once each arrives.
+  // Stages can be skipped (cached data jumps straight ahead), so redraw on any stage past the index.
+  if (atLeast('hw') && !learnSession) {
+    const rn = route().name;
+    if (rn === 'learn') renderLearn();
+    else if (rn === 'desk' && atLeast('morph')) refreshCoverage(true);
+  }
 });
 
 // ---------- Lookup model ----------
@@ -698,6 +753,62 @@ function pageUniqueWords() {
   return new Set(tokens.map(t => norm(t.w)).filter(Boolean)).size;
 }
 
+// Reading a page past without clicking a word is what makes it "known" for the coverage estimate.
+let pageRead = null;
+function flushPageRead() {
+  if (!pageRead) return;
+  const { key, words, openedAt, pct, title } = pageRead;
+  pageRead = null;
+  const counted = recordPageRead({ pageKey: key, words, tapped: pageTapped(key), dwellMs: Date.now() - openedAt });
+  if (counted && pct >= 98) noteFluentPage({ pageKey: key, title, pct });
+}
+
+function startPageRead() {
+  const key = curPageKey();
+  if (!key || !tokens.length || pageRead?.key === key) return;
+  flushPageRead();
+  const words = [...new Set(tokens.map(t => norm(t.w)).filter(Boolean))];
+  const pct = state.M ? estimateCoverage(words).pct : null;
+  const title = curText ? curText.title : (curBook ? `${curBook.book.title} · p.${curBook.page}` : '');
+  pageRead = { key, words, openedAt: Date.now(), pct, title };
+  learnDb.lastRead = { pageKey: key, at: Date.now() };
+  persistLearn();
+  const el = $('#page-cov-stat');
+  if (el && pct != null) {
+    el.hidden = false;
+    el.textContent = `≈${pct}% known`;
+    el.title = 'Estimated share of this page’s words you can read on your own (goal 98%)';
+  }
+  if (curBook) renderNextPagePreview();
+}
+window.addEventListener('pagehide', flushPageRead);
+
+// Under a book page: the few new roots waiting on the next one.
+let nextPreviewKey = '';
+function renderNextPagePreview() {
+  const book = curBook;
+  if (!book || book.page >= book.book.pageCount) return;
+  const key = `${book.book.id}:${book.page + 1}`;
+  if (nextPreviewKey === key) return;
+  nextPreviewKey = key;
+  fetch(`/api/books/${encodeURIComponent(book.book.id)}/page/${book.page + 1}/overlay`)
+    .then(r => (r.ok ? r.json() : null))
+    .then(ov => {
+      if (!ov || curBook !== book) return;
+      const words = (ov.tokens || []).map(t => t.w);
+      if (words.length < 8) return;
+      const { pct } = estimateCoverage(words);
+      const roots = previewNewRoots(words, { texts: db.texts || [], n: 3 });
+      const mount = $('#next-preview-mount');
+      if (!mount || !roots.length) return;
+      mount.innerHTML = `<div class="next-preview">
+        <span class="np-lbl">Next page ≈${pct}% · new roots</span>
+        ${roots.map(r => `<button type="button" class="np-root" data-q="${esc(r.letters)}" title="${esc(r.hint || '')}"><span class="ar" lang="ar">${esc(r.letters)}</span></button>`).join('')}
+      </div>`;
+    })
+    .catch(() => {});
+}
+
 function updatePageIndependenceUI(tappedNorm = '') {
   if (!tokens.length) return;
   const pageKey = curPageKey();
@@ -853,10 +964,11 @@ async function lookup(q, ctx = {}, opts = {}) {
     updateLearnBadge();
   }
 
+  const studyStep = opts.quiet ? (cur?.studyStep || 0) : (encounterId && getStudyMode() && !scaffold?.gated ? 1 : 0);
   cur = {
     q, ctx, model, stage: state.readyStage, loading: false,
-    analysis: opts.quiet ? cur?.analysis : null,
-    profile, rootFamily, scaffold, encounterId,
+    analysis: (opts.quiet || (cur?.ctx?.word && norm(cur.ctx.word) === norm(q) && cur.ctx?.sentence === ctx?.sentence)) ? cur?.analysis : null,
+    profile, rootFamily, scaffold, encounterId, studyStep,
   };
   renderInspector();
   if (route().name === 'entry' && route().arg === q) renderEntry(q);
@@ -1125,8 +1237,14 @@ function renderInspector() {
     return;
   }
   if (cur.loading) {
-    insp.innerHTML = `<div class="hw-head"><h2 class="hw-word" lang="ar">${esc(cur.q)}</h2></div>
-      <p class="muted">${atLeast('morph') ? 'Looking up…' : 'Loading lexicons…'}</p>`;
+    insp.innerHTML = `<div class="hw-hero-card">
+      <div class="hw-head"><h2 class="hw-word" lang="ar">${esc(cur.q)}</h2></div>
+    </div>
+    <div class="state-loading" aria-busy="true" aria-label="${atLeast('morph') ? 'Looking up word' : 'Loading lexicons'}">
+      <span class="skel skel-lg"></span>
+      <span class="skel skel-md"></span>
+      <span class="skel skel-sm"></span>
+    </div>`;
     return;
   }
   insp.innerHTML = entryHtml(cur.model, { full: false });
@@ -1167,10 +1285,10 @@ function renderGrammarTray() {
   grammarTray.classList.toggle('collapsed', trayCollapsed);
   const a = cur?.analysis;
   const word = ctx.word || cur?.q || '';
-  const chev = trayCollapsed ? '▴' : '▾';
+  const chev = trayCollapsed ? ICON.chevUp : ICON.chevDown;
 
   // Respect the anti-crutch Recall Gate: don't spoil the English answer in the bottom Grammar tray while gated!
-  if (cur?.scaffold?.gated) {
+  if (cur?.scaffold?.gated || studyLayered()) {
     const readyLbl = a && typeof a === 'object' && !a.error && !a.partial
       ? 'Grammar ready · waiting for recall'
       : a === 'pending' || a?.partial
@@ -1195,7 +1313,7 @@ function renderGrammarTray() {
         <span class="gt-title">Grammar</span>
         <span class="gt-word" lang="ar">${esc(word)}</span>
         <span class="gt-pos muted">Finishing iʿrāb…</span>
-        <div class="gt-bar-right"><span class="muted" style="font-size:13px">${chev}</span></div>
+        <div class="gt-bar-right"><span class="gt-chev">${chev}</span></div>
       </div>
       ${trayCollapsed ? '' : `<div class="gt-body">
         ${a.clauseTranslation ? `<div class="gt-band">
@@ -1227,7 +1345,7 @@ function renderGrammarTray() {
         <span class="gt-title">Grammar in context</span>
         <span class="gt-word" lang="ar">${esc(word)}</span>
         <span class="gt-pos muted">Analyzing with local AI…</span>
-        <div class="gt-bar-right"><span class="muted" style="font-size:12px">${chev}</span></div>
+        <div class="gt-bar-right"><span class="gt-chev">${chev}</span></div>
       </div>
     </div>`;
     return;
@@ -1239,11 +1357,11 @@ function renderGrammarTray() {
         <span class="gt-title">Grammar in context</span>
         <span class="gt-word" lang="ar">${esc(word)}</span>
         <div class="gt-bar-right">
-          <button type="button" class="btn sm" data-act="analyze">Retry</button>
-          <span class="muted" style="font-size:12px">${chev}</span>
+          <button type="button" class="btn sm" data-act="analyze">${ICON.refresh}<span>Retry</span></button>
+          <span class="gt-chev">${chev}</span>
         </div>
       </div>
-      ${trayCollapsed ? '' : `<div class="gt-body"><p class="gt-warn">Couldn’t analyze: ${esc(a.error)}</p></div>`}
+      ${trayCollapsed ? '' : `<div class="gt-body"><div class="state-error-banner">${ICON.warn}<span>Couldn’t analyze: ${esc(a.error)}</span></div></div>`}
     </div>`;
     return;
   }
@@ -1268,8 +1386,8 @@ function renderGrammarTray() {
         ${posLine ? `<span class="gt-pos">${posLine}</span>` : ''}
         ${analysisBadgeHtml(a)}
         <div class="gt-bar-right">
-          <button type="button" class="btn ghost sm" data-act="analyze" title="Re-analyze this word">Re-run</button>
-          <span class="muted" style="font-size:13px">${chev}</span>
+          <button type="button" class="btn ghost sm" data-act="analyze" title="Re-analyze this word">${ICON.refresh}<span>Re-run</span></button>
+          <span class="gt-chev">${chev}</span>
         </div>
       </div>
       ${trayCollapsed ? '' : `<div class="gt-body">
@@ -1294,7 +1412,7 @@ function renderGrammarTray() {
             </div>
           </div>
         </div>
-        ${a.camelAlternative ? `<p class="gt-warn">⚠ ${esc(a.camelAlternative)}</p>` : ''}
+        ${a.camelAlternative ? `<p class="gt-warn">${ICON.warn}<span>${esc(a.camelAlternative)}</span></p>` : ''}
         ${a.ambiguityNote ? `<p class="gt-note">${esc(a.ambiguityNote)}</p>` : ''}
       </div>`}
     </div>`;
@@ -1307,7 +1425,7 @@ function renderGrammarTray() {
       <span class="gt-word" lang="ar">${esc(word)}</span>
       <div class="gt-bar-right">
         ${native() ? `<button type="button" class="btn sm primary" data-act="analyze">Explain</button>` : ''}
-        <span class="muted" style="font-size:12px">${chev}</span>
+        <span class="gt-chev">${chev}</span>
       </div>
     </div>
   </div>`;
@@ -1346,6 +1464,9 @@ function entryHtml(m, { full }) {
   const rf = cur?.model === m ? cur?.rootFamily : null;
   const scaf = !full && cur?.model === m ? cur?.scaffold : null;
   const isGated = !!scaf?.gated;
+  // Study mode: root first, then the form, then the meaning. How far you open it says what tripped you.
+  const studyStep = !full && !isGated && cur?.model === m ? (cur?.studyStep || 0) : 0;
+  const layered = studyStep > 0 && studyStep < 3;
 
   if (asWritten) pills.push(`<span class="pill">as written <span class="ar">${esc(asWritten)}</span></span>`);
   for (const r of m.roots) pills.push(`<button type="button" class="pill accent" data-q="${esc(r.letters)}" title="Open root">root <span class="ar">${esc(r.letters)}</span></button>`);
@@ -1363,24 +1484,26 @@ function entryHtml(m, { full }) {
     </div>
     <div class="hw-actions">
       ${primaryTarget ? `<button type="button" class="btn sm${primarySaved ? ' saved on' : ''}" data-act="save-primary" title="${esc(primaryTip)}">${ICON.save}<span class="lbl">${primarySaved ? 'Saved' : 'Save'}</span></button>` : ''}
-      ${!full ? `<button type="button" class="btn sm ghost" data-act="open-entry" title="Open full entry (↵)" aria-label="Open full entry">${ICON.expand}</button>` : `<button type="button" class="btn sm ghost" data-copy="${esc(m.word)}" title="Copy">${ICON.copy}</button>`}
+      ${!full ? `<button type="button" class="btn sm ghost" data-act="open-entry" title="Open full entry (↵)" aria-label="Open full entry">${ICON.expand}</button>${route().name === 'book' ? `<button type="button" class="btn sm ghost" data-act="close-inspector" title="Close inspector (Esc)" aria-label="Close inspector">${ICON.close}</button>` : ''}` : `<button type="button" class="btn sm ghost" data-copy="${esc(m.word)}" title="Copy">${ICON.copy}</button>`}
     </div>
   </div>${pills.length ? `<div class="hw-meta">${pills.join('')}</div>` : ''}`;
 
   let parseDockHtml = '';
-  if (m.parses.length && (!isGated || scaf.hintLevel >= 1)) {
+  if (m.parses.length && (!isGated || scaf.hintLevel >= 1) && (!layered || studyStep >= 2)) {
     const [p0, ...rest] = m.parses;
     parseDockHtml = `<div class="hw-parse-dock">
       <div class="parse">
-        <div class="parse-row">${p0.segments.map(s => `<span class="mseg${s.role === 'stem' ? ' stem' : ''}"><span class="ar">${esc(s.ar)}</span><span class="gl">${isGated ? esc(s.role) : esc(s.gloss)}</span></span>`).join('')}</div>
-        ${!isGated && rest.length ? `<div class="parse-alt">Also: ${rest.map(p => `<span class="ar" style="font-size:15px">${esc(p.segments.map(s => s.ar).join('+'))}</span> <span>${esc(p.gloss.slice(0, 60))}</span>`).join(' · ')}</div>` : ''}
+        <div class="parse-row">${p0.segments.map(s => `<span class="mseg${s.role === 'stem' ? ' stem' : ''}"><span class="ar">${esc(s.ar)}</span><span class="gl">${isGated || layered ? esc(s.role) : esc(s.gloss)}</span></span>`).join('')}</div>
+        ${!isGated && !layered && rest.length ? `<div class="parse-alt">Also: ${rest.map(p => `<span class="ar" style="font-size:15px">${esc(p.segments.map(s => s.ar).join('+'))}</span> <span>${esc(p.gloss.slice(0, 60))}</span>`).join(' · ')}</div>` : ''}
       </div>
     </div>`;
   }
 
   parts.push(`${back}<div class="hw-hero-card">${heroHeadHtml}${parseDockHtml}</div>`);
 
-  if (!isGated && (prof?.guidance || prof?.saveNudge)) {
+  if (layered) parts.push(studyStepHtml(m, studyStep, rf));
+
+  if (!isGated && !layered && (prof?.guidance || prof?.saveNudge)) {
     parts.push(`<div class="learn-guidance">
       ${prof.guidance ? `<span>${esc(prof.guidance)}</span>` : ''}
       ${prof.saveNudge && !primarySaved ? `<div class="learn-nudge-row"><span>${esc(prof.saveNudge)}</span><button type="button" class="btn sm" data-act="save-primary">${ICON.save}<span>Save</span></button></div>` : ''}
@@ -1418,7 +1541,7 @@ function entryHtml(m, { full }) {
   if (m.retry) parts.push(`<p class="muted" style="font-size:12.5px;margin:8px 0 0">No direct match for <span class="ar">${esc(m.retry.from)}</span>; showing <span class="ar">${esc(m.retry.word)}</span> ${m.retry.why === 'al' ? 'without the leading ال' : 'without the emphatic نّ'}.</p>`);
 
   // Card 2: Lead Meaning IMMEDIATELY above the fold
-  if (m.answers.length) {
+  if (m.answers.length && !layered) {
     const ansHtml = m.answers.map((a, i) => `<div class="answer${i === 0 ? ' lead' : ''}${full ? '' : ' clamp'}">
       <div class="answer-head"><span class="ar">${esc(a.head)}</span>${a.tr ? `<span class="tr">${esc(a.tr)}</span>` : ''}<span class="pill" style="height:20px;font-size:11px">${esc(a.label)}</span><span style="margin-left:auto">${saveBtn(a)}</span></div>
       <div class="def">${a.html}</div></div>`).join('');
@@ -1428,7 +1551,7 @@ function entryHtml(m, { full }) {
   }
 
   // Quick Lexicon Jump Bar
-  if (!isGated && m.sources) {
+  if (!isGated && !layered && m.sources) {
     const srcChips = [];
     if (m.sources.roots?.length) srcChips.push(['hw', 'Hans Wehr']);
     if (m.sources.laneKeys?.length) srcChips.push(['lane', 'Lane']);
@@ -1442,21 +1565,21 @@ function entryHtml(m, { full }) {
   }
 
   // Pillar 3: Root-Family Mastery Map
-  if (!isGated && rf && rf.familyChips.length > 1) {
+  if (!isGated && !layered && rf && rf.familyChips.length > 1) {
     parts.push(`<div class="block"><div class="root-map">
       <div class="rm-head">
         <span class="rm-title">Root family <span class="ar" lang="ar">${esc(rf.letters)}</span></span>
         <span class="rm-stat">${rf.knownCount ? `${rf.knownCount} saved · ` : ''}${rf.totalDerivatives} derivatives${rf.totalForms ? ` · ${rf.totalForms} forms` : ''}</span>
       </div>
       ${rf.formInfo ? `<div class="rm-form">Pattern: <strong>Form ${esc(rf.formInfo.roman)}</strong> <span class="ar" lang="ar">${esc(rf.formInfo.wazn)}</span> · ${esc(rf.formInfo.sense)}</div>` : ''}
-      <div class="rm-chips">${rf.familyChips.map(ch => `<button type="button" class="rm-chip${ch.isKnown ? ' known' : ''}${ch.isCurrent ? ' current' : ''}" data-q="${esc(ch.word)}" title="${ch.isKnown ? 'In your vocabulary' : 'Open derivative'}"><span class="ar" lang="ar">${esc(ch.word)}</span>${ch.isKnown ? '<span>✓</span>' : ''}</button>`).join('')}</div>
+      <div class="rm-chips">${rf.familyChips.map(ch => `<button type="button" class="rm-chip${ch.isKnown ? ' known' : ''}${ch.isCurrent ? ' current' : ''}" data-q="${esc(ch.word)}" title="${ch.isKnown ? 'In your vocabulary' : 'Open derivative'}"><span class="ar" lang="ar">${esc(ch.word)}</span>${ch.isKnown ? ICON.check : ''}</button>`).join('')}</div>
     </div></div>`);
   }
 
   // Quiet Study Context Footer (sentence quote + trip reflection tucked cleanly below lead meaning)
   if (ctx.sentence) {
     let tripChipsHtml = '';
-    if (!isGated && cur?.model === m && cur?.encounterId) {
+    if (!isGated && !layered && cur?.model === m && cur?.encounterId) {
       const enc = getEncounter(cur.encounterId);
       const activeTrip = enc?.tripExplicit ? enc.trip : null;
       const chips = [
@@ -1476,18 +1599,72 @@ function entryHtml(m, { full }) {
     </div>`);
   }
 
-  if (!isGated && (full || (route().name !== 'text' && route().name !== 'book'))) {
+  if (!isGated && !layered && (full || (route().name !== 'text' && route().name !== 'book'))) {
     parts.push(aiBlock(ctx));
   }
 
-  parts.push(`<div class="block">${isGated ? '' : sourcesHtml(m, full)}</div>`);
+  parts.push(`<div class="block">${isGated || layered ? '' : sourcesHtml(m, full)}</div>`);
   return full ? `<div class="entry-view">${parts.join('')}</div>` : parts.join('');
 }
 
+// Study mode card: step 1 shows the root and its core sense, step 2 adds the form; the meaning comes last.
+function studyStepHtml(m, step, rf) {
+  const r0 = m.roots?.[0];
+  const rootE = r0 ? state.byId.get(r0.id) : null;
+  // A 5+ letter "root" is a loanword or a one-word family: its gloss is just the answer, so leave it out.
+  const lone = r0 && String(r0.letters || '').replace(/\s/g, '').length > 4;
+  const core = rootE && !lone ? hwGloss(stripHead(rootE), rootE[6] || '', 14) : '';
+  const formInfo = rf?.formInfo || null;
+  const p0 = m.parses?.[0] || null;
+  const formLine = step >= 2
+    ? [formInfo ? `Form ${esc(formInfo.roman)} <span class="ar" lang="ar">${esc(formInfo.wazn)}</span> · ${esc(formInfo.sense)}` : '',
+      p0?.segments?.length > 1 ? p0.segments.map(sg => `<span class="ar" lang="ar">${esc(sg.ar)}</span> <span class="muted">${esc(sg.role)}</span>`).join(' + ') : '']
+      .filter(Boolean).map(x => `<p class="study-form">${x}</p>`).join('')
+    : '';
+  return `<div class="study-card" data-step="${step}">
+    <div class="study-head">
+      <span class="study-kicker">Study mode · ${step === 1 ? 'the root' : 'the form'}</span>
+      <span class="study-steps" aria-label="Step ${step} of 3"><i class="on"></i><i class="${step >= 2 ? 'on' : ''}"></i><i></i></span>
+    </div>
+    ${r0 ? `<p class="study-root"><span class="ar" lang="ar">${esc(r0.letters)}</span>${core ? ` <span class="study-core">${esc(core)}</span>` : lone ? ` <span class="study-core muted">a borrowed or one-word root: no family to build from</span>` : ''}</p>` : ''}
+    ${formLine}
+    <p class="study-ask">${step === 1 ? 'Can you work it out from the root and the sentence?' : 'Does the form make it click?'}</p>
+    <div class="study-actions">
+      <button type="button" class="btn sm primary" data-act="study-got">Got it</button>
+      ${step === 1 ? `<button type="button" class="btn sm" data-act="study-form">Show form</button>` : ''}
+      <button type="button" class="btn sm" data-act="study-meaning">Show meaning</button>
+      <span class="key-hint"><kbd>Space</kbd> next</span>
+    </div>
+  </div>`;
+}
+
+function studyAdvance(how) {
+  if (!cur?.studyStep || cur.studyStep >= 3) return;
+  const enc = cur.encounterId ? getEncounter(cur.encounterId) : null;
+  const rootKnown = !!enc?.rootKnown;
+  const step = cur.studyStep;
+  if (how === 'form' && step === 1) {
+    cur.studyStep = 2;
+    renderInspector();
+    return;
+  }
+  // Stopping at the root means the word was the gap; needing the form (with a root you know) means the form was.
+  let trip = 'word';
+  if (step >= 2 && rootKnown) trip = 'form';
+  else if (step === 1 && how === 'meaning' && rootKnown) trip = 'meaning';
+  if (enc) setEncounterTrip(enc.id, trip, 'reveal');
+  cur.studyStep = 3;
+  renderInspector();
+  renderGrammarTray();
+  updateLearnBadge();
+}
+
+const studyLayered = () => !!(cur?.studyStep && cur.studyStep < 3);
+
 function aiBlock(ctx) {
   const a = cur?.analysis;
-  if (a === 'pending') return `<div class="block"><p class="block-title">Grammar in context</p><div class="ai-card"><p>Analyzing on-device…</p></div></div>`;
-  if (a && a.error) return `<div class="block"><p class="block-title">Grammar in context</p><div class="ai-card"><p>Couldn’t analyze: ${esc(a.error)}</p><button type="button" class="btn sm" data-act="analyze">Retry</button></div></div>`;
+  if (a === 'pending') return `<div class="block"><p class="block-title">Grammar in context</p><div class="state-loading" aria-busy="true" aria-label="Analyzing on-device"><span class="skel skel-lg"></span><span class="skel skel-md"></span></div></div>`;
+  if (a && a.error) return `<div class="block"><p class="block-title">Grammar in context</p><div class="state-error-banner" role="alert"><div class="err-body">${ICON.warn}<span>Couldn’t analyze: ${esc(a.error)}</span></div><button type="button" class="btn sm" data-act="analyze">Retry</button></div></div>`;
   if (a && typeof a === 'object') {
     const row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
     const pct = typeof a.camelConfidence === 'number' ? Math.round(a.camelConfidence * 100) : null;
@@ -1509,7 +1686,7 @@ function aiBlock(ctx) {
       ${(a.arguments || []).map(g => row(esc(g.relation), `<span class="ar">${esc(g.arabic)}</span>${g.note ? ` — ${esc(g.note)}` : ''}`)).join('')}
       ${(a.actingOnIt || []).map(g => row(esc(g.role), `<span class="ar">${esc(g.particle)}</span> ${esc(g.effect)}`)).join('')}
       ${row('Vocalized', a.diacritizedLine && `<span class="ar" style="font-size:16px">${esc(a.diacritizedLine)}</span>`)}
-    </dl>${a.clauseTranslation ? `<p class="clause">“${esc(a.clauseTranslation)}”</p>` : ''}${a.camelAlternative ? `<p style="font-size:12px;margin:6px 0 0;color:var(--accent)">⚠ ${esc(a.camelAlternative)}</p>` : ''}${a.ambiguityNote ? `<p class="muted" style="font-size:12px;margin:6px 0 0">${esc(a.ambiguityNote)}</p>` : ''}</div></div>`;
+    </dl>${a.clauseTranslation ? `<p class="clause">“${esc(a.clauseTranslation)}”</p>` : ''}${a.camelAlternative ? `<p class="gt-warn" style="margin-top:8px">${ICON.warn}<span>${esc(a.camelAlternative)}</span></p>` : ''}${a.ambiguityNote ? `<p class="muted" style="font-size:12px;margin:6px 0 0">${esc(a.ambiguityNote)}</p>` : ''}</div></div>`;
   }
   if (!ctx.sentence) return '';
   return native()
@@ -1627,9 +1804,12 @@ function render() {
   render.last = r.name;
   const navName = { browse: 'vocab', book: 'books' }[r.name] || r.name;
   $$('.nav-item, .tab-item[data-route]').forEach(a => { if (a.dataset.route === navName) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  // Three panes only while reading a text or PDF book; elsewhere the full entry lives in the centre.
+  // Three panes only while reading a text or (on demand) inside a PDF book; elsewhere the full entry lives in the centre.
   const isReading = r.name === 'text' || r.name === 'book';
+  if (!isReading) flushPageRead();
   desk.classList.toggle('reading', isReading);
+  desk.classList.toggle('book-mode', r.name === 'book');
+  if (!isReading || r.name !== 'book') desk.classList.remove('book-insp-open');
   if (!isReading) closeInspector();
   renderTextList();
   desk.classList.remove('side-open');
@@ -1647,6 +1827,7 @@ function render() {
   if (r.name === 'browse') return renderBrowse();
   if (r.name === 'texts') return renderTexts();
   if (r.name === 'history') return renderHistory();
+  if (r.name === 'styleguide') return renderStyleguide();
   return renderDesk();
 }
 
@@ -1685,22 +1866,123 @@ function renderTextList() {
   if (tc) { tc.hidden = !all.length; tc.textContent = all.length; }
 }
 
-// ---------- Desk (Scholar's Studio) ----------
+// ---------- Hidden Styleguide (#/styleguide) ----------
+function renderStyleguide() {
+  setBar('Design System', 'Crisp Paper & Ink · Tokens & Components', `<a class="btn ghost sm" href="#/desk">${ICON.back}<span class="lbl">Back to Desk</span></a>`);
+  const curTheme = db.settings.theme || 'system';
+  const curFont = db.settings.arFont || 'amiri';
+  const swatches = [
+    ['Canvas', '--bg-canvas', 'Primary window stage'],
+    ['Surface', '--bg-surface', 'Opaque reading & cards'],
+    ['Subtle', '--bg-subtle', 'Tonal wells & inputs'],
+    ['Sidebar', '--bg-sidebar', 'Native vibrancy fallback'],
+    ['Ink 1', '--ink-1', 'Primary reading ink'],
+    ['Ink 2', '--ink-2', 'Body & definitions'],
+    ['Ink 3', '--ink-3', 'Muted metadata (AA+)'],
+    ['Accent', '--accent', 'Cobalt-Lapis interactive'],
+    ['Known', '--status-known', 'Saved & mastery state'],
+    ['Warn', '--status-warn', 'Selected / sticky word'],
+    ['Danger', '--status-danger', 'Destructive & errors'],
+  ];
+  const iconEntries = Object.entries(ICON);
+  view.innerHTML = `<div class="wrap sg-page">
+    <div class="sg-head">
+      <div>
+        <p class="kicker">Crisp Paper &amp; Ink · Design System</p>
+        <h2 class="sg-title">Typography, Color Roles &amp; Component States</h2>
+      </div>
+      <div class="sg-switchers">
+        <div class="seg" id="sg-theme-seg">
+          ${[['system','Auto'],['light','Light'],['dark','Dark'],['sepia','Sepia']].map(([k,l]) => `<button type="button" class="${curTheme===k?'on':''}" data-quick-theme="${k}">${l}</button>`).join('')}
+        </div>
+        <div class="seg" id="sg-font-seg">
+          ${[['amiri','Classical Amiri'],['naskh','Clean Noto Naskh']].map(([k,l]) => `<button type="button" class="${curFont===k?'on':''}" data-sg-font="${k}">${l}</button>`).join('')}
+        </div>
+      </div>
+    </div>
+
+    <section class="sg-sec">
+      <p class="kicker">Color Roles</p>
+      <div class="sg-swatches">${swatches.map(([name, varName, note]) => `<div class="sg-swatch">
+        <span class="sg-chip" style="background:var(${varName})"></span>
+        <div><strong>${name}</strong><span class="sg-meta">${varName} · ${note}</span></div>
+      </div>`).join('')}</div>
+    </section>
+
+    <section class="sg-sec">
+      <p class="kicker">Arabic Naskh &amp; Latin Type Scale</p>
+      <div class="sg-type-box">
+        <div class="sg-ar-stress">
+          <span class="sg-meta">Harakat Fidelity Stress Test (--ar-lh: 2.05 · Amiri / Noto Naskh)</span>
+          <p class="ar" lang="ar" style="font-size:var(--ar-read);line-height:var(--ar-lh)">﴿يَا أَيُّهَا النَّاسُ أَنتُمُ الْفُقَرَاءُ إِلَى اللَّهِ وَاللَّهُ هُوَ الْغَنِيُّ الْحَمِيدُ ۝ إِن يَشَأْ يُذْهِبْكُمْ وَيَأْتِ بِخَلْقٍ جَدِيدٍ ١٦﴾</p>
+        </div>
+        <div class="sg-scale-rows">
+          <div><span class="sg-meta">Hero 26px</span><p style="font-size:var(--text-2xl);font-weight:600;letter-spacing:-0.02em">Continue Classical Study</p></div>
+          <div><span class="sg-meta">Title 18px</span><p style="font-size:var(--text-lg);font-weight:600">Tafsīr al-Jalālayn · Sūrat Fāṭir</p></div>
+          <div><span class="sg-meta">Base 13.5px</span><p style="font-size:var(--text-base);color:var(--ink-2)">Crisp tabular metadata: 635 pages · 40.3 ms click latency · 97% unassisted</p></div>
+          <div><span class="sg-meta">Arabic Head 32px</span><p class="ar" lang="ar" style="font-size:var(--ar-head);line-height:var(--ar-lh-head)">يُذْهِبْكُمْ · يُنَبِّئُكَ</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sg-sec">
+      <p class="kicker">4/8 px Spacing &amp; Radius Tokens</p>
+      <div class="sg-tokens-grid">
+        <div class="sg-card-panel">
+          ${[4,8,12,16,24,32].map(px => `<div class="sg-space-row"><span class="sg-meta">--sp-${px/4} (${px}px)</span><span class="sg-bar" style="width:${px * 3}px"></span></div>`).join('')}
+        </div>
+        <div class="sg-card-panel sg-radii-row">
+          ${[['xs','4px'],['sm','6px'],['md','8px'],['lg','10px'],['xl','14px']].map(([n,v]) => `<div class="sg-rad-box" style="border-radius:var(--r-${n})"><span>--r-${n}</span><small>${v}</small></div>`).join('')}
+        </div>
+      </div>
+    </section>
+
+    <section class="sg-sec">
+      <p class="kicker">Unified 1.5px Stroke SVG Icons (${iconEntries.length} glyphs · Zero Emojis)</p>
+      <div class="sg-icons">${iconEntries.map(([name, svg]) => `<div class="sg-icon-cell">${svg}<span>${name}</span></div>`).join('')}</div>
+    </section>
+
+    <section class="sg-sec">
+      <p class="kicker">Component Matrix &amp; States</p>
+      <div class="sg-matrix">
+        <div class="sg-row">
+          <button type="button" class="btn primary">${ICON.plus}<span>Primary</span></button>
+          <button type="button" class="btn">${ICON.edit}<span>Secondary</span></button>
+          <button type="button" class="btn ghost">${ICON.copy}<span>Ghost</span></button>
+          <button type="button" class="btn verified-pill">${ICON.check}<span>Verified</span></button>
+          <button type="button" class="btn danger">${ICON.trash}<span>Danger</span></button>
+          <button type="button" class="btn primary" disabled>Disabled</button>
+          <input type="text" class="sg-input" value="ذ ه ب · Search sample" aria-label="Sample input">
+        </div>
+        <div class="sg-state-cards">
+          <div class="state-empty"><div class="state-icon">${ICON.vocab}</div><h3>No saved words yet</h3><p>Click any Arabic word while reading and press S to build your deck.</p><a class="btn sm primary" href="#/texts">Browse texts</a></div>
+          <div class="state-loading"><div class="skel skel-lg"></div><div class="skel skel-md"></div><div class="skel skel-sm"></div><span class="muted">Analyzing morphology &amp; iʿrāb…</span></div>
+          <div class="state-error-banner">${ICON.warn}<span>Ollama is offline at http://127.0.0.1:11434. Start Ollama or switch engines.</span></div>
+        </div>
+      </div>
+    </section>
+  </div>`;
+  $$('[data-sg-font]', view).forEach(b => {
+    b.onclick = () => { db.settings.arFont = b.dataset.sgFont; persist(); applySettings(); renderStyleguide(); };
+  });
+}
+
+// ---------- Desk (Workspace) ----------
 function renderDesk() {
-  setBar('Desk', '', `<button type="button" class="btn primary" data-act="new-text">${ICON.plus}<span class="lbl">New text</span></button>`);
+  setBar('Desk', '', '');
   const hour = new Date().getHours();
-  const greet = hour < 5 ? 'Late night reading' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const greet = hour < 5 ? 'Late night study' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const byOpened = textsByOpened();
   const last = byOpened[0];
   const cards = liveCards();
   const T = folderTree();
   const due = cards.filter(c => isDueNow(c, T)).length;
-  const known = cards.filter(c => c.reps >= 2).length;
+  const known = cards.filter(c => c.reps >= 2 && !isDueNow(c, T)).length;
   const newCards = Math.max(0, cards.length - known - due);
-  const recent = liveHistory().slice(0, 14);
+  const recent = liveHistory().slice(0, 12);
   const indep = independenceSummary(cards);
-  const trendHtml = indep.delta != null && indep.delta !== 0
-    ? `<span class="${indep.delta > 0 ? 'trend-up' : 'trend-down'}">${indep.delta > 0 ? '↑' : '↓'} ${Math.abs(indep.delta)}%</span>` : '';
+  const weekly = weeklyProgress();
+  refreshCoverage();
 
   const ringPct = indep.avgPct != null ? indep.avgPct : 100;
   const ringR = 20;
@@ -1709,133 +1991,115 @@ function renderDesk() {
 
   const summaryParts = [];
   if (due) summaryParts.push(`${plural(due, 'card')} due`);
-  if (indep.avgPct != null) summaryParts.push(`${indep.avgPct}% reading independence`);
-  if (byOpened.length) summaryParts.push(plural(byOpened.length, 'text'));
-  const summaryLine = summaryParts.join(' · ') || 'Your personal classical Arabic reading studio';
+  if (indep.avgPct != null) summaryParts.push(`${indep.avgPct}% unassisted reading`);
+  if (byOpened.length) summaryParts.push(plural(byOpened.length, 'passage'));
+  const summaryLine = summaryParts.join(' · ') || 'Classical Arabic reader & study workspace';
 
-  const totM = Math.max(1, cards.length);
-  const mKnownW = (known / totM) * 100;
-  const mDueW = (due / totM) * 100;
-  const mNewW = Math.max(0, 100 - mKnownW - mDueW);
+  view.innerHTML = `<div class="desk-page">
+    <header class="desk-head">
+      <div class="desk-title-wrap">
+        <span class="desk-eyebrow">Workspace</span>
+        <h2 class="desk-title">${greet}</h2>
+        <p class="desk-sub">${esc(summaryLine)}</p>
+      </div>
+      <div class="desk-actions">
+        <button type="button" class="btn" data-act="palette">${ICON.search}<span>Look up <kbd>⌘K</kbd></span></button>
+        ${native() ? `<button type="button" class="btn" data-act="import-book">${ICON.book}<span>Import PDF</span></button>` : ''}
+        <button type="button" class="btn primary" data-act="new-text">${ICON.plus}<span>Paste text</span></button>
+      </div>
+    </header>
 
-  view.innerHTML = `<div class="wrap studio-wrap">
-    <section class="studio-hero">
-      <div class="studio-watermark" lang="ar" aria-hidden="true">قَامُوس</div>
-      <div class="studio-hero-top">
-        <div>
-          <h2>${greet} <span class="ar" lang="ar">مَرْحَبًا</span></h2>
-          <p class="studio-sub">${esc(summaryLine)}</p>
-        </div>
-        <div class="studio-actions">
-          <button type="button" class="btn" data-act="new-text">${ICON.plus}<span>Paste Text</span></button>
-          ${native() ? `<button type="button" class="btn" data-act="import-book">${ICON.review}<span>Import PDF</span></button>` : ''}
-          ${due ? `<a class="btn primary" href="#/review">${ICON.review}<span>Review (${due})</span></a>` : `<a class="btn primary" href="#/learn"><span>Learn Studio</span></a>`}
+    ${last ? `<a class="desk-resume" href="#/text/${last.id}">
+      <div class="desk-resume-meta">
+        <span class="desk-resume-kind">Continue reading · ${KIND_LABEL[textKind(last)]}</span>
+        <h3 class="desk-resume-title"${isAr(last.title) ? ' lang="ar"' : ''}>${esc(last.title)}</h3>
+        <p class="desk-resume-excerpt" lang="ar" dir="rtl">${esc(last.body.slice(0, 190))}</p>
+        <div class="desk-resume-foot">
+          <span>${esc(textStamp(last))}</span>
+          <span>·</span>
+          <span>${plural((last.looked || []).length, 'word')} looked up</span>
         </div>
       </div>
-
-      <button type="button" class="studio-search" data-act="palette">
-        ${ICON.search}
-        <span class="ph-long">Search any Arabic word, root (ك ت ب), English gloss, or command…</span>
-        <span class="ph-short">Look up a word or root…</span>
-        <kbd>⌘K</kbd>
-      </button>
-
-      <div class="studio-quick-row">
-        <span class="sq-lbl">Try:</span>
-        <button type="button" class="sq-chip" data-q="كتب" data-full="1"><span class="ar" lang="ar">ك ت ب</span></button>
-        <button type="button" class="sq-chip" data-q="يقرأ" data-full="1"><span class="ar" lang="ar">يقرأ</span></button>
-        <button type="button" class="sq-chip" data-q="رحمة" data-full="1"><span class="ar" lang="ar">رحمة</span></button>
-        <button type="button" class="sq-chip" data-q="wisdom" data-full="1"><span>wisdom</span></button>
+      <div class="desk-resume-side">
+        <div class="br-ring-wrap" title="Reading independence">
+          <svg class="br-ring" viewBox="0 0 48 48" aria-hidden="true">
+            <circle class="br-ring-bg" cx="24" cy="24" r="${ringR}"/>
+            <circle class="br-ring-fg" cx="24" cy="24" r="${ringR}" stroke-dasharray="${ringC.toFixed(1)}" stroke-dashoffset="${ringOffset.toFixed(1)}"/>
+          </svg>
+          <span class="br-ring-val">${ringPct}%</span>
+        </div>
+        <span class="sp-more">Open passage →</span>
       </div>
-    </section>
+    </a>` : `<div class="state-empty">
+      <div class="state-icon">${ICON.text}</div>
+      <h3>No passage opened yet</h3>
+      <p>Paste a classical Arabic passage or import a PDF book to begin reading.</p>
+      <div class="state-actions">
+        <button type="button" class="btn primary" data-act="new-text">${ICON.plus}<span>Paste a text</span></button>
+        ${native() ? `<button type="button" class="btn" data-act="import-book">${ICON.book}<span>Import PDF</span></button>` : ''}
+      </div>
+    </div>`}
 
-    <section class="bento-grid">
-      ${last ? `<a class="bento-resume" href="#/text/${last.id}">
-        <div class="br-head">
-          <span class="br-eyebrow">Continue Reading</span>
-          <div class="br-ring-wrap" title="Reading independence">
-            <svg class="br-ring" viewBox="0 0 48 48" aria-hidden="true">
-              <circle class="br-ring-bg" cx="24" cy="24" r="${ringR}"/>
-              <circle class="br-ring-fg" cx="24" cy="24" r="${ringR}" stroke-dasharray="${ringC.toFixed(1)}" stroke-dashoffset="${ringOffset.toFixed(1)}"/>
-            </svg>
-            <span class="br-ring-val">${ringPct}%</span>
-          </div>
+    <section class="desk-metrics" aria-label="Study summary">
+      <a class="desk-metric" href="#/review">
+        <div class="dm-top">
+          <span class="dm-lbl">Review</span>
+          ${due ? `<span class="st st-due">${due} due</span>` : `<span class="st st-later">Clear</span>`}
         </div>
-        <div class="br-excerpt" lang="ar" dir="rtl">${esc(last.body.slice(0, 175))}</div>
-        <div class="br-foot">
-          <div class="br-meta">
-            <strong class="br-title"${isAr(last.title) ? ' lang="ar"' : ''}>${esc(last.title)}</strong>
-            <span>${esc(textStamp(last))} · ${plural((last.looked || []).length, 'word')} looked up</span>
-          </div>
-          <span class="br-cta">Resume Reading →</span>
-        </div>
-      </a>` : `<button type="button" class="bento-resume empty-resume" data-act="new-text">
-        <span class="br-eyebrow">Start Reading</span>
-        <div class="br-empty-title">Paste any Arabic passage or import a PDF book</div>
-        <span class="br-cta">Create your first text →</span>
-      </button>`}
-
-      <a class="bento-card bento-review" href="#/review">
-        <div class="bc-top">
-          <span class="bc-kicker">Spaced Review</span>
-          ${due ? `<span class="bc-badge gold">${due} due</span>` : `<span class="bc-badge good">All clear</span>`}
-        </div>
-        <div class="bc-num">${due}</div>
-        <p class="bc-desc">${due ? 'cards ready for recall right now' : 'nothing due — your memory queue is clear'}</p>
-        <span class="bc-link">${due ? 'Start session →' : 'Browse folders →'}</span>
+        <div class="dm-num">${due}</div>
+        <div class="dm-sub">${due ? 'Ready for recall' : 'Queue caught up'}</div>
       </a>
-
-      <a class="bento-card bento-vocab" href="#/vocab">
-        <div class="bc-top">
-          <span class="bc-kicker">Vocabulary</span>
-          <span class="bc-badge">${plural(indep.unlockedRoots, 'root')}</span>
+      <a class="desk-metric" href="#/vocab">
+        <div class="dm-top">
+          <span class="dm-lbl">Vocabulary</span>
+          <span class="pill">${plural(indep.unlockedRoots, 'root')}</span>
         </div>
-        <div class="bc-num">${cards.length}</div>
-        <div class="mastery" aria-label="Vocabulary mastery">
-          ${known ? `<i class="m-known" style="width:${mKnownW.toFixed(1)}%"></i>` : ''}
-          ${due ? `<i class="m-due" style="width:${mDueW.toFixed(1)}%"></i>` : ''}
-          ${newCards || !cards.length ? `<i class="m-new" style="width:${(cards.length ? mNewW : 100).toFixed(1)}%"></i>` : ''}
-        </div>
-        <p class="bc-desc">${known} mastered · ${due} due · ${newCards} new</p>
-        <span class="bc-link">Open lexicon bank →</span>
+        <div class="dm-num">${cards.length}</div>
+        <div class="dm-sub">${known} scheduled · ${due} due · ${newCards} new</div>
       </a>
-
-      <a class="bento-card bento-learn" href="#/learn">
-        <div class="bc-top">
-          <span class="bc-kicker">Active Learn</span>
-          ${trendHtml || `<span class="bc-badge accent">Drills</span>`}
+      <a class="desk-metric" href="#/learn">
+        <div class="dm-top">
+          <span class="dm-lbl">Reading on your own</span>
+          ${weekly.on ? `<span class="pill${weekly.met ? ' good' : ' accent'}">${weekly.met ? 'Goal met' : `${weekly.done}/${weekly.size} this week`}</span>` : `<span class="pill accent">Learn</span>`}
         </div>
-        <div class="bc-num">${indep.avgPct != null ? `${indep.avgPct}%` : '—'}</div>
-        <p class="bc-desc">${indep.stickyWords.length ? `${plural(indep.stickyWords.length, 'sticky word')} queued for targeted drills` : 'Train weak roots, ṣarf patterns & tashkīl'}</p>
-        <span class="bc-link">Open Learn Studio →</span>
+        <div class="dm-num">${coverageState.pct != null ? `≈${coverageState.pct}%` : '—'}</div>
+        <div class="dm-sub">${coverageState.pct != null ? `of ${esc(coverageState.label)} · goal 98%` : 'Share of your next page you can read'}</div>
+      </a>
+      <a class="desk-metric" href="#/texts">
+        <div class="dm-top">
+          <span class="dm-lbl">Library</span>
+          <span class="pill">${plural(pdfBooks.length, 'book')}</span>
+        </div>
+        <div class="dm-num">${byOpened.length}</div>
+        <div class="dm-sub">${byOpened.length ? `${plural(byOpened.length, 'saved text')}` : 'Texts & PDF scans'}</div>
       </a>
     </section>
 
-    <section class="studio-lower">
-      <div class="studio-panel">
+    <section class="desk-cols">
+      <div class="desk-panel">
         <div class="sp-head">
-          <p class="kicker">Your Reading Shelf</p>
-          <a class="sp-more" href="#/texts">All (${byOpened.length}) →</a>
+          <p class="kicker">Recent shelf</p>
+          <a class="sp-more" href="#/texts">All (${byOpened.length})</a>
         </div>
         <div class="sp-texts">
-          ${byOpened.slice(0, 4).map(t => `<a class="sp-text-row" href="#/text/${t.id}">
+          ${byOpened.slice(0, 5).map(t => `<a class="sp-text-row" href="#/text/${t.id}">
             <div class="sp-tr-main">
               <span class="sp-tr-title"${isAr(t.title) ? ' lang="ar"' : ''}>${esc(t.title)}</span>
               <span class="sp-tr-meta">${esc(textStamp(t))} · ${plural((t.looked || []).length, 'lookup')}</span>
             </div>
             <span class="tx-kind k-${textKind(t)}">${KIND_LABEL[textKind(t)]}</span>
-          </a>`).join('') || `<p class="muted" style="margin:8px 0">No passages yet.</p>`}
+          </a>`).join('') || `<p class="muted" style="margin:4px 0">No saved texts yet.</p>`}
         </div>
       </div>
 
-      <div class="studio-panel">
+      <div class="desk-panel">
         <div class="sp-head">
-          <p class="kicker">${indep.stickyWords.length ? 'Sticky Words & Recent Lookups' : 'Recent Lookups'}</p>
-          <a class="sp-more" href="#/history">History →</a>
+          <p class="kicker">${indep.stickyWords.length ? 'Sticky words & recent lookups' : 'Recent lookups'}</p>
+          <a class="sp-more" href="#/history">History</a>
         </div>
-        ${indep.stickyWords.length ? `<div class="chips" style="margin-bottom:10px">${indep.stickyWords.slice(0, 6).map(sw => `<button type="button" class="chip sticky-chip" data-q="${esc(sw.w)}" data-full="1"><span class="ar">${esc(sw.w)}</span><span class="g">${sw.lookups}×</span></button>`).join('')}</div>` : ''}
+        ${indep.stickyWords.length ? `<div class="chips">${indep.stickyWords.slice(0, 6).map(sw => `<button type="button" class="chip sticky-chip" data-q="${esc(sw.w)}" data-full="1"><span class="ar">${esc(sw.w)}</span><span class="g">${sw.lookups}×</span></button>`).join('')}</div>` : ''}
         ${recent.length ? `<div class="chips">${recent.slice(0, 10).map(h => `<button type="button" class="chip" data-q="${esc(h.q)}" data-full="1"><span class="ar">${esc(h.q)}</span>${h.g ? `<span class="g">${esc(h.g)}</span>` : ''}</button>`).join('')}</div>`
-          : `<p class="muted" style="margin:8px 0">Open <a href="#/text/${last?.id || ''}"><bdi>${esc(last?.title || 'a passage')}</bdi></a> and tap any word to inspect its root &amp; iʿrāb.</p>`}
+          : `<p class="muted" style="margin:4px 0">Click any word while reading to trace its root and iʿrāb here.</p>`}
       </div>
     </section>
   </div>`;
@@ -2113,6 +2377,7 @@ function renderReader(id) {
   persist();
   const { html, toks } = tokenize(t.body);
   tokens = toks;
+  setTimeout(startPageRead, 0);
   selIndex = -1;
   const uniq = new Set(toks.map(x => norm(x.w)));
   const known = [...uniq].filter(n => isKnown(n)).length;
@@ -2129,7 +2394,7 @@ function renderReader(id) {
     : '';
   view.innerHTML = `<div class="reader-wrap">
     <article class="page">
-      <div class="page-meta"><span class="stats"><span>${plural(toks.length, 'word')}</span><span>${uniq.size} unique</span><span id="looked-stat">${t.looked.length} looked up</span><span>${known} saved</span><span class="indep-pill" id="page-indep-stat">${initPct}% unassisted</span></span><span>${ago(t.created)}</span></div>
+      <div class="page-meta"><span class="stats"><span>${plural(toks.length, 'word')}</span><span>${uniq.size} unique</span><span id="looked-stat">${t.looked.length} looked up</span><span>${known} saved</span><span class="indep-pill" id="page-indep-stat">${initPct}% unassisted</span><span class="indep-pill cov-pill" id="page-cov-stat" hidden></span></span><span>${ago(t.created)}</span></div>
       <div class="reading-ctx-bar" id="reading-ctx-bar" data-page-key="${esc(t.id)}"></div>
       ${scanFigure}
       <div class="passage" lang="ar" dir="rtl">${html}</div>
@@ -2228,7 +2493,7 @@ function cyclePdfFilter() {
 }
 function currentPdfZoom() {
   const z = Number(db.settings.pdfZoom);
-  return (z >= 60 && z <= 180) ? z : 100;
+  return (z >= 60 && z <= 240) ? z : 100;
 }
 function applyPdfSheetAppearance() {
   const sheet = $('.pdf-sheet', view);
@@ -2238,7 +2503,21 @@ function applyPdfSheetAppearance() {
   if (f === 'sepia') sheet.classList.add('pdf-filter-sepia');
   else if (f === 'night') sheet.classList.add('pdf-filter-night');
   const z = currentPdfZoom();
-  sheet.style.maxWidth = `${Math.round(780 * z / 100)}px`;
+  const baseW = desk.classList.contains('book-insp-open') ? 680 : 740;
+  const px = Math.round(baseW * z / 100);
+  const stage = $('.pdf-stage', view);
+  if (stage) stage.classList.toggle('pdf-zoomed', z > 100);
+  if (z > 100) {
+    sheet.style.width = `${px}px`;
+    sheet.style.maxWidth = 'none';
+    sheet.style.flex = 'none';
+  } else {
+    sheet.style.width = '100%';
+    sheet.style.maxWidth = `min(100%, ${px}px)`;
+    sheet.style.flex = `0 1 ${px}px`;
+  }
+  const foot = $('.pdf-foot-bar', view);
+  if (foot) foot.style.maxWidth = `min(100%, ${Math.min(740, px)}px)`;
   const btn = $('[data-act="cycle-pdf-filter"]');
   if (btn) btn.querySelector('.lbl').textContent = PDF_FILTERS.find(x => x.id === f)?.label || 'Original';
   const zl = $('#pdf-zoom-lbl');
@@ -2254,24 +2533,24 @@ async function renderBooks() {
   setBar('Books', pdfBooks.length ? plural(pdfBooks.length, 'book') : '', `<button type="button" class="btn primary" data-act="import-book">${ICON.plus}<span class="lbl">Import PDF…</span></button>`);
 
   if (!pdfBooks.length) {
-    view.innerHTML = `<div class="wrap"><div class="books-empty">
-      <div class="big-ar" lang="ar">كتاب</div>
-      <h2>Your Arabic PDF Bookshelf</h2>
-      <p class="muted">Import any classical or modern Arabic PDF (scanned or digital). Pages become clickable in 0.16s with Apple Vision, and you can verify any page to 99.8% accuracy with Gemma 4 — cached permanently.</p>
-      <div style="margin-top:16px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+    view.innerHTML = `<div class="lib-page"><div class="state-empty centered">
+      <div class="state-icon">${ICON.book}</div>
+      <h3>No PDF books yet</h3>
+      <p>Import a classical or modern Arabic PDF. Pages become clickable with Apple Vision OCR and can be verified on-device with Gemma 4.</p>
+      <div class="state-actions">
         <button type="button" class="btn primary" data-act="import-book">${ICON.plus}<span>Import PDF Book…</span></button>
       </div>
-      <p class="muted" style="font-size:12px;margin-top:14px">Tip: You can also press <kbd>⌘O</kbd> or drag &amp; drop any <code>.pdf</code> file onto this window.</p>
+      <p class="muted" style="font-size:12px;margin-top:4px">Tip: press <kbd>⌘O</kbd> or drag a <code>.pdf</code> file onto this window.</p>
     </div></div>`;
     return;
   }
 
-  view.innerHTML = `<div class="wrap"><div class="book-grid">${pdfBooks.map(b => {
+  view.innerHTML = `<div class="lib-page"><div class="book-grid">${pdfBooks.map(b => {
     const pct = Math.max(1, Math.min(100, Math.round((b.lastPage / Math.max(1, b.pageCount)) * 100)));
     const ar = isAr(b.title);
     const vCount = (b.verifiedPages || []).length;
     return `<article class="book-card" data-go="#/book/${encodeURIComponent(b.id)}/${b.lastPage || 1}" tabindex="0">
-      <div class="book-cover">${b.hasCover ? `<img src="/api/books/${encodeURIComponent(b.id)}/cover" alt="" loading="lazy">` : `<span class="ar" lang="ar">ق</span>`}</div>
+      <div class="book-cover">${b.hasCover ? `<img src="/api/books/${encodeURIComponent(b.id)}/cover" alt="" loading="lazy">` : `<span class="ar" lang="ar" style="font-size:20px;line-height:1.7;padding:0 16px;text-align:center;color:var(--ink-2)">${esc(b.title)}</span>`}</div>
       <div class="book-info">
         <h3 class="book-title"${ar ? ' lang="ar"' : ''}>${esc(b.title)}</h3>
         <div class="book-meta">Page ${b.lastPage || 1} of ${b.pageCount}${vCount ? ` · ${vCount} verified` : ''}</div>
@@ -2308,35 +2587,73 @@ async function renderBookReader(arg) {
   book.lastOpenedAt = Date.now();
   post({ type: 'bookProgress', bookId: book.id, page: reqPage });
 
+  // Open each book page as a calm reading canvas until the user taps a word
+  desk.classList.remove('book-insp-open');
+  cur = null;
+  if (grammarTray) { grammarTray.hidden = true; grammarTray.innerHTML = ''; }
   tokens = [];
   selIndex = -1;
 
   const isVerifiedAlready = (book.verifiedPages || []).includes(reqPage);
   const filterLabel = PDF_FILTERS.find(x => x.id === currentPdfFilter())?.label || 'Original';
   const zoomPct = currentPdfZoom();
+  const readPct = Math.max(1, Math.min(100, Math.round((reqPage / Math.max(1, book.pageCount)) * 100)));
 
   setBar(
     esc(book.title),
-    `<span class="pdf-pager">
-      <button type="button" class="btn ghost sm" data-act="pdf-prev" ${reqPage <= 1 ? 'disabled' : ''} title="Previous page ([)">‹</button>
-      <input type="number" id="pdf-page-input" class="pdf-page-inp" min="1" max="${book.pageCount}" value="${reqPage}" aria-label="Page number">
-      <span class="muted">/ ${book.pageCount}</span>
-      <button type="button" class="btn ghost sm" data-act="pdf-next" ${reqPage >= book.pageCount ? 'disabled' : ''} title="Next page (])">›</button>
-    </span>`,
-    `<button type="button" class="btn ghost sm" id="pdf-toc-btn" data-act="toggle-pdf-toc" title="Table of Contents" ${outline && outline.length ? '' : 'hidden'}><span class="lbl">Contents</span></button>
-     <button type="button" class="btn ghost sm" data-act="cycle-pdf-filter" title="Eye-comfort page filter (Original / Sepia / Night)"><span class="lbl">${filterLabel}</span></button>
+    '',
+    `<button type="button" class="btn ghost sm" id="pdf-toc-btn" data-act="toggle-pdf-toc" title="Table of Contents" ${outline && outline.length ? '' : 'hidden'}>${ICON.toc}<span class="lbl">Contents</span></button>
+     <button type="button" class="btn ghost sm" data-act="cycle-pdf-filter" title="Eye-comfort page filter (Original / Sepia / Night)">${ICON.filter}<span class="lbl">${filterLabel}</span></button>
      <span class="pdf-zoom-grp">
-       <button type="button" class="btn ghost sm" data-act="pdf-zoom-out" title="Zoom out">−</button>
-       <span id="pdf-zoom-lbl" class="muted" style="font-size:11.5px;min-width:34px;text-align:center">${zoomPct}%</span>
-       <button type="button" class="btn ghost sm" data-act="pdf-zoom-in" title="Zoom in">+</button>
+       <button type="button" class="icon-btn sm" data-act="pdf-zoom-out" title="Zoom out" aria-label="Zoom out">${ICON.zoomOut}</button>
+       <span id="pdf-zoom-lbl" class="pdf-zoom-lbl" data-act="pdf-zoom-reset" title="Reset zoom to 100%">${zoomPct}%</span>
+       <button type="button" class="icon-btn sm" data-act="pdf-zoom-in" title="Zoom in" aria-label="Zoom in">${ICON.zoomIn}</button>
      </span>
-     <button type="button" class="btn sm ${isVerifiedAlready ? 'verified-pill' : 'primary'}" id="pdf-verify-btn" data-act="verify-book-page" title="Run Gemma 4 Hybrid Visual OCR on this page for 99.8% accuracy (cached forever) (V)">
-       <span class="lbl">${isVerifiedAlready ? '✓ Gemma 4' : '✨ Verify Page'}</span>
-     </button>`,
+     <button type="button" class="btn ghost sm${isVerifiedAlready ? ' verified-pill' : ''}" id="pdf-verify-btn" data-act="verify-book-page" title="Run Gemma 4 Hybrid Visual OCR on this page for 99.8% accuracy (cached forever) (V)">
+       ${isVerifiedAlready ? ICON.check : ICON.sparkle}<span class="lbl">${isVerifiedAlready ? 'Gemma 4' : 'Verify Page'}</span>
+     </button>
+     <button type="button" class="btn ghost sm" data-act="toggle-focus" title="Focus Mode (⌘\\)">${ICON.expand}<span class="lbl">Focus</span></button>`,
     isAr(book.title)
   );
 
-  // Wire page-jump input cleanly
+  const bookCtxKey = `book:${book.id}:${reqPage}`;
+  readingCtxEditing = false;
+  const imgSrc = `/api/books/${encodeURIComponent(book.id)}/page/${reqPage}/image`;
+  view.innerHTML = `<div class="pdf-reader-shell${tocOpen ? ' toc-open' : ''}">
+    <aside class="pdf-toc" id="pdf-toc" ${tocOpen ? '' : 'hidden'}></aside>
+    <div class="pdf-stage">
+      <div class="pdf-sheet-row">
+        <button type="button" class="pdf-edge-btn" data-act="pdf-prev" ${reqPage <= 1 ? 'disabled' : ''} title="Previous page ([)" aria-label="Previous page">${ICON.back}</button>
+        <div class="pdf-sheet" style="max-width:min(100%, ${Math.round(740 * zoomPct / 100)}px)">
+          <img class="pdf-img" src="${imgSrc}" alt="Page ${reqPage}">
+          <div class="pdf-overlay" id="pdf-overlay"><div class="pdf-overlay-loading">Detecting words…</div></div>
+        </div>
+        <button type="button" class="pdf-edge-btn" data-act="pdf-next" ${reqPage >= book.pageCount ? 'disabled' : ''} title="Next page (])" aria-label="Next page">${ICON.next}</button>
+      </div>
+      <div class="pdf-foot-bar">
+        <div class="pdf-progress-track" aria-hidden="true"><i style="width:${readPct}%"></i></div>
+        <div class="pdf-foot-meta">
+          <div class="pdf-foot-pager">
+            <button type="button" class="icon-btn sm" data-act="pdf-prev" ${reqPage <= 1 ? 'disabled' : ''} title="Previous page ([)" aria-label="Previous page">${ICON.back}</button>
+            <span>Page</span>
+            <input type="number" id="pdf-page-input" class="pdf-page-inp" min="1" max="${book.pageCount}" value="${reqPage}" aria-label="Page number">
+            <span>of ${book.pageCount}</span>
+            <button type="button" class="icon-btn sm" data-act="pdf-next" ${reqPage >= book.pageCount ? 'disabled' : ''} title="Next page (])" aria-label="Next page">${ICON.next}</button>
+          </div>
+          <div class="pdf-foot-sub">
+            <span>${readPct}% read</span>
+            <span class="indep-pill" id="page-indep-stat">100% unassisted</span>
+            <span class="indep-pill cov-pill" id="page-cov-stat" hidden></span>
+          </div>
+        </div>
+        <div class="reading-ctx-bar pdf-ctx-bar" id="reading-ctx-bar" data-page-key="${esc(bookCtxKey)}"></div>
+      </div>
+      <div id="page-recall-mount"></div>
+      <div id="next-preview-mount"></div>
+    </div>
+  </div>`;
+
+  // Wire page-jump input inside the book footer
   const pageInp = $('#pdf-page-input');
   if (pageInp) {
     pageInp.onchange = () => {
@@ -2347,31 +2664,6 @@ async function renderBookReader(arg) {
       if (e.key === 'Enter') { e.preventDefault(); pageInp.blur(); pageInp.onchange(); }
     };
   }
-
-  const bookCtxKey = `book:${book.id}:${reqPage}`;
-  readingCtxEditing = false;
-  const imgSrc = `/api/books/${encodeURIComponent(book.id)}/page/${reqPage}/image`;
-  view.innerHTML = `<div class="pdf-reader-shell${tocOpen ? ' toc-open' : ''}">
-    <aside class="pdf-toc" id="pdf-toc" ${tocOpen ? '' : 'hidden'}></aside>
-    <div class="pdf-stage">
-      <div class="reading-ctx-bar pdf-ctx-bar" id="reading-ctx-bar" data-page-key="${esc(bookCtxKey)}"></div>
-      <div class="pdf-sheet" style="max-width:${Math.round(780 * zoomPct / 100)}px">
-        <img class="pdf-img" src="${imgSrc}" alt="Page ${reqPage}">
-        <div class="pdf-overlay" id="pdf-overlay"><div class="pdf-overlay-loading">Detecting words…</div></div>
-      </div>
-      <div id="page-recall-mount"></div>
-      <div class="reader-legend" style="margin-top:14px">
-        <span class="indep-pill" id="page-indep-stat">100% unassisted</span>
-        <span><span class="sw on"></span>selected</span>
-        <span><span class="sw known"></span>in your vocabulary</span>
-        <span><span class="sw sticky"></span>sticky</span>
-        <span class="key-hint"><kbd>←</kbd> <kbd>→</kbd> step words</span>
-        <span class="key-hint"><kbd>[</kbd> <kbd>]</kbd> turn page</span>
-        <span class="key-hint"><kbd>S</kbd> save</span>
-        <span class="key-hint"><kbd>V</kbd> verify with Gemma 4</span>
-      </div>
-    </div>
-  </div>`;
   applyPdfSheetAppearance();
   renderReadingContextBar(bookCtxKey);
   loadReadingContext(bookCtxKey);
@@ -2411,7 +2703,7 @@ function renderPdfToc() {
   if (!el || !curBook) return;
   const list = curBook.outline || [];
   if (!list.length) { el.innerHTML = '<p class="muted" style="padding:14px;font-size:12.5px">No PDF table of contents.</p>'; return; }
-  el.innerHTML = `<div class="pdf-toc-head"><span>Contents</span><button type="button" class="icon-btn sm" data-act="toggle-pdf-toc">✕</button></div>
+  el.innerHTML = `<div class="pdf-toc-head"><span>Contents</span><button type="button" class="icon-btn sm" data-act="toggle-pdf-toc" aria-label="Close contents">${ICON.close}</button></div>
     <ul class="pdf-toc-list">${list.map(it => {
       const active = it.page === curBook.page ? ' aria-current="page"' : '';
       return `<li style="--d:${Math.min(3, it.depth || 0)}"><a href="#/book/${encodeURIComponent(curBook.book.id)}/${it.page}"${active}${isAr(it.title) ? ' lang="ar" dir="rtl"' : ''}>
@@ -2420,7 +2712,7 @@ function renderPdfToc() {
     }).join('')}</ul>`;
 }
 
-function applyBookOverlay(overlay) {
+function applyBookOverlay(overlay, { fromVerify = false } = {}) {
   if (!curBook || overlay.bookId !== curBook.book.id || overlay.page !== curBook.page) return;
   curBook.overlay = overlay;
   curBook.verifying = false;
@@ -2428,15 +2720,17 @@ function applyBookOverlay(overlay) {
   const vBtn = $('#pdf-verify-btn');
   if (vBtn) {
     vBtn.disabled = false;
-    vBtn.className = `btn sm ${overlay.verified ? 'verified-pill' : 'primary'}`;
-    vBtn.querySelector('.lbl').textContent = overlay.verified ? '✓ Gemma 4' : '✨ Verify Page';
+    vBtn.className = `btn ghost sm${overlay.verified ? ' verified-pill' : ''}`;
+    vBtn.innerHTML = `${overlay.verified ? ICON.check : ICON.sparkle}<span class="lbl">${overlay.verified ? 'Gemma 4' : 'Verify Page'}</span>`;
   }
 
   const ovEl = $('#pdf-overlay');
   if (!ovEl) return;
 
   const prevIdx = selIndex;
+  const prevTok = (prevIdx >= 0 && tokens[prevIdx]) ? tokens[prevIdx] : null;
   tokens = (overlay.tokens || []).map(t => ({ ...t }));
+  setTimeout(startPageRead, 0);
   ovEl.innerHTML = tokens.map(t => {
     const cls = ['pdf-word', isKnown(t.w) ? 'known' : '', isStickyWord(t.w) ? 'sticky' : ''].filter(Boolean).join(' ');
     const st = `left:${(t.x * 100).toFixed(3)}%;top:${(t.y * 100).toFixed(3)}%;width:${(t.width * 100).toFixed(3)}%;height:${(t.height * 100).toFixed(3)}%`;
@@ -2449,9 +2743,35 @@ function applyBookOverlay(overlay) {
     if (tokens[idx]) tokens[idx].el = el;
   });
 
-  if (prevIdx >= 0 && tokens[prevIdx]?.el) {
-    selIndex = prevIdx;
-    tokens[prevIdx].el.classList.add('on');
+  let nextIdx = -1;
+  if (prevTok) {
+    const px = prevTok.x + (prevTok.width || 0) * 0.5;
+    const py = prevTok.y + (prevTok.height || 0) * 0.5;
+    let bestDist = Infinity;
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i];
+      const tx = t.x + (t.width || 0) * 0.5;
+      const ty = t.y + (t.height || 0) * 0.5;
+      const dist = Math.hypot(tx - px, ty - py);
+      if (dist < bestDist) { bestDist = dist; nextIdx = i; }
+    }
+    if (bestDist >= 0.035) {
+      if (prevIdx >= 0 && tokens[prevIdx]) {
+        const t = tokens[prevIdx];
+        const fbDist = Math.hypot((t.x + (t.width || 0) * 0.5) - px, (t.y + (t.height || 0) * 0.5) - py);
+        nextIdx = fbDist < 0.05 ? prevIdx : -1;
+      } else {
+        nextIdx = -1;
+      }
+    }
+  }
+
+  if (nextIdx >= 0 && tokens[nextIdx]?.el) {
+    selIndex = nextIdx;
+    tokens[nextIdx].el.classList.add('on');
+    if (fromVerify && (tokens[nextIdx].w !== prevTok.w || tokens[nextIdx].sentence !== prevTok.sentence)) {
+      selectToken(nextIdx);
+    }
   } else {
     selIndex = -1;
   }
@@ -2464,8 +2784,8 @@ function applyBookOverlay(overlay) {
 // ---------- Composer ----------
 function renderComposer(editing = null) {
   setBar(editing ? 'Edit text' : 'New text');
-  view.innerHTML = `<div class="wrap composer">
-    <p class="kicker">${editing ? 'Edit' : 'Paste a passage'}</p>
+  view.innerHTML = `<div class="composer-page"><div class="composer">
+    <p class="kicker">${editing ? 'Edit passage' : 'Paste a passage'}</p>
     <input type="text" id="c-title" placeholder="Title (optional)" value="${esc(editing?.title || '')}" dir="auto">
     <textarea id="c-body" placeholder="الصق النص العربي هنا…" lang="ar" dir="rtl">${esc(editing?.body || '')}</textarea>
     <div class="composer-actions">
@@ -2475,7 +2795,7 @@ function renderComposer(editing = null) {
         <button type="button" class="btn primary" data-act="${editing ? 'save-edit' : 'create-text'}" ${editing ? `data-id="${editing.id}"` : ''}>${editing ? 'Save' : 'Open in reader'}</button>
       </span>
     </div>
-  </div>`;
+  </div></div>`;
   $('#c-body').focus();
 }
 function addText(body, meta = {}) {
@@ -2495,11 +2815,11 @@ function addText(body, meta = {}) {
 function renderEntry(q) {
   setBar(esc(q), 'Entry', `<button type="button" class="btn ghost" data-act="back">${ICON.back}<span class="lbl">Back</span></button>`, isAr(q));
   if (!cur || cur.q !== q || cur.loading) {
-    view.innerHTML = `<div class="wrap"><p class="muted">Looking up…</p></div>`;
+    view.innerHTML = `<div class="wrap entry-view"><div class="hw-hero-card"><div class="hw-head"><h2 class="hw-word" lang="ar">${esc(q)}</h2></div></div><div class="state-loading" aria-busy="true" aria-label="Looking up entry"><span class="skel skel-lg"></span><span class="skel skel-md"></span><span class="skel skel-sm"></span></div></div>`;
     if (!cur || cur.q !== q) lookup(q);
     return;
   }
-  view.innerHTML = `<div class="wrap">${entryHtml(cur.model, { full: true })}</div>`;
+  view.innerHTML = `<div class="wrap entry-view">${entryHtml(cur.model, { full: true })}</div>`;
   openDefaultSources(view);
   const first = $('details.src[data-src="hw"]', view) || $('details.src', view);
   if (first) first.open = true;
@@ -2596,15 +2916,25 @@ function renderFolders() {
   // Inbox always exists behind the scenes: show it once it holds something, or when it's the only folder.
   const rows = T.rows.filter(({ f }) => f.id !== INBOX || inInbox || T.rows.length === 1);
   const hits = q ? cards.filter(c => matchCard(c, q)) : [];
-  view.innerHTML = `<div class="wrap">
+  view.innerHTML = `<div class="lib-page">
     ${cards.length ? `<div class="toolbar">
       <input type="search" class="field grow" id="v-filter" placeholder="Search every saved word or meaning" value="${esc(vocabUi.filter)}" dir="auto">
     </div>` : ''}
     ${vocabUi.newFolder ? newFolderFormHtml() : ''}
-    ${q ? (hits.length ? `<p class="kicker">${hits.length} ${hits.length === 1 ? 'match' : 'matches'} across your folders</p>${cardListHtml(hits, T, { showFolder: true })}` : `<div class="empty">No saved words match “${esc(q)}”.</div>`)
+    ${q ? (hits.length ? `<p class="kicker">${hits.length} ${hits.length === 1 ? 'match' : 'matches'} across your folders</p>${cardListHtml(hits, T, { showFolder: true })}`
+      : `<div class="state-empty centered">
+          <div class="state-icon">${ICON.search}</div>
+          <h3>No matching words</h3>
+          <p>No saved vocabulary matched “${esc(q)}”.</p>
+        </div>`)
       : cards.length || rows.length > 1 ? `<div class="folder-grid">${rows.map(({ f, depth }) => folderCardHtml(f, T, cards, depth)).join('')}</div>
         <p class="mastery-key"><span><i class="m-known"></i>scheduled</span><span><i class="m-due"></i>due again</span><span><i class="m-new"></i>new</span></p>`
-      : `<div class="empty">No saved words yet. Click a word in a text and press <kbd>S</kbd>, or sign in to Sync in the bottom-left to pull your phone vocabulary.</div>`}
+      : `<div class="state-empty centered">
+          <div class="state-icon">${ICON.vocab}</div>
+          <h3>No saved vocabulary yet</h3>
+          <p>Click any word while reading and press <kbd>S</kbd> to save it, or connect Sync in Settings to pull your vocabulary.</p>
+          <div class="state-actions"><a class="btn primary" href="#/texts">Browse texts</a></div>
+        </div>`}
   </div>`;
 }
 
@@ -2627,7 +2957,7 @@ function renderFolder(id) {
     `${deep.length ? `<button type="button" class="btn ghost" data-act="export-folder" data-id="${esc(id)}">${ICON.download}<span class="lbl">Export</span></button>
       <a class="btn" href="#/browse/${enc}">${ICON.vocab}<span class="lbl">Browse</span></a>` : ''}
      ${deep.length && !paused ? `<a class="btn primary" href="#/review/${enc}">${ICON.review}<span class="lbl">Review${due ? ` (${due})` : ''}</span></a>` : ''}`, isAr(f.name));
-  view.innerHTML = `<div class="wrap">
+  view.innerHTML = `<div class="lib-page">
     <a class="back-link" href="#/vocab">${ICON.back}<span>All folders</span></a>
     ${T.path(id).length > 1 ? `<p class="fc-crumb" dir="auto">in ${esc(T.path(id).slice(0, -1).map(x => x.name).join(' / '))}</p>` : ''}
     ${paused ? `<p class="note-bar">Reviews for this folder are paused (set on alqamus.pages.dev). You can still browse it.</p>` : ''}
@@ -2636,8 +2966,16 @@ function renderFolder(id) {
         <input type="search" class="field grow" id="v-filter" placeholder="Filter this folder" value="${esc(vocabUi.filter)}" dir="auto">
         ${Store ? `<button type="button" class="btn${vocabUi.select ? ' primary' : ''}" data-act="select-cards">${vocabUi.select ? 'Done' : 'Select'}</button>` : ''}
       </div>
-      ${shown.length ? cardListHtml(shown, T, { select: vocabUi.select }) : `<div class="empty">No cards match “${esc(q)}”.</div>`}`
-      : `<div class="empty">${subs.length ? 'The cards in this folder are in its sub-folders.' : 'No cards in this folder yet.'}</div>`}
+      ${shown.length ? cardListHtml(shown, T, { select: vocabUi.select }) : `<div class="state-empty centered">
+        <div class="state-icon">${ICON.search}</div>
+        <h3>No matching cards</h3>
+        <p>No cards in this folder matched “${esc(q)}”.</p>
+      </div>`}`
+      : `<div class="state-empty centered">
+        <div class="state-icon">${ICON.folder}</div>
+        <h3>${subs.length ? 'Cards live in sub-folders' : 'This folder is empty'}</h3>
+        <p>${subs.length ? 'Select a sub-folder above to inspect its cards.' : 'Save words while reading and assign them to this folder.'}</p>
+      </div>`}
     ${vocabUi.select ? `<div class="select-dock" role="toolbar" aria-label="Selected cards">
       <span class="sd-count">${n ? plural(n, 'card') + ' selected' : 'Click cards to select them'}</span>
       ${shown.length ? `<button type="button" class="btn sm ghost" data-act="select-all">${shown.every(c => vocabUi.picked.has(c.id)) ? 'Select none' : 'Select all'}</button>` : ''}
@@ -2662,12 +3000,10 @@ function renderFolder(id) {
 let session = null;
 function cardFaceHtml(card, flipped, hint) {
   return `<div class="card" data-act="flip" role="button" tabindex="0" aria-label="Flip card">
-      <div class="card-ribbon" aria-hidden="true"></div>
-      <div class="card-watermark" lang="ar" aria-hidden="true">ق</div>
       <div class="c-word" lang="ar">${esc(card.w || card.head)}</div>
       ${card.ctx ? `<div class="c-ctx" lang="ar">${markWord(card.ctx, card.w)}</div>` : ''}
       ${flipped ? `<div class="c-back">
-        ${norm(card.head) !== norm(card.w) ? `<div class="ar" style="font-size:24px">${esc(card.head)}</div>` : ''}
+        ${norm(card.head) !== norm(card.w) ? `<div class="ar" style="font-size:24px;line-height:1.65">${esc(card.head)}</div>` : ''}
         <div class="c-gloss">${esc(card.gloss)}</div>
         <div class="c-root">${[card.root ? `root <span class="ar" style="font-size:17px">${esc(card.root)}</span>` : '', card.tr ? `<em>${esc(card.tr)}</em>` : ''].filter(Boolean).join(' · ')}</div>
       </div>` : `<div class="c-hint">${hint}</div>`}
@@ -2695,7 +3031,7 @@ function renderReview() {
       : folder && T.paused(scope) ? 'Reviews for this folder are paused.'
       : pool.length ? 'Nothing due right now.' : folder ? 'This folder has no cards yet.' : 'Save words from a text to start reviewing.';
     view.innerHTML = `<div class="review"><div class="done-card">
-      <div class="num">${session.reviewed ? '✓' : '—'}</div>
+      <div class="done-icon">${session.reviewed ? ICON.check : ICON.review}</div>
       <p>${msg}</p>
       ${next ? `<p class="muted">Next card ${dueLabel(next)}.</p>` : ''}
       <div class="done-actions">${folder ? `<a class="btn" href="#/vocab/${encodeURIComponent(scope)}">Back to <bdi>${esc(folder.name)}</bdi></a>${pool.length ? `<a class="btn ghost" href="#/browse/${encodeURIComponent(scope)}">Browse the folder</a>` : ''}` : `<a class="btn" href="#/desk">Back to desk</a>`}</div>
@@ -2761,9 +3097,244 @@ function gradeBarHtml(skillId, kind, key, suggestedGrade = 3) {
   </div>`;
 }
 
+let learnHwLoading = false;
+function ensureLearnHw(cards) {
+  if (!state.HW || learnHwLoading) return;
+  const ids = learnRootIds(cards);
+  if (!ids.length || hwHave(ids)) return;
+  learnHwLoading = true;
+  loadHw(ids).catch(() => {}).then(() => {
+    learnHwLoading = false;
+    if (route().name === 'learn' && !learnSession) renderLearn();
+  });
+}
+
+// Mark a word in a sentence by its normalized form (ignoring ال and one-letter prefixes).
+const bareKey = w => norm(w).replace(/^(?:وال|فال|بال|كال|لل|ال)/, '');
+function markNorm(sentence, key) {
+  if (!sentence) return '';
+  let out = '';
+  let last = 0;
+  let done = false;
+  String(sentence).replace(WORD_RE, (w, at) => {
+    if (!done && (bareKey(w) === key || norm(w) === key)) {
+      out += esc(sentence.slice(last, at)) + `<mark>${esc(w)}</mark>`;
+      last = at + w.length;
+      done = true;
+    }
+    return w;
+  });
+  return out + esc(sentence.slice(last));
+}
+
+function finishLearnItem() {
+  learnSession.graded = (learnSession.graded || 0) + 1;
+  learnSession.idx += 1;
+  learnSession.subIdx = 0;
+  learnSession.step = 0;
+  learnSession.answers = {};
+  learnSession.probeRight = 0;
+  learnSession.picked = null;
+  learnSession.revealed = false;
+  if (learnSession.idx >= learnSession.items.length) learnSession.done = true;
+  if (learnSession.done && !learnSession.logged && learnSession.graded >= 3) {
+    learnSession.logged = true;
+    recordSessionDone();
+  }
+  updateLearnBadge();
+  renderLearn();
+}
+
+const pickBtn = (act, step, key, label, cls = '', ar = false) =>
+  `<button type="button" class="drill-choice${ar ? ' ar-choice' : ''}${cls}" ${ar ? 'lang="ar"' : ''} data-act="${act}" data-step="${esc(step)}" data-choice="${esc(key)}">${esc(label)}</button>`;
+
+function decodeBody(it) {
+  const ans = learnSession.answers || {};
+  const steps = it.stage === 'solo' ? ['root', 'pattern', 'meaning'] : it.stage === 'guided' ? ['pattern', 'meaning'] : [];
+  const curStep = steps.find(k => ans[k] === undefined) || null;
+  const finished = it.stage === 'worked' || !curStep;
+  const right = { root: ans.root === it.root, pattern: ans.pattern === it.skillKey, meaning: ans.meaning === it.gloss };
+  const mark = k => (ans[k] === undefined ? '' : right[k] ? '<span class="dc-ok">✓</span>' : '<span class="dc-bad">✗</span>');
+  const stageLbl = it.stage === 'worked' ? 'New pattern · worked example' : it.stage === 'guided' ? 'Decode · root given' : 'Decode it yourself';
+
+  const rootRow = (it.stage !== 'solo' || ans.root !== undefined)
+    ? `<div class="dc-val"><span class="ar" lang="ar">${esc(it.letters)}</span> ${mark('root')}${it.rootCore ? `<span class="dc-core">${esc(it.rootCore.slice(0, 120))}</span>` : ''}</div>`
+    : `<div class="drill-choices ar-choices">${it.rootChoices.map(c => pickBtn('decode-pick', 'root', c.key, c.label, '', true)).join('')}</div>`;
+  const patternShown = it.stage === 'worked' || ans.pattern !== undefined;
+  const patternRow = patternShown
+    ? `<div class="dc-val"><span class="ar" lang="ar">${esc(it.pattern.wazn)}</span> ${mark('pattern')}<span class="dc-core">${esc(it.pattern.tendency)}</span></div>`
+    : curStep === 'pattern'
+      ? `<div class="drill-choices ar-choices">${it.patternChoices.map(c => pickBtn('decode-pick', 'pattern', c.key, c.label, '', true)).join('')}</div>`
+      : '<div class="dc-val muted">…</div>';
+  const meaningRow = finished
+    ? `<div class="dc-val"><strong>${esc(it.gloss)}</strong> ${mark('meaning')}${ans.meaning !== undefined && !right.meaning ? `<span class="dc-core">you picked: ${esc(ans.meaning)}</span>` : ''}</div>`
+    : curStep === 'meaning'
+      ? `<div class="drill-choices">${it.meaningChoices.map(c => pickBtn('decode-pick', 'meaning', c, c)).join('')}</div>`
+      : '<div class="dc-val muted">…</div>';
+  const wrongPattern = ans.pattern !== undefined && !right.pattern
+    ? `<p class="muted dc-note">You picked <span class="ar" lang="ar">${esc(it.patternChoices.find(c => c.key === ans.pattern)?.label || '')}</span>; the word is built on <span class="ar" lang="ar">${esc(it.pattern.wazn)}</span>.</p>` : '';
+
+  return `<div class="learn-card decode-card">
+    <div class="lc-head">
+      <div>
+        <span class="kicker">${esc(stageLbl)}</span>
+        <h2 class="dc-word" lang="ar">${esc(it.word)}</h2>
+        ${it.translit ? `<span class="muted dc-tr">${esc(it.translit)}</span>` : ''}
+      </div>
+      <div class="lc-pills">
+        ${it.inTexts ? '<span class="pill gold">in your texts</span>' : ''}
+        <span class="pill">${it.kind === 'verb' ? 'verb' : 'noun / adjective'}</span>
+      </div>
+    </div>
+    <p class="muted dc-lead">${it.stage === 'worked'
+      ? 'You haven’t met this word yet. Here is how to read it from parts you already know.'
+      : 'A word you haven’t met, from a root you know. Work it out before you see it.'}</p>
+    <div class="dc-steps">
+      <div class="dc-step${curStep === 'root' ? ' active' : ''}"><span class="dc-n">1</span><span class="dc-lbl">Root</span>${rootRow}</div>
+      <div class="dc-step${curStep === 'pattern' ? ' active' : ''}"><span class="dc-n">2</span><span class="dc-lbl">Pattern</span>${patternRow}</div>
+      <div class="dc-step${curStep === 'meaning' ? ' active' : ''}"><span class="dc-n">3</span><span class="dc-lbl">Meaning</span>${meaningRow}</div>
+    </div>
+    ${finished ? `<div class="drill-feedback">
+      ${wrongPattern}
+      <p class="dc-why"><span class="ar" lang="ar">${esc(it.pattern.wazn)}</span> usually means <em>${esc(it.pattern.tendency)}</em>. The dictionary gives <strong>${esc(it.gloss)}</strong>. Patterns give a direction, not a rule: check how close it lands.</p>
+      ${(() => { const ex = (it.pattern.examples || []).filter(x => norm(x.split(' ')[0]) !== norm(it.word)); return ex.length ? `<p class="muted dc-ex">Also: ${ex.map(x => esc(x)).join(' · ')}</p>` : ''; })()}
+      ${it.sentence ? `<p class="drill-sentence" lang="ar">${markNorm(it.sentence, bareKey(it.bare || it.word))}</p>` : ''}
+      <button type="button" class="btn primary" data-act="decode-done">${it.stage === 'worked' ? 'Got it' : 'Continue'} →</button>
+    </div>` : ''}
+  </div>`;
+}
+
+function contrastBody(it) {
+  const picked = learnSession.picked;
+  const revealed = learnSession.revealed;
+  const hidden = it.rows.find(r => r.hidden);
+  const isRight = picked === it.correct;
+  return `<div class="learn-card contrast-card">
+    <div class="lc-head">
+      <div>
+        <span class="kicker">One root, many patterns</span>
+        <h2 class="lc-root" lang="ar">${esc(it.letters)}</h2>
+      </div>
+    </div>
+    <table class="contrast-grid"><tbody>${it.rows.map(r => `<tr class="${r.hidden ? 'hidden-row' : ''}">
+      <td class="ar" lang="ar">${esc(r.wazn)}</td>
+      <td class="ar cg-word" lang="ar">${r.hidden && !revealed ? '؟' : esc(r.word)}</td>
+      <td>${esc(r.gloss)}</td>
+    </tr>`).join('')}</tbody></table>
+    <p class="drill-prompt">Which word means <strong>${esc(hidden?.gloss || '')}</strong>?</p>
+    <div class="drill-choices ar-choices">${it.choices.map(c => {
+      const cls = revealed ? (c === it.correct ? ' correct' : c === picked ? ' wrong' : '') : '';
+      return `<button type="button" class="drill-choice ar-choice${cls}" lang="ar" data-act="drill-pick" data-choice="${esc(c)}" ${revealed ? 'disabled' : ''}>${esc(c)}</button>`;
+    }).join('')}</div>
+    ${revealed ? `<div class="drill-feedback">
+      <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? '✓ Right pattern.' : `It’s <span class="ar" lang="ar">${esc(it.correct)}</span>.`}</p>
+      <p class="muted"><span class="ar" lang="ar">${esc(hidden?.wazn || '')}</span>: ${esc(hidden?.tendency || '')}.</p>
+      <button type="button" class="btn primary" data-act="contrast-done" data-g="${isRight ? 3 : 1}">Continue →</button>
+    </div>` : ''}
+  </div>`;
+}
+
+function readBody(it) {
+  const revealed = learnSession.revealed;
+  return `<div class="learn-card read-card">
+    <div class="lc-head"><div>
+      <span class="kicker">Now read it for real</span>
+      <h2 class="lc-title">A sentence from your texts</h2>
+    </div></div>
+    <p class="drill-sentence read-sentence" lang="ar">${markNorm(it.sentence, it.bare)}</p>
+    <p class="drill-prompt">You just practised <span class="ar" lang="ar">${esc(it.pattern.wazn)}</span>. Read the sentence and work out the marked word before checking.</p>
+    ${revealed ? `<div class="drill-feedback">
+      <p><span class="ar" lang="ar" style="font-size:20px">${esc(it.word)}</span> · root <span class="ar" lang="ar">${esc(it.letters)}</span> · <span class="ar" lang="ar">${esc(it.pattern.wazn)}</span> (${esc(it.pattern.tendency)})</p>
+      ${it.gloss ? `<p class="muted">Dictionary: ${esc(it.gloss)}. The sentence may narrow it.</p>` : ''}
+      <button type="button" class="btn primary" data-act="read-done">Finish →</button>
+    </div>` : `<button type="button" class="btn" data-act="read-reveal">Check</button>`}
+  </div>`;
+}
+
+// ---- Coverage: "you know about N% of your next page" ----
+
+async function nextPageWords() {
+  const key = learnDb.lastRead?.pageKey || (curText ? `text:${curText.id}` : curBook ? `book:${curBook.book.id}:${curBook.page}` : '');
+  if (!key) return null;
+  if (key.startsWith('text:')) {
+    const t = (db.texts || []).find(x => x.id === key.slice(5));
+    if (!t) return null;
+    return { key, label: `your text “${clip(t.title || 'Untitled', 40)}”`, words: String(t.body || '').match(WORD_RE) || [] };
+  }
+  if (key.startsWith('book:')) {
+    const cut = key.lastIndexOf(':');
+    const id = key.slice(5, cut);
+    const page = (parseInt(key.slice(cut + 1), 10) || 0) + 1;
+    if (!pdfBooks.length) { try { await refreshBooks(); } catch {} }
+    const book = pdfBooks.find(b => b.id === id);
+    if (!book || page > book.pageCount) return null;
+    try {
+      const r = await fetch(`/api/books/${encodeURIComponent(id)}/page/${page}/overlay`);
+      if (!r.ok) return null;
+      const ov = await r.json();
+      return { key: `book:${id}:${page}`, label: `p. ${page} of ${clip(book.title || 'your book', 40)}`, words: (ov.tokens || []).map(t => t.w) };
+    } catch { return null; }
+  }
+  return null;
+}
+
+function refreshCoverage(force = false) {
+  if (coverageState.loading || !state.M) return;
+  if (!force && Date.now() - coverageState.at < 60000) return;
+  coverageState.loading = true;
+  nextPageWords().then(pg => {
+    const cards = liveCards();
+    if (pg && pg.words.length >= 8) {
+      const { pct } = estimateCoverage(pg.words, { cards });
+      coverageState = { key: pg.key, loading: false, pct, label: pg.label, preview: previewNewRoots(pg.words, { cards, texts: db.texts || [], n: 3 }), at: Date.now() };
+      logCoverage(pct);
+    } else {
+      coverageState = { ...coverageState, loading: false, at: Date.now() };
+    }
+    if (route().name === 'learn' && !learnSession) renderLearn();
+    if (route().name === 'desk') renderDesk();
+  }).catch(() => { coverageState.loading = false; });
+}
+
+function sparkline(points, w = 120, h = 28) {
+  if (points.length < 2) return '';
+  const xs = points.map((_, i) => (i / (points.length - 1)) * w);
+  const lo = Math.min(...points, 90) - 2;
+  const hi = 100;
+  const ys = points.map(v => h - ((v - lo) / (hi - lo)) * h);
+  const d = xs.map((x, i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${ys[i].toFixed(1)}`).join(' ');
+  const goalY = h - ((98 - lo) / (hi - lo)) * h;
+  return `<svg class="cov-spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">
+    <line x1="0" x2="${w}" y1="${goalY.toFixed(1)}" y2="${goalY.toFixed(1)}" class="cov-goal"/>
+    <path d="${d}" class="cov-line"/>
+  </svg>`;
+}
+
+function coverageHeroHtml() {
+  const trend = coverageTrend(30).map(x => x.pct);
+  const goal = weeklyProgress();
+  const pct = coverageState.pct;
+  const cov = pct == null
+    ? `<p class="cov-num muted">${coverageState.loading ? 'Estimating your next page…' : 'Open a text or book page to see how much of the next one you can read.'}</p>`
+    : `<p class="cov-num">≈ <b>${pct}%</b> <span>of ${esc(coverageState.label)}</span></p>`;
+  const goalHtml = goal.on
+    ? `<div class="goal-box${goal.met ? ' met' : ''}" title="Learn sessions this week (resets Monday; missing a day costs nothing)">
+        <div class="goal-dots">${Array.from({ length: goal.size }, (_, i) => `<i class="${i < goal.done ? 'on' : ''}"></i>`).join('')}</div>
+        <span>${goal.met ? 'Weekly goal met' : `${Math.min(goal.done, goal.size)} of ${goal.size} sessions this week`}</span>
+      </div>` : '';
+  return `<div class="cov-hero">
+    <div class="cov-main">
+      <p class="kicker">Reading on your own</p>
+      ${cov}
+      <p class="muted cov-sub">An estimate. 98% is where a page reads without help. It rises as you read past words, review cards, and learn roots and patterns here.</p>
+    </div>
+    <div class="cov-side">${sparkline(trend)}${goalHtml}</div>
+  </div>`;
+}
 function renderLearn() {
   const cards = liveCards();
   const texts = db.texts || [];
+  ensureLearnHw(cards);
 
   if (learnSession && !learnSession.done && learnSession.items.length) {
     const it = learnSession.items[learnSession.idx];
@@ -2773,7 +3344,7 @@ function renderLearn() {
     }
     const total = learnSession.items.length;
     const pct = Math.round((learnSession.idx / total) * 100);
-    const labelMap = { root: 'Root Essence', sarf: 'Ṣarf Patterns', tashkil: 'Tashkīl in Context' };
+    const labelMap = { root: 'Root Essence', sarf: 'Ṣarf Patterns', tashkil: 'Tashkīl in Context', decode: 'Roots & Patterns', contrast: 'Roots & Patterns', probe: 'Quick check', read: 'Read it' };
     setBar(`Learn · ${labelMap[it.type] || 'Drill'}`, `${learnSession.idx + 1} of ${total}`, `<button type="button" class="btn ghost sm" data-act="learn-exit">Exit session</button>`);
 
     let bodyHtml = '';
@@ -2824,13 +3395,20 @@ function renderLearn() {
             return `<button type="button" class="drill-choice${cls}" data-act="drill-pick" data-choice="${esc(c)}" ${revealed ? 'disabled' : ''}>${esc(c)}</button>`;
           }).join('')}</div>
           ${revealed ? `<div class="drill-feedback">
-            <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? '✓ That’s the meaning here.' : `Meaning here: ${esc(q.correct)}`}</p>
+            <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? `${ICON.check}<span>That’s the meaning here.</span>` : `Meaning here: ${esc(q.correct)}`}</p>
             ${q.dictSense ? `<p class="muted" style="margin:4px 0 0">Dictionary entry for this form: ${esc(q.dictSense)}</p>` : ''}
             ${gradeBarHtml(it.skillId, 'root', it.skillKey, isRight ? 3 : 1)}
           </div>` : ''}
         </div>` : `<div class="drill-feedback">${gradeBarHtml(it.skillId, 'root', it.skillKey, 3)}</div>`}
       </div>`;
-    } else if (it.type === 'sarf') {
+    } else if (it.type === 'decode') {
+      bodyHtml = decodeBody(it);
+    } else if (it.type === 'contrast') {
+      bodyHtml = contrastBody(it);
+    } else if (it.type === 'read') {
+      bodyHtml = readBody(it);
+    } else if (it.type === 'sarf' || it.type === 'probe') {
+      const isProbe = it.type === 'probe';
       const q = it.questions[learnSession.subIdx] || it.questions[0];
       const qCount = it.questions.length;
       const picked = learnSession.picked;
@@ -2841,19 +3419,19 @@ function renderLearn() {
       bodyHtml = `<div class="learn-card">
         <div class="lc-head">
           <div>
-            <span class="kicker">Ṣarf pattern clinic</span>
+            <span class="kicker">${isProbe ? 'Quick check · is this a real weak spot?' : 'Ṣarf pattern clinic'}</span>
             <h2 class="lc-title">${esc(it.bucket.title)} <span class="ar muted" lang="ar" style="font-size:20px">${esc(it.bucket.arTitle)}</span></h2>
           </div>
           <div class="lc-pills">
-            <span class="pill">${esc(it.evidence)}</span>
+            <span class="pill">${esc(isProbe ? 'Words whose root you already know' : it.evidence)}</span>
             ${q?.encounterId ? `<button type="button" class="btn ghost sm drill-flag-btn" data-act="drill-flag" data-enc="${esc(q.encounterId)}" title="Exclude this example if its form or root looks wrong">Flag mistake</button>` : ''}
           </div>
         </div>
-        <p class="lc-explain">${esc(it.bucket.explanation)}</p>
+        ${isProbe && !(revealed && isLastSub) ? `<p class="muted lc-explain">A few words from your reading whose root you know. Get them right and this stops showing up as a weak spot.</p>` : `<p class="lc-explain">${esc(it.bucket.explanation)}</p>
         <div class="paradigm-grid">${it.bucket.paradigm.map(p => `<div class="para-cell">
           <span class="ar" lang="ar">${esc(p.ar)}</span>
           <span class="para-en">${esc(p.en)}</span>
-        </div>`).join('')}</div>
+        </div>`).join('')}</div>`}
         ${q ? `<div class="lc-quiz">
           <div class="lc-qmeta"><span class="gt-sec-lbl">Who / when / pattern? (Question ${learnSession.subIdx + 1} of ${qCount})</span></div>
           <p class="drill-sentence" lang="ar">${markWord(q.sentence, q.word)}</p>
@@ -2863,8 +3441,9 @@ function renderLearn() {
             return `<button type="button" class="drill-choice${cls}" data-act="drill-pick" data-choice="${esc(c)}" ${revealed ? 'disabled' : ''}>${esc(c)}</button>`;
           }).join('')}</div>
           ${revealed ? `<div class="drill-feedback">
-            <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? '✓ Spot on.' : `Correct form: ${esc(q.correct)}`}</p>
-            ${isLastSub ? gradeBarHtml(it.skillId, 'sarf', it.skillKey, isRight ? 3 : 1) : `<button type="button" class="btn primary" data-act="drill-next-q">Next example →</button>`}
+            <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? `${ICON.check}<span>Spot on.</span>` : `Correct form: ${esc(q.correct)}`}</p>
+            ${!isLastSub ? `<button type="button" class="btn primary" data-act="drill-next-q">Next example →</button>`
+              : isProbe ? probeResultHtml(it) : gradeBarHtml(it.skillId, 'sarf', it.skillKey, isRight ? 3 : 1)}
           </div>` : ''}
         </div>` : `<div class="drill-feedback">${gradeBarHtml(it.skillId, 'sarf', it.skillKey, 3)}</div>`}
       </div>`;
@@ -2891,7 +3470,7 @@ function renderLearn() {
           return `<button type="button" class="drill-choice ar-choice${cls}" lang="ar" data-act="drill-pick" data-choice="${esc(c)}" ${revealed ? 'disabled' : ''}>${esc(c)}</button>`;
         }).join('')}</div>
         ${revealed ? `<div class="drill-feedback">
-          <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? '✓ Exact harakat.' : `Correct reading: <span class="ar" lang="ar">${esc(it.vocalized)}</span>`}</p>
+          <p class="${isRight ? 'fb-good' : 'fb-bad'}">${isRight ? `${ICON.check}<span>Exact harakat.</span>` : `Correct reading: <span class="ar" lang="ar">${esc(it.vocalized)}</span>`}</p>
           ${it.meaningHere ? `<p class="muted" style="margin:4px 0 0"><strong>Meaning here:</strong> ${esc(it.meaningHere)}</p>` : ''}
           ${it.contextNote ? `<p class="muted" style="margin:4px 0 0">${esc(it.contextNote)}</p>` : ''}
           ${gradeBarHtml(it.skillId, 'tashkil', it.skillKey, isRight ? 3 : 1)}
@@ -2908,75 +3487,105 @@ function renderLearn() {
 
   if (learnSession && learnSession.done) {
     const doneN = learnSession.graded || 0;
+    const goal = weeklyProgress();
     setBar('Learn', 'Session complete', `<button type="button" class="btn ghost sm" data-act="learn-exit">Back to Learn</button>`);
     view.innerHTML = `<div class="review"><div class="done-card">
-      <div class="num">${doneN ? '✓' : '—'}</div>
-      <p>${doneN ? `Trained ${plural(doneN, 'weak spot')}. Schedules updated.` : 'No drills left right now.'}</p>
+      <div class="done-icon">${doneN ? ICON.check : ICON.learn}</div>
+      <p>${doneN ? `${plural(doneN, 'item')} done. Schedules updated.` : 'Nothing left to practise right now.'}</p>
+      ${goal.on && doneN ? `<p class="muted">${goal.met ? 'Weekly goal met.' : `${goal.done} of ${goal.size} sessions this week.`}</p>` : ''}
       <div class="done-actions">
-        <button type="button" class="btn primary" data-act="learn-exit">Back to weak spots</button>
+        <button type="button" class="btn primary" data-act="learn-exit">Back to Learn</button>
         <a class="btn" href="#/desk">Back to Desk</a>
       </div>
     </div></div>`;
+    refreshCoverage(true);
     return;
   }
 
-  // Overview: top 4 Ṣarf weak spots + top 4 Root weak spots + mode selector
-  const { sarfSpots, rootSpots } = rankWeakSpots({ texts, cards, limit: 4 });
-  const previewSess = buildLearnSession({ texts, cards, mode: learnUi.mode, maxItems: 10 });
+  refreshCoverage();
+  const { allSarfSpots, rootSpots } = rankWeakSpots({ texts, cards, limit: 4 });
+  const confirmed = allSarfSpots.filter(s => s.status === 'confirmed').slice(0, 4);
+  const checking = allSarfSpots.filter(s => s.status === 'suspected').slice(0, 4);
+  const unknownRootSpots = rootSpots.filter(r => !isRootKnown(r.root, cards));
+  const previewSess = buildLearnSession({ texts, cards, mode: learnUi.mode, maxItems: 12 });
   prefetchRootEssences(previewSess.items);
   const dueN = learnDueCount({ texts, cards });
+  const milestone = takeMilestoneNote();
 
   setBar('Learn', dueN ? `${dueN} due` : '', previewSess.items.length
     ? `<button type="button" class="btn primary" data-act="learn-start">Start session (${previewSess.items.length})</button>` : '');
 
   const modeBtns = [
     ['mixed', 'Mixed'],
-    ['root', 'Root Essence'],
-    ['sarf', 'Ṣarf Patterns'],
+    ['decode', 'Roots & patterns'],
+    ['root', 'New roots'],
+    ['sarf', 'Ṣarf'],
     ['tashkil', 'Tashkīl'],
   ].map(([m, lbl]) => `<button type="button" class="chip${learnUi.mode === m ? ' on' : ''}" data-act="learn-mode" data-mode="${m}">${esc(lbl)}</button>`).join('');
 
-  if (!sarfSpots.length && !rootSpots.length) {
-    view.innerHTML = `<div class="wrap learn-page">
-      <div class="learn-empty">
-        <h2>Learn from what actually trips you up</h2>
-        <p class="muted">As you read texts and click words, Qamus quietly tracks endings, weak roots, prefixes like <span class="ar" lang="ar">لِـ / بِـ</span>, and high-value roots across your books—then builds targeted 2-minute drills here.</p>
-        <a class="btn primary" href="#/texts">Open a text to start reading</a>
-      </div>
-    </div>`;
-    return;
-  }
+  const previewHtml = coverageState.preview?.length ? `<div class="learn-sec preview-sec">
+      <p class="kicker">Before ${esc(coverageState.label)}: ${coverageState.preview.length} new root${coverageState.preview.length === 1 ? '' : 's'}</p>
+      <div class="preview-roots">${coverageState.preview.map(r => `<button type="button" class="preview-root" data-q="${esc(r.letters)}" title="Open this root">
+        <span class="ar" lang="ar">${esc(r.letters)}</span>
+        <span class="pr-meta">${r.onPage > 1 ? `${r.onPage}× on the page` : 'on the page'}${r.inTexts ? ` · in ${r.inTexts} of your texts` : ''}</span>
+        ${r.hint ? `<span class="pr-hint">${esc(r.hint.slice(0, 90))}</span>` : ''}
+      </button>`).join('')}</div>
+    </div>` : '';
 
-  view.innerHTML = `<div class="wrap learn-page">
+  const hasAnything = previewSess.items.length || confirmed.length || checking.length || unknownRootSpots.length;
+  view.innerHTML = `<div class="learn-page">
+    ${coverageHeroHtml()}
+    ${milestone ? `<p class="milestone-note">First page you could read at 98%+: ${esc(milestone.title || 'a page')}. That’s what all of this is for.</p>` : ''}
     <div class="learn-hero">
-      <div>
-        <h2>Targeted Practice</h2>
-        <p class="muted">Drills built directly from your clicked passages—no generic flashcard filler.</p>
-      </div>
-      <div class="learn-hero-actions">
-        <div class="learn-mode-pills">${modeBtns}</div>
-        ${previewSess.items.length ? `<button type="button" class="btn primary" data-act="learn-start">Start session (${previewSess.items.length})</button>` : ''}
-      </div>
+      <h2>Practise reading words you haven’t met</h2>
+      <p>Review keeps the words you’ve saved. Learn trains the skill underneath: reading new words from roots and patterns you know.</p>
+      <div class="learn-mode-pills">${modeBtns}</div>
+      ${previewSess.items.length ? `<button type="button" class="btn primary" data-act="learn-start">Start session (${previewSess.items.length})</button>` : ''}
     </div>
+    ${previewHtml}
+    ${!hasAnything ? `<div class="state-empty centered">
+      <div class="state-icon">${ICON.learn}</div>
+      <h3>Decoding unlocks as you read</h3>
+      <p>Keep reading and clicking words. Once a root is familiar (saved, or met on three pages), Learn starts showing you its other words to decode.</p>
+      <div class="state-actions"><a class="btn primary" href="#/texts">Open a text to read</a></div>
+    </div>` : ''}
 
-    ${sarfSpots.length ? `<div class="learn-sec">
-      <p class="kicker">Ṣarf &amp; Structure Weak Spots</p>
-      <div class="weak-grid">${sarfSpots.map(s => `<button type="button" class="weak-card" data-act="learn-focus" data-kind="sarf" data-key="${esc(s.id)}">
+    ${confirmed.length ? `<div class="learn-sec">
+      <p class="kicker">Ṣarf weak spots</p>
+      <div class="weak-grid">${confirmed.map(s => `<button type="button" class="weak-card" data-act="learn-focus" data-kind="sarf" data-key="${esc(s.id)}">
         <div class="wc-top"><strong>${esc(s.bucket.title)}</strong><span class="ar" lang="ar">${esc(s.bucket.arTitle)}</span></div>
         <p class="wc-ev">${esc(s.evidence)}</p>
         <span class="wc-cta">Drill this pattern →</span>
       </button>`).join('')}</div>
     </div>` : ''}
 
-    ${rootSpots.length ? `<div class="learn-sec">
-      <p class="kicker">Frequent Roots in Your Reading</p>
-      <div class="weak-grid">${rootSpots.map(r => `<button type="button" class="weak-card" data-act="learn-focus" data-kind="root" data-key="${esc(r.root)}">
+    ${checking.length ? `<div class="learn-sec">
+      <p class="kicker">Checking</p>
+      <p class="muted learn-sec-note">Possible slips on words whose root you knew. A quick check in your next session decides whether they’re real.</p>
+      <div class="checking-list">${checking.map(s => `<button type="button" class="checking-row" data-act="learn-focus" data-kind="sarf" data-key="${esc(s.id)}">
+        <strong>${esc(s.bucket.title)}</strong><span class="ar" lang="ar">${esc(s.bucket.arTitle)}</span><span class="muted">${esc(s.evidence)}</span><span class="wc-cta">Check now →</span>
+      </button>`).join('')}</div>
+    </div>` : ''}
+
+    ${unknownRootSpots.length ? `<div class="learn-sec">
+      <p class="kicker">Roots you keep meeting</p>
+      <div class="weak-grid">${unknownRootSpots.map(r => `<button type="button" class="weak-card" data-act="learn-focus" data-kind="root" data-key="${esc(r.root)}">
         <div class="wc-top"><span class="ar wc-root" lang="ar">${esc(r.letters)}</span><span class="pill">${esc(ROOT_TYPE_META[r.rootType]?.label || 'Root')}</span></div>
         <p class="wc-ev">${esc(r.evidence)}</p>
         ${r.hwHint ? `<p class="wc-hint">${esc(r.hwHint.slice(0, 95))}</p>` : ''}
-        <span class="wc-cta">Explore root essence →</span>
+        <span class="wc-cta">Learn its core meaning →</span>
       </button>`).join('')}</div>
     </div>` : ''}
+  </div>`;
+}
+
+function probeResultHtml(it) {
+  const total = it.questions.length;
+  const right = learnSession.probeRight || 0;
+  const pass = right >= Math.ceil((total * 2) / 3);
+  return `<div class="probe-result ${pass ? 'pass' : 'fail'}">
+    <p>${pass ? `${right} of ${total}: not a weak spot. Your earlier clicks were about the words, not the form.` : `${right} of ${total}: worth practising. ${esc(it.bucket.title)} joins your weak spots.`}</p>
+    <button type="button" class="btn primary" data-act="probe-done">Continue →</button>
   </div>`;
 }
 
@@ -2995,7 +3604,12 @@ function renderBrowse() {
   setBar(folder ? `Browse · <bdi>${esc(folder.name)}</bdi>` : 'Browse', pool.length ? `${browse.i + 1} of ${pool.length}` : '',
     `<a class="btn ghost" href="${backHref}">${ICON.back}<span class="lbl">${folder ? 'Folder' : 'Vocabulary'}</span></a>`);
   if (!pool.length) {
-    view.innerHTML = `<div class="review"><div class="done-card"><div class="num">—</div><p>No cards here yet.</p><a class="btn" href="${backHref}">Back</a></div></div>`;
+    view.innerHTML = `<div class="review-page"><div class="state-empty centered">
+      <div class="state-icon">${ICON.vocab}</div>
+      <h3>Nothing to browse yet</h3>
+      <p>Save words while reading or add cards to this folder to browse them here.</p>
+      <div class="state-actions"><a class="btn" href="${backHref}">Back</a></div>
+    </div></div>`;
     return;
   }
   const card = pool[browse.i];
@@ -3074,7 +3688,7 @@ function renderTexts() {
     if (groups.at(-1)?.g !== g) groups.push({ g, items: [] });
     groups.at(-1).items.push(t);
   }
-  view.innerHTML = `<div class="wrap">
+  view.innerHTML = `<div class="lib-page">
     ${all.length ? `<div class="toolbar">
       <input type="search" class="field grow" id="t-filter" placeholder="Search titles and text" value="${esc(textsUi.q)}" dir="auto">
       <div class="segmented" role="group" aria-label="Show">${Object.keys(KIND_TABS).filter(k => k === 'all' || kinds[k]).map(k =>
@@ -3085,7 +3699,12 @@ function renderTexts() {
       </select>
     </div>` : ''}
     ${groups.length ? groups.map(({ g, items }) => `<p class="kicker tx-group">${esc(g)}</p><div class="tx-list">${items.map(t => textRowHtml(t, q)).join('')}</div>`).join('')
-      : `<div class="empty">${all.length ? 'No texts match.' : 'No texts yet. Paste a passage, or press <kbd>⌘⇧V</kbd> in the Mac app to scan a screenshot.'}</div>`}
+      : `<div class="state-empty centered">
+        <div class="state-icon">${all.length ? ICON.search : ICON.text}</div>
+        <h3>${all.length ? 'No matching texts' : 'No saved texts yet'}</h3>
+        <p>${all.length ? 'Try another search query or clear the active filter.' : 'Paste any classical Arabic passage, or press <kbd>⌘⇧V</kbd> in the Mac app to scan a screenshot.'}</p>
+        ${all.length ? '' : `<div class="state-actions"><button type="button" class="btn primary" data-act="new-text">${ICON.plus}<span>Paste a text</span></button></div>`}
+      </div>`}
   </div>`;
   const fi = $('#t-filter');
   if (fi) {
@@ -3153,9 +3772,31 @@ function grade(g) {
 // ---------- History (synced with live QamusStore) ----------
 function renderHistory() {
   const hist = liveHistory();
+  const cards = liveCards();
+  const glossOf = q => {
+    const nq = norm(q);
+    return cards.find(c => norm(c.w) === nq || norm(c.head) === nq)?.gloss || '';
+  };
   setBar('History', plural(hist.length, 'lookup'), hist.length ? `<button type="button" class="btn ghost" data-act="clear-history">Clear</button>` : '');
-  view.innerHTML = `<div class="wrap">${hist.length ? `<ul class="h-list">${hist.map(h => `<li data-q="${esc(h.q)}" data-full="1">
-    <span class="ar">${esc(h.q)}</span><span class="g">${esc(h.g)}</span><span class="t">${ago(h.t)}</span></li>`).join('')}</ul>` : '<p class="empty">Words you look up appear here.</p>'}</div>`;
+  if (!hist.length) {
+    view.innerHTML = `<div class="history-page"><div class="state-empty centered">
+      <div class="state-icon">${ICON.history}</div>
+      <h3>No lookup history yet</h3>
+      <p>Words you click while reading or search with <kbd>⌘K</kbd> appear here for quick recall.</p>
+      <div class="state-actions"><button type="button" class="btn primary" data-act="palette">${ICON.search}<span>Look up a word</span></button></div>
+    </div></div>`;
+    return;
+  }
+  const groups = [];
+  for (const h of hist) {
+    const g = dateGroup(h.t || Date.now());
+    if (groups.at(-1)?.g !== g) groups.push({ g, items: [] });
+    groups.at(-1).items.push(h);
+  }
+  view.innerHTML = `<div class="history-page">${groups.map(({ g, items }) => `<p class="h-group-head">${esc(g)}</p><ul class="h-list">${items.map(h => {
+    const gl = h.g || glossOf(h.q);
+    return `<li data-q="${esc(h.q)}" data-full="1"><span class="ar" lang="ar">${esc(h.q)}</span><span class="g">${esc(gl || 'Lookup')}</span><span class="t">${ago(h.t)}</span></li>`;
+  }).join('')}</ul>`).join('')}</div>`;
 }
 
 // ---------- Palette ----------
@@ -3231,10 +3872,27 @@ function openWord(q, full = false) {
   else go('#/entry/' + encodeURIComponent(q));
 }
 
-// ---------- Panels (narrow layouts) ----------
-const narrowInsp = () => matchMedia('(max-width: 1100px)').matches;
-function openInspector() { if (narrowInsp()) { desk.classList.add('insp-open'); syncScrim(); } }
-function closeInspector() { desk.classList.remove('insp-open'); syncScrim(); }
+// ---------- Panels (narrow & on-demand book inspector) ----------
+const narrowInsp = () => matchMedia('(max-width: 980px)').matches;
+function openInspector() {
+  if (desk.classList.contains('book-mode')) {
+    desk.classList.add('book-insp-open');
+    applyPdfSheetAppearance();
+  }
+  if (narrowInsp()) { desk.classList.add('insp-open'); syncScrim(); }
+}
+function closeInspector() {
+  desk.classList.remove('insp-open');
+  if (desk.classList.contains('book-insp-open')) {
+    desk.classList.remove('book-insp-open');
+    if (tokens[selIndex]?.el) tokens[selIndex].el.classList.remove('on');
+    selIndex = -1;
+    cur = null;
+    if (grammarTray) { grammarTray.hidden = true; grammarTray.innerHTML = ''; }
+    applyPdfSheetAppearance();
+  }
+  syncScrim();
+}
 function syncScrim() { $('#scrim').hidden = !(desk.classList.contains('insp-open') || desk.classList.contains('side-open')); }
 
 // ---------- Events ----------
@@ -3291,10 +3949,17 @@ document.addEventListener('click', e => {
   // Folder cards and text rows open on a click anywhere that isn't one of their own controls.
   const dg = !a && t.closest('[data-go]');
   if (dg && !t.closest('a, button, input, select, textarea')) { go(dg.dataset.go); return; }
-  if (!a) return;
+  if (!a) {
+    if (desk.classList.contains('book-insp-open') && t.closest('.pdf-stage')
+      && !t.closest('.pdf-sheet, .pdf-edge-btn, .pdf-foot-bar, #page-recall-mount, button, a, input, select')) {
+      closeInspector();
+    }
+    return;
+  }
   const act = a.dataset.act;
   if (act === 'palette') openPalette();
   else if (act === 'toggle-focus') toggleFocus();
+  else if (act === 'close-inspector') closeInspector();
   else if (act === 'step-next' && tokens.length) selectToken(Math.min(tokens.length - 1, selIndex + 1), { scroll: true, stepped: true });
   else if (act === 'step-prev' && tokens.length) selectToken(Math.max(0, selIndex < 0 ? 0 : selIndex - 1), { scroll: true, stepped: true });
   else if (act === 'jump-src' && a.dataset.src) {
@@ -3340,10 +4005,13 @@ document.addEventListener('click', e => {
   } else if (act === 'cycle-pdf-filter') {
     cyclePdfFilter();
   } else if (act === 'pdf-zoom-in') {
-    db.settings.pdfZoom = Math.min(180, currentPdfZoom() + 15);
+    db.settings.pdfZoom = Math.min(240, currentPdfZoom() + 15);
     persist(); applyPdfSheetAppearance();
   } else if (act === 'pdf-zoom-out') {
     db.settings.pdfZoom = Math.max(60, currentPdfZoom() - 15);
+    persist(); applyPdfSheetAppearance();
+  } else if (act === 'pdf-zoom-reset') {
+    db.settings.pdfZoom = 100;
     persist(); applyPdfSheetAppearance();
   } else if (act === 'verify-book-page' && curBook && !curBook.verifying) {
     curBook.verifying = true;
@@ -3441,6 +4109,14 @@ document.addEventListener('click', e => {
     Sync.syncNow().then(() => toast('Synced with cloud'));
   } else if (act === 'sync-signout' && Sync) {
     Sync.signOut({ keepData: true }).then(() => { renderSyncUI(); toast('Signed out (local words kept)'); });
+  } else if (act === 'study-got') {
+    studyAdvance('got');
+  } else if (act === 'study-form') {
+    studyAdvance('form');
+  } else if (act === 'study-meaning') {
+    studyAdvance('meaning');
+  } else if (act === 'toggle-study') {
+    toggleStudyMode();
   } else if (act === 'hint-gate' && cur?.scaffold?.gated) {
     cur.scaffold.hintLevel = 1;
     renderInspector();
@@ -3494,12 +4170,16 @@ document.addEventListener('click', e => {
     learnUi.mode = a.dataset.mode;
     renderLearn();
   } else if (act === 'learn-start') {
-    learnSession = buildLearnSession({ texts: db.texts || [], cards: liveCards(), mode: learnUi.mode, maxItems: 10 });
+    learnSession = buildLearnSession({ texts: db.texts || [], cards: liveCards(), mode: learnUi.mode, maxItems: 12 });
     prefetchRootEssences(learnSession.items);
     renderLearn();
   } else if (act === 'learn-focus' && a.dataset.kind && a.dataset.key) {
     learnSession = buildLearnSession({ texts: db.texts || [], cards: liveCards(), focus: { kind: a.dataset.kind, key: a.dataset.key } });
-    prefetchRootEssences(learnSession.items);
+    if (!learnSession.items.length) {
+      learnSession = null;
+      toast('Not enough examples yet: it needs a few clicks on words whose root you know');
+    }
+    prefetchRootEssences(learnSession?.items || []);
     renderLearn();
   } else if (act === 'learn-exit') {
     learnSession = null;
@@ -3507,7 +4187,39 @@ document.addEventListener('click', e => {
   } else if (act === 'drill-pick' && learnSession && !learnSession.revealed) {
     learnSession.picked = a.dataset.choice ?? null;
     learnSession.revealed = true;
+    const pit = learnSession.items[learnSession.idx];
+    if (pit?.type === 'probe') {
+      const q = pit.questions[learnSession.subIdx];
+      if (q && learnSession.picked === q.correct) learnSession.probeRight = (learnSession.probeRight || 0) + 1;
+    }
     renderLearn();
+  } else if (act === 'decode-pick' && learnSession && a.dataset.step) {
+    learnSession.answers = { ...(learnSession.answers || {}), [a.dataset.step]: a.dataset.choice ?? '' };
+    renderLearn();
+  } else if (act === 'decode-done' && learnSession) {
+    const it = learnSession.items[learnSession.idx];
+    if (it?.type === 'decode') {
+      const ans = learnSession.answers || {};
+      gradeDecode(it, {
+        rootRight: ans.root === undefined || ans.root === it.root,
+        patternRight: ans.pattern === undefined || ans.pattern === it.skillKey,
+        meaningRight: ans.meaning === undefined || ans.meaning === it.gloss,
+      });
+    }
+    finishLearnItem();
+  } else if (act === 'contrast-done' && learnSession) {
+    const it = learnSession.items[learnSession.idx];
+    if (it) scheduleSkill(it.skillId, 'root', it.root, parseInt(a.dataset.g || '3', 10) || 3);
+    finishLearnItem();
+  } else if (act === 'probe-done' && learnSession) {
+    const it = learnSession.items[learnSession.idx];
+    if (it) recordProbeResult(it.skillKey, learnSession.probeRight || 0, it.questions.length);
+    finishLearnItem();
+  } else if (act === 'read-reveal' && learnSession) {
+    learnSession.revealed = true;
+    renderLearn();
+  } else if (act === 'read-done' && learnSession) {
+    finishLearnItem();
   } else if (act === 'drill-next-q' && learnSession) {
     learnSession.subIdx += 1;
     learnSession.picked = null;
@@ -3516,14 +4228,7 @@ document.addEventListener('click', e => {
   } else if (act === 'drill-grade' && learnSession && a.dataset.skill) {
     const g = Math.max(1, Math.min(4, parseInt(a.dataset.g || '3', 10) || 3));
     scheduleSkill(a.dataset.skill, a.dataset.kind || 'root', a.dataset.key || '', g);
-    learnSession.graded = (learnSession.graded || 0) + 1;
-    learnSession.idx += 1;
-    learnSession.subIdx = 0;
-    learnSession.picked = null;
-    learnSession.revealed = false;
-    if (learnSession.idx >= learnSession.items.length) learnSession.done = true;
-    updateLearnBadge();
-    renderLearn();
+    finishLearnItem();
   } else if (act === 'drill-flag' && learnSession && a.dataset.enc) {
     flagEncounter(a.dataset.enc, 'user-flagged');
     const curItem = learnSession.items[learnSession.idx];
@@ -3562,7 +4267,7 @@ function renderSyncUI() {
       else if (st.status === 'error') lbl.textContent = `Sync error · @${st.user}`;
       else lbl.textContent = `@${st.user}`;
     } else {
-      lbl.textContent = 'Sign in to sync phone';
+      lbl.textContent = 'Sync off';
     }
   }
   const box = $('#sync-settings-box');
@@ -3622,6 +4327,16 @@ $$('#settings .seg[data-setting] button').forEach(b => b.onclick = () => {
   db.settings[b.closest('.seg').dataset.setting] = b.dataset.v;
   applySettings(); persist();
 });
+$$('#settings .seg[data-learn-setting="study"] button').forEach(b => b.onclick = () => {
+  if ((b.dataset.v === 'on') !== getStudyMode()) toggleStudyMode();
+});
+$$('#settings .seg[data-learn-setting="goal"] button').forEach(b => b.onclick = () => {
+  if (b.dataset.v === 'off') setWeeklyGoal({ on: false });
+  else setWeeklyGoal({ on: true, size: +b.dataset.v });
+  applySettings();
+  if (route().name === 'learn') renderLearn();
+  toast(b.dataset.v === 'off' ? 'Weekly goal off' : `Weekly goal: ${b.dataset.v} sessions`);
+});
 $$('#settings .seg[data-learn-setting="scaffold"] button').forEach(b => b.onclick = () => {
   setScaffoldMode(b.dataset.v);
   applySettings();
@@ -3644,6 +4359,7 @@ document.addEventListener('keydown', e => {
   const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key === '\\') { e.preventDefault(); toggleFocus(); return; }
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); toggleStudyMode(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n' && !e.shiftKey) { e.preventDefault(); go('#/new'); return; }
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && route().name === 'new') { e.preventDefault(); $('[data-act="create-text"], [data-act="save-edit"]')?.click(); return; }
   if (typing || !$('#palette').hidden) return;
@@ -3651,7 +4367,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if ($('#scan-lightbox')) { $('#scan-lightbox').remove(); return; }
     if (!$('#settings').hidden) { $('#settings').hidden = true; return; }
-    if (desk.classList.contains('insp-open') || desk.classList.contains('side-open')) { desk.classList.remove('side-open'); closeInspector(); return; }
+    if (desk.classList.contains('insp-open') || desk.classList.contains('side-open') || desk.classList.contains('book-insp-open')) { desk.classList.remove('side-open'); closeInspector(); return; }
     if (route().name === 'entry') { history.back(); return; }
   }
   if (e.key === '/') { e.preventDefault(); openPalette(); return; }
@@ -3661,6 +4377,9 @@ document.addEventListener('keydown', e => {
     if (e.key === ' ' && cur?.scaffold?.gated) {
       e.preventDefault();
       resolveGate(false);
+    } else if (e.key === ' ' && studyLayered()) {
+      e.preventDefault();
+      studyAdvance(cur.studyStep === 1 ? 'form' : 'meaning');
     } else if (e.key === 'ArrowLeft') { e.preventDefault(); selectToken(Math.min(tokens.length - 1, selIndex + 1), { scroll: true, stepped: true }); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); selectToken(Math.max(0, selIndex < 0 ? 0 : selIndex - 1), { scroll: true, stepped: true }); }
     else if (e.key === 'Enter' && cur && !cur.loading) { e.preventDefault(); go('#/entry/' + encodeURIComponent(cur.q)); }
@@ -3803,7 +4522,7 @@ window.qamus = {
   onBookPageVerified(bookId, page, overlay) {
     refreshBooks();
     if (curBook && curBook.book.id === bookId && curBook.page === page) {
-      applyBookOverlay(overlay);
+      applyBookOverlay(overlay, { fromVerify: true });
       toast('Page verified with Gemma 4 (cached)');
     }
   },
@@ -3811,7 +4530,7 @@ window.qamus = {
     if (curBook && curBook.book.id === bookId && curBook.page === page) {
       curBook.verifying = false;
       const vBtn = $('#pdf-verify-btn');
-      if (vBtn) { vBtn.disabled = false; vBtn.querySelector('.lbl').textContent = '✨ Verify Page'; }
+      if (vBtn) { vBtn.disabled = false; vBtn.innerHTML = `${ICON.sparkle}<span class="lbl">Verify Page</span>`; }
     }
     toast('Verification failed: ' + (msg || 'Unknown error'));
   },

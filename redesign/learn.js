@@ -18,8 +18,12 @@
 
 import { state, norm, VERB_PATTERNS, shortGloss, plain, analyze, stripHead, rootLabel } from '../engine.js';
 import {
+  PATTERNS, VERB_FORM_PATTERNS, patternById, patternOf, vocalizeWithPattern, similarPatterns, isSoundTriliteral,
+} from './patterns.js';
+import {
   rootType, ROOT_TYPE_META, featuresFor, BUCKETS, bucketsFor, featuresComplete, resolveRootLetters, chooseRootLetters,
   describeFeatures, makeSarfDistractors, makeTashkilDistractors, displayRootLetters, formFromLemma, normalizeRootLetters,
+  bucketMarkedness,
 } from './sarf.js';
 
 const LEARN_KEY = 'qamus.learn.v2';
@@ -42,7 +46,11 @@ const dayKey = (t = Date.now()) => { const d = new Date(t); return `${d.getFullY
 export const hitKey = (pageKey, t = Date.now()) => `${pageKey || 'lookup'}|${dayKey(t)}`;
 
 function emptyDb() {
-  return { v: VERSION, words: {}, roots: {}, sessions: [], encounters: [], skills: {}, flaggedLog: [], settings: { scaffold: 'smart' } };
+  return {
+    v: VERSION, words: {}, roots: {}, sessions: [], encounters: [], skills: {}, flaggedLog: [],
+    probes: {}, attribV: 0, coverageLog: [], goalLog: [], decodeSeen: [], milestones: {}, seen: {}, readPages: {}, lastRead: null,
+    settings: { scaffold: 'smart', studyMode: false, weeklyGoal: { on: true, size: 5 } },
+  };
 }
 
 function sanitize(raw) {
@@ -79,6 +87,18 @@ function sanitize(raw) {
   db.skills = raw.skills && typeof raw.skills === 'object' ? raw.skills : {};
   db.flaggedLog = Array.isArray(raw.flaggedLog) ? raw.flaggedLog.slice(-MAX_FLAGGED) : [];
   db.settings.scaffold = ['smart', 'always', 'off'].includes(raw.settings?.scaffold) ? raw.settings.scaffold : 'smart';
+  db.settings.studyMode = !!raw.settings?.studyMode;
+  const wg = raw.settings?.weeklyGoal;
+  db.settings.weeklyGoal = { on: wg?.on !== false, size: [3, 5, 7].includes(wg?.size) ? wg.size : 5 };
+  db.probes = raw.probes && typeof raw.probes === 'object' ? raw.probes : {};
+  db.attribV = raw.attribV || 0;
+  db.coverageLog = Array.isArray(raw.coverageLog) ? raw.coverageLog.slice(-120) : [];
+  db.goalLog = Array.isArray(raw.goalLog) ? raw.goalLog.filter(Number.isFinite).slice(-200) : [];
+  db.decodeSeen = Array.isArray(raw.decodeSeen) ? raw.decodeSeen.slice(-800) : [];
+  db.milestones = raw.milestones && typeof raw.milestones === 'object' ? raw.milestones : {};
+  db.seen = raw.seen && typeof raw.seen === 'object' ? raw.seen : {};
+  db.readPages = raw.readPages && typeof raw.readPages === 'object' ? raw.readPages : {};
+  db.lastRead = raw.lastRead || null;
   db.savedAt = raw.savedAt || 0;
   return db;
 }
@@ -124,6 +144,15 @@ function replaceDb(next) {
   learnDb.encounters = next.encounters;
   learnDb.skills = next.skills;
   learnDb.flaggedLog = next.flaggedLog || [];
+  learnDb.probes = next.probes || {};
+  learnDb.attribV = next.attribV || 0;
+  learnDb.coverageLog = next.coverageLog || [];
+  learnDb.goalLog = next.goalLog || [];
+  learnDb.decodeSeen = next.decodeSeen || [];
+  learnDb.milestones = next.milestones || {};
+  learnDb.seen = next.seen || {};
+  learnDb.readPages = next.readPages || {};
+  learnDb.lastRead = next.lastRead || null;
   learnDb.settings = next.settings;
   learnDb.savedAt = next.savedAt || 0;
 }
@@ -190,6 +219,35 @@ export function setScaffoldMode(mode) {
   if (!['smart', 'always', 'off'].includes(mode)) return;
   learnDb.settings.scaffold = mode;
   persistLearn();
+}
+
+export function getStudyMode() {
+  return !!learnDb.settings?.studyMode;
+}
+
+export function setStudyMode(on) {
+  learnDb.settings.studyMode = !!on;
+  persistLearn();
+}
+
+export function getWeeklyGoal() {
+  const g = learnDb.settings?.weeklyGoal || {};
+  return { on: g.on !== false, size: [3, 5, 7].includes(g.size) ? g.size : 5 };
+}
+
+export function setWeeklyGoal({ on, size } = {}) {
+  const cur = getWeeklyGoal();
+  learnDb.settings.weeklyGoal = {
+    on: on === undefined ? cur.on : !!on,
+    size: [3, 5, 7].includes(size) ? size : cur.size,
+  };
+  persistLearn();
+}
+
+// The app's saved cards, for rules that need them outside a render (what counts as a root you know).
+let cardsProvider = () => [];
+export function setCardsProvider(fn) {
+  if (typeof fn === 'function') cardsProvider = fn;
 }
 
 export function compactRoot(r) {
@@ -814,6 +872,76 @@ function featuresForReading(word, vocalized, analysis) {
   return { feats, parse: cands[0], homographs };
 }
 
+// ---- Who to blame for a click --------------------------------------------------------------------------------------
+// A click means *something* tripped you: the word (its root), its form, an attached particle, or its sense here. The
+// root is by far the likeliest culprit when you don't know it yet, so a click only counts as a ṣarf slip once the root
+// is familiar AND the form is one that actually exercises a rule (bucketMarkedness > 0).
+const KNOWN_ROOT_PAGES = 3;
+const ATTRIB_VERSION = 1;
+const CLITIC_BUCKETS = new Set(['proclitics', 'attached-pron']);
+
+/**
+ * Was this root one you knew at time `t`? Yes if you'd saved a word from it, passed it in Learn, or clicked words
+ * from it on 3+ other pages before then.
+ */
+export function rootKnownAt(root, t = Date.now(), { cards = null, excludePage = '' } = {}) {
+  const r = compactRoot(root);
+  if (!r || r.length < 2) return false;
+  for (const c of cards || cardsProvider() || []) {
+    if (compactRoot(c.root || '') === r && (c.created || 0) < t) return true;
+  }
+  const sk = learnDb.skills[`root:${r}`];
+  if (sk && (sk.reps || 0) >= 1 && (sk.last || 0) < t) return true;
+  const pages = new Set();
+  for (const e of learnDb.encounters || []) {
+    if (!e || e.at >= t || e.root !== r || !e.pageKey || e.pageKey === excludePage) continue;
+    pages.add(e.pageKey);
+    if (pages.size >= KNOWN_ROOT_PAGES) return true;
+  }
+  // Live clicks also count pages from the lookup log (it predates encounters and has no per-page times).
+  if (Date.now() - t < 60000) {
+    for (const w of Object.values(learnDb.words || {})) {
+      if (w?.root !== r) continue;
+      for (const pg of w.pages || []) if (pg && pg !== excludePage) pages.add(pg);
+      if (pages.size >= KNOWN_ROOT_PAGES) return true;
+    }
+  }
+  return false;
+}
+
+export const isRootKnown = (root, cards = null) => rootKnownAt(root, Date.now() + 1, { cards });
+
+/** The likeliest reason this click happened, unless you said so yourself. */
+function inferTrip(enc) {
+  if (enc.tripExplicit) return enc.trip;
+  if (!enc.rootKnown) return 'word';
+  const marked = (enc.buckets || []).filter(b => bucketMarkedness(b, enc.feats, enc.rootType) >= 0.5);
+  if (marked.some(b => !CLITIC_BUCKETS.has(b))) return 'form';
+  if (marked.length) return 'prefix';
+  if (enc.contextNote) return 'meaning';
+  return 'word';
+}
+
+function refreshAttribution(enc, cards = null) {
+  enc.rootKnown = !!enc.knownHeadword || rootKnownAt(enc.root, enc.at, { cards, excludePage: enc.pageKey });
+  enc.trip = inferTrip(enc);
+  enc.attribV = ATTRIB_VERSION;
+}
+
+/** One-time re-score of old clicks under the fairer rules. Nothing is deleted; only `trip` / `rootKnown` change. */
+function rescoreAttribution(cards = null) {
+  if ((learnDb.attribV || 0) >= ATTRIB_VERSION) return false;
+  const list = cards && cards.length ? cards : cardsProvider();
+  for (const e of learnDb.encounters || []) {
+    if (!e) continue;
+    if (e.tripExplicit && !e.tripSource) e.tripSource = 'chip';
+    refreshAttribution(e, list);
+  }
+  learnDb.attribV = ATTRIB_VERSION;
+  persistLearn();
+  return true;
+}
+
 /** Records a rich contextual click encounter for Learn diagnostics (zero extra AI calls). */
 export function recordEncounter({
   word, headword, rootLetters = '', rawParse = null, model = null,
@@ -829,11 +957,6 @@ export function recordEncounter({
   const rType = rootType(cleanLetters);
   const feats = featuresFor(parse, null, word);
   const buckets = bucketsFor(feats, rType);
-
-  const weakIds = new Set(rankWeakSpots({ limit: 4 }).sarfSpots.map(s => s.id));
-  let inferredTrip = 'word';
-  if (isKnownHeadword && (feats.proclitics?.length || feats.attachedPronoun)) inferredTrip = 'prefix';
-  else if (buckets.some(b => weakIds.has(b))) inferredTrip = 'form';
 
   const rec = {
     id,
@@ -853,14 +976,16 @@ export function recordEncounter({
     meaningHere: '',
     vocalized: /[ً-ْ]/.test(word) ? String(word) : '',
     contextNote: '',
-    trip: inferredTrip,
+    trip: 'word',
     tripExplicit: false,
+    knownHeadword: !!isKnownHeadword,
     gate: gate || null,
     analyzed: false,
     verified: false,
     parseAmbiguous: !!parseAmbiguous,
     flagged: false,
   };
+  refreshAttribution(rec);
   learnDb.encounters.push(rec);
   if (learnDb.encounters.length > MAX_ENCOUNTERS) {
     learnDb.encounters = learnDb.encounters.slice(-MAX_ENCOUNTERS);
@@ -904,9 +1029,7 @@ export function enrichEncounter(encounterId, analysis) {
     && (analysis.morphVerified === true || (Boolean(enc.meaningHere) && rootLen >= 2 && rootLen <= 4 && posOk));
 
   enc.buckets = bucketsFor(enc.feats, enc.rootType);
-  if (!enc.tripExplicit && analysis.contextNote) {
-    enc.trip = 'meaning';
-  }
+  refreshAttribution(enc);
   persistLearn();
   return enc;
 }
@@ -1010,12 +1133,16 @@ export function flagEncounter(encounterId, reason = 'user-flagged') {
   return true;
 }
 
-export function setEncounterTrip(encounterId, trip) {
+/** `source` is 'chip' (you tapped what tripped you) or 'reveal' (how far you opened the study-mode reveal). */
+export function setEncounterTrip(encounterId, trip, source = 'chip') {
   if (!['word', 'prefix', 'form', 'meaning'].includes(trip)) return null;
   const enc = learnDb.encounters.find(e => e.id === encounterId);
   if (!enc) return null;
+  // A chip you tapped outranks what the reveal implied.
+  if (source === 'reveal' && enc.tripExplicit && enc.tripSource === 'chip') return enc;
   enc.trip = trip;
   enc.tripExplicit = true;
+  enc.tripSource = source === 'reveal' ? 'reveal' : 'chip';
   persistLearn();
   return enc;
 }
@@ -1101,9 +1228,10 @@ function hwHintForRoot(rk) {
   return `${e[1]}${e[6] ? ` (${e[6]})` : ''}: ${shortGloss(stripHead(e), 140)}`;
 }
 
-// A sarf slip only counts when the learner didn't say it was the word or its meaning that tripped them.
-const sarfTripFits = (e, bucketId) => !e.tripExplicit || e.trip === 'form'
-  || (e.trip === 'prefix' && (bucketId === 'proclitics' || bucketId === 'attached-pron'));
+// A click is a ṣarf slip for a bucket only when it was the form (or, for clitic buckets, the prefix/suffix) that
+// tripped you, by your own say-so or because the root was already familiar (see inferTrip).
+const sarfTripFits = (e, bucketId) => (CLITIC_BUCKETS.has(bucketId) ? e.trip === 'prefix' || e.trip === 'form' : e.trip === 'form');
+const PROBE_PASS_DAYS = 30;
 
 // The same word clicked again in the same sentence is one slip, not two.
 function dedupeEncounters(list) {
@@ -1124,35 +1252,46 @@ function dedupeEncounters(list) {
 export function rankWeakSpots({ texts = [], cards = [], limit = 4 } = {}) {
   const now = Date.now();
   upgradeLegacyEncounters();
+  rescoreAttribution(cards);
   const encs = learnDb.encounters || [];
 
-  // 1. Ṣarf bucket ranking (verified, complete, non-flagged encounters only)
+  // 1. Ṣarf bucket ranking (verified, complete, non-flagged encounters only), weighted by how much each click really
+  // exercised the bucket's rule. A bucket is "suspected" until a quick probe in Learn confirms or dismisses it.
   const sarfSpots = BUCKETS.map(b => {
-    const hits = dedupeEncounters(encs.filter(e => (e.buckets || []).includes(b.id) && isDrillEligible(e, 'sarf') && sarfTripFits(e, b.id)));
-    // One click is not a weak spot: wait for a second slip, or one you tagged yourself as a form/prefix problem.
-    if (hits.length < 2 && !hits.some(e => e.tripExplicit)) return null;
-    const recentWeek = hits.filter(e => now - e.at <= WEEK_MS).length;
-    const explicit = hits.filter(e => e.tripExplicit).length;
+    const probe = learnDb.probes?.[b.id] || null;
+    let hits = dedupeEncounters(encs.filter(e => (e.buckets || []).includes(b.id) && isDrillEligible(e, 'sarf') && sarfTripFits(e, b.id)))
+      .map(e => ({ e, w: bucketMarkedness(b.id, e.feats, e.rootType) }))
+      .filter(x => x.w > 0);
+    // Passing the probe clears the slate: only slips after it count again.
+    if (probe?.status === 'dismissed') hits = hits.filter(x => x.e.at > probe.at);
+    if (!hits.length) return null;
+    const recentWeek = hits.filter(x => now - x.e.at <= WEEK_MS).length;
+    const explicit = hits.filter(x => x.e.tripExplicit).length;
     let score = 0;
-    for (const e of hits) {
+    for (const { e, w } of hits) {
       const recency = now - e.at <= WEEK_MS ? 1.5 : 0.7;
-      const chipBoost = e.tripExplicit ? 2.0 : 1.0;
-      const tripMatch = (e.trip === 'form' || (b.id === 'proclitics' && e.trip === 'prefix') || (b.id === 'attached-pron' && e.trip === 'prefix')) ? 1.4 : 1.0;
-      score += recency * chipBoost * tripMatch;
+      const said = e.tripExplicit ? (e.tripSource === 'reveal' ? 1.5 : 2.0) : 1.0;
+      score += recency * said * w;
     }
+    const status = probe?.status === 'confirmed' ? 'confirmed' : 'suspected';
+    // One plain slip is not a suspicion: wait for real weight, or one you flagged yourself.
+    if (status === 'suspected' && score < 1.4 && !explicit) return null;
     return {
       kind: 'sarf',
       id: b.id,
       skillId: `sarf:${b.id}`,
       bucket: b,
+      status,
       total: hits.length,
       recentWeek,
       explicit,
       score,
-      evidence: `Tripped you ${hits.length}×${recentWeek ? ` (${recentWeek} this week)` : ''}`,
-      encounters: [...hits].sort((x, y) => y.at - x.at),
+      evidence: status === 'confirmed'
+        ? `Confirmed by a check · ${hits.length} slip${hits.length === 1 ? '' : 's'}${recentWeek ? ` (${recentWeek} this week)` : ''}`
+        : `Checking: ${hits.length} possible slip${hits.length === 1 ? '' : 's'} on words whose root you knew`,
+      encounters: hits.map(x => x.e).sort((x, y) => y.at - x.at),
     };
-  }).filter(Boolean).sort((a, b) => b.score - a.score || b.total - a.total);
+  }).filter(Boolean).sort((a, b) => (a.status === b.status ? 0 : a.status === 'confirmed' ? -1 : 1) || b.score - a.score || b.total - a.total);
 
   // 2. Root ranking (combines click counts, distinct pages, sticky words, and text corpus frequency).
   // Only roots confirmed by a verified reading: the dictionary's lead root for a click can be another word's.
@@ -1391,71 +1530,422 @@ function buildTashkilItem(enc) {
   };
 }
 
-export function buildLearnSession({ texts = [], cards = [], mode = 'mixed', focus = null, maxItems = 10 } = {}) {
+// ---------- Probes: confirm a suspected ṣarf weakness before teaching it ----------
+function buildProbeItem(spot) {
+  // Only words whose root you already know: then a miss can only be the form.
+  const known = (spot.encounters || []).filter(e => isRootKnown(e.root));
+  const it = buildSarfItem({ ...spot, encounters: known });
+  if (it.questions.length < 2) return null;
+  return { ...it, type: 'probe', questions: it.questions.slice(0, 3) };
+}
+
+/** Two of three right (or both of two) clears the suspicion; anything less confirms it. */
+export function recordProbeResult(bucketId, right, total) {
+  if (!bucketId || !total) return null;
+  const pass = right >= Math.ceil((total * 2) / 3);
+  learnDb.probes[bucketId] = { status: pass ? 'dismissed' : 'confirmed', at: Date.now(), right, total };
+  persistLearn();
+  return learnDb.probes[bucketId];
+}
+
+// ---------- Decode: work out a word you've never met from a root you know + its pattern ----------
+const NEW_PATTERNS_PER_DAY = 3;
+const rootKeyCache = new Map();
+
+/** The HW root key (and first Buckwalter parse) for a written word. */
+function parseOfWord(w) {
+  const wn = norm(w);
+  if (rootKeyCache.has(wn)) return rootKeyCache.get(wn);
+  let out = { root: '', parse: null };
+  try {
+    const ps = analyze(w);
+    const p0 = ps?.[0] || null;
+    let rk = '';
+    const rid = p0?.stem?.[5]?.[0];
+    if (rid != null) rk = norm(state.byId.get(rid)?.[1] || '');
+    else if (p0?.stem?.[3] >= 0) rk = norm(state.M.roots[p0.stem[3]]?.[0]?.replace(/\(\d\)|\/.*$|-/g, '') || '');
+    out = { root: compactRoot(rk), parse: p0 };
+  } catch {}
+  rootKeyCache.set(wn, out);
+  return out;
+}
+
+function hwRootEntry(rk) {
+  if (!state.HW) return null;
+  const list = state.hwNorm.get(rk) || [];
+  return list.find(e => e[3] && e[0] === e[4]) || list.find(e => e[3]) || null;
+}
+
+/** Roots you know (saved, passed, or met on 3+ pages), most recently active first. */
+export function knownRoots(cards = null) {
+  const list = cards || cardsProvider() || [];
+  const cand = new Map();
+  const bump = (r, t) => { const k = compactRoot(r); if (k.length >= 2) cand.set(k, Math.max(cand.get(k) || 0, t || 0)); };
+  for (const c of list) bump(c.root, c.created);
+  for (const e of learnDb.encounters || []) bump(e.root, e.at);
+  for (const [id, sk] of Object.entries(learnDb.skills || {})) if (id.startsWith('root:')) bump(id.slice(5), sk.last);
+  return [...cand.entries()].filter(([r]) => isRootKnown(r, list)).sort((a, b) => b[1] - a[1]).map(([r]) => r);
+}
+
+/** HW root ids whose definitions a Learn session needs: load these (engine `loadHw`) before building one. */
+export function learnRootIds(cards = null) {
+  const ids = [];
+  for (const r of knownRoots(cards).slice(0, 40)) {
+    const e = hwRootEntry(r);
+    if (e) ids.push(e[0]);
+  }
+  for (const r of Object.keys(learnDb.roots || {}).slice(-20)) {
+    const e = hwRootEntry(r);
+    if (e) ids.push(e[0]);
+  }
+  return [...new Set(ids)];
+}
+
+function textWordIndex(texts = []) {
+  const idx = new Map();
+  for (const t of texts.slice(0, 40)) {
+    const body = String(t.body || '');
+    const sentences = body.split(/(?<=[.!?؟۔\n])\s+/);
+    for (const sen of sentences) {
+      for (const w of sen.match(/[ء-ٰٟ]+/g) || []) {
+        const k = norm(w).replace(/^(?:وال|فال|بال|كال|لل|ال)/, '');
+        if (k.length >= 3 && !idx.has(k)) idx.set(k, sen.trim().slice(0, 220));
+      }
+    }
+  }
+  return idx;
+}
+
+/**
+ * The first sense or two of a Hans Wehr definition, without the headword's transliteration or the plural block
+ * ("kātib pl. -ūn, كتاب kuttāb, كتبة kataba writer; scribe" → "writer").
+ */
+export function hwGloss(raw, translit = '', maxWords = 6) {
+  const t = plain(String(raw || '')).split('│')[0].replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\s+([,;.])/g, '$1');
+  const toks = t.split(/\s+/).filter(Boolean);
+  const head = asciiFold(String(translit || '')).toLowerCase();
+  const out = [];
+  let plural = false;
+  let skipNext = 0;
+  for (let i = 0; i < toks.length; i++) {
+    const w = toks[i];
+    const bare = w.replace(/[.,;:]+$/, '');
+    if (!bare) continue;
+    if (i === 0 && (asciiFold(bare).toLowerCase() === head || TRANSLIT_RE.test(bare) || /\d/.test(bare))) continue;
+    if (/^pl$/i.test(bare)) { plural = true; continue; }
+    // An Arabic word in the plural block is followed by its (possibly plain-ASCII) transliteration.
+    if (/[؀-ۿ]/.test(bare)) { if (plural || !out.length) skipNext = 1; continue; }
+    if (skipNext) { skipNext = 0; continue; }
+    if (/\d/.test(bare) || /^-/.test(bare) || TRANSLIT_RE.test(bare) || /^(coll|n\.un|f|m|dual|esp|also)\.?$/i.test(bare)) continue;
+    plural = false;
+    if (!out.length && /^(and|or)$/i.test(bare)) continue;
+    // Hans Wehr's vowel class after a Form I verb ("kataba u to write"): not part of the meaning.
+    if (!out.length && /^[aiu]$/.test(bare)) continue;
+    out.push(w);
+    if (/[;]$/.test(w) || (/\.$/.test(w) && !/\b(?:s\.o|s\.th|o\.s|e\.g|i\.e)\.$/i.test(w))) break;
+  }
+  const first = out.join(' ').split(';')[0].replace(/[\s,.:;]+$/, '');
+  const senses = first.split(/,\s*/).map(x => x.trim()).filter(Boolean);
+  const kept = [];
+  let n = 0;
+  for (const s of senses) {
+    const len = s.split(/\s+/).length;
+    if (kept.length && n + len > maxWords) break;
+    kept.push(s);
+    n += len;
+    if (kept.length >= 3) break;
+  }
+  return kept.join(', ').replace(/(?:[\s,]+(?:the|of|to|a|an|or|and|for|with|in|on|be))+$/i, '');
+}
+
+/** Every real derivative of a sound root whose pattern we can name, with its dictionary gloss. */
+function patternedFamily(rk) {
+  const root = hwRootEntry(rk);
+  if (!root || !isSoundTriliteral(rk)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const k of state.kids.get(root[0]) || []) {
+    const pid = patternOf(k[6], rk);
+    if (!pid || !k[2]) continue;
+    const gloss = hwGloss(stripHead(k), k[6]);
+    const key = pid + '|' + norm(k[1]);
+    if (!gloss || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ patternId: pid, word: vocalizeWithPattern(pid, rk) || k[1], bare: k[1], translit: k[6] || '', gloss, kind: 'noun' });
+  }
+  for (const f of state.formsBy.get(root[0]) || []) {
+    const vp = VERB_FORM_PATTERNS[f[1]];
+    if (!vp || !f[2] || !f[3]) continue;
+    const gloss = hwGloss(f[3]);
+    if (!gloss) continue;
+    out.push({ patternId: vp.id, word: f[2], bare: f[2].replace(DIAC_RE, ''), translit: '', gloss, kind: 'verb' });
+  }
+  return out;
+}
+
+const glossWords = x => String(x || '').toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 4 && !/^(that|with|from|into|upon|something|someone|which|being)$/.test(w)).map(w => w.slice(0, 5));
+
+function pickDistinctGlosses(correct, pool, n = 3) {
+  const taken = new Set(glossWords(correct));
+  const used = new Set([correct]);
+  const out = [];
+  for (const g of pool) {
+    if (!g || used.has(g)) continue;
+    const cw = glossWords(g);
+    if (!cw.length || cw.some(w => taken.has(w))) continue;
+    used.add(g);
+    cw.forEach(w => taken.add(w));
+    out.push(g);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+/** worked (first meeting: a full worked example) → guided (root given) → solo. */
+export function decodeStage(patternId) {
+  const sk = learnDb.skills[`pattern:${patternId}`];
+  if (!sk || !sk.seen) return 'worked';
+  return (sk.reps || 0) >= 2 ? 'solo' : 'guided';
+}
+
+function decodeCandidates({ cards = [], texts = [] } = {}) {
+  const roots = knownRoots(cards).filter(r => isSoundTriliteral(r)).slice(0, 40);
+  const cardWords = new Set(cards.flatMap(c => [norm(c.head || ''), norm(c.w || '')]).filter(Boolean));
+  const clicked = new Set(Object.keys(learnDb.words || {}));
+  for (const e of learnDb.encounters || []) { clicked.add(norm(e.headword || '')); clicked.add(norm(e.word || '')); }
+  const used = new Set(learnDb.decodeSeen || []);
+  const inText = textWordIndex(texts);
+  const byPattern = new Map();
+  const families = new Map();
+  for (const rk of roots) {
+    const fam = patternedFamily(rk);
+    families.set(rk, fam);
+    for (const d of fam) {
+      const k = norm(d.bare);
+      // Never a word you've met as a card or a click: that's Review's job, not Learn's.
+      if (cardWords.has(k) || clicked.has(k) || used.has(k)) continue;
+      const sentence = inText.get(k) || '';
+      const arr = byPattern.get(d.patternId) || [];
+      arr.push({ ...d, root: rk, sentence, inTexts: !!sentence });
+      byPattern.set(d.patternId, arr);
+    }
+  }
+  for (const arr of byPattern.values()) arr.sort((a, b) => (b.inTexts - a.inTexts));
+  return { roots, byPattern, families, inText };
+}
+
+function buildDecodeItem(cand, ctx) {
+  const p = patternById(cand.patternId);
+  if (!p) return null;
+  const fam = ctx.families.get(cand.root) || [];
+  // Wrong meanings: same root in another pattern, and the same pattern on another root you know.
+  const sameRoot = fam.filter(d => d.patternId !== cand.patternId).map(d => d.gloss);
+  const samePattern = [];
+  for (const [rk, f] of ctx.families) {
+    if (rk === cand.root) continue;
+    for (const d of f) if (d.patternId === cand.patternId) samePattern.push(d.gloss);
+  }
+  const mix = [];
+  for (let i = 0; i < Math.max(sameRoot.length, samePattern.length); i++) {
+    if (sameRoot[i]) mix.push(sameRoot[i]);
+    if (samePattern[i]) mix.push(samePattern[i]);
+  }
+  const meaningWrong = pickDistinctGlosses(cand.gloss, mix, 3);
+  if (meaningWrong.length < 2) return null;
+
+  const shared = r => [...r].filter(c => cand.root.includes(c)).length;
+  const rootWrong = ctx.roots.filter(r => r !== cand.root).sort((a, b) => shared(b) - shared(a)).slice(0, 3);
+  if (rootWrong.length < 2) return null;
+  const patWrong = similarPatterns(cand.patternId, 3);
+  const stage = decodeStage(cand.patternId);
+  return {
+    type: 'decode',
+    skillId: `pattern:${cand.patternId}`,
+    skillKey: cand.patternId,
+    rootSkillId: `root:${cand.root}`,
+    stage,
+    word: cand.word,
+    bare: cand.bare,
+    kind: cand.kind,
+    translit: cand.translit,
+    root: cand.root,
+    letters: displayRootLetters([...cand.root].join(' ')),
+    rootCore: hwHintForRoot(cand.root),
+    pattern: { id: p.id, wazn: p.wazn, tendency: p.tendency, examples: p.examples || [] },
+    gloss: cand.gloss,
+    sentence: cand.sentence || '',
+    inTexts: !!cand.inTexts,
+    rootChoices: shuffleChoices([cand.root, ...rootWrong].map(r => ({ key: r, label: displayRootLetters([...r].join(' ')) }))),
+    patternChoices: shuffleChoices([p, ...patWrong].map(x => ({ key: x.id, label: x.wazn }))),
+    meaningChoices: shuffleChoices([cand.gloss, ...meaningWrong]),
+  };
+}
+
+/** One root, several patterns: pick the word that fits a meaning. */
+function buildContrastItem(ctx) {
+  // Rotate: roots used least recently first, and a different hidden cell each time the same root returns.
+  const lastUsed = rk => learnDb.skills[`root:${rk}`]?.last || 0;
+  const order = [...ctx.roots].sort((a, b) => lastUsed(a) - lastUsed(b));
+  for (const rk of order) {
+    const fam = (ctx.families.get(rk) || []).filter(d => d.kind === 'noun');
+    const byPid = new Map();
+    for (const d of fam) if (!byPid.has(d.patternId)) byPid.set(d.patternId, d);
+    const rows = [...byPid.values()].slice(0, 4);
+    if (rows.length < 3) continue;
+    const sk = learnDb.skills[`root:${rk}`];
+    const turns = (sk?.reps || 0) + (sk?.lapses || 0) + (sk?.seen ? 1 : 0);
+    const hidden = rows[(rows.length - 1 + turns) % rows.length];
+    const inGrid = new Set(rows.map(r => r.patternId));
+    const hiddenGroup = patternById(hidden.patternId)?.group;
+    const fakes = PATTERNS.filter(p => !inGrid.has(p.id) && p.group !== hiddenGroup)
+      .map(p => vocalizeWithPattern(p.id, rk)).filter(Boolean).slice(0, 3);
+    if (fakes.length < 2) continue;
+    return {
+      type: 'contrast',
+      skillId: `root:${rk}`,
+      skillKey: rk,
+      root: rk,
+      letters: displayRootLetters([...rk].join(' ')),
+      rows: rows.map(r => ({
+        wazn: patternById(r.patternId)?.wazn || '', word: r.word, gloss: r.gloss, hidden: r === hidden,
+        tendency: patternById(r.patternId)?.tendency || '',
+      })),
+      correct: hidden.word,
+      choices: shuffleChoices([hidden.word, ...fakes]),
+    };
+  }
+  return null;
+}
+
+/** Ends a session in real reading: a sentence of yours with a word in a pattern you just practised. */
+function buildReadItem(practised, ctx) {
+  if (!practised.size) return null;
+  for (const [k, sen] of ctx.inText) {
+    const { root } = parseOfWord(k);
+    if (!root || !isSoundTriliteral(root)) continue;
+    for (const pid of practised) {
+      const w = vocalizeWithPattern(pid, root);
+      if (w && norm(w) === k) {
+        const p = patternById(pid);
+        const fam = patternedFamily(root).find(d => d.patternId === pid);
+        return {
+          type: 'read', skillId: '', skillKey: '', word: w, bare: k, sentence: sen,
+          pattern: { wazn: p.wazn, tendency: p.tendency }, gloss: fam?.gloss || '',
+          letters: displayRootLetters([...root].join(' ')),
+        };
+      }
+    }
+  }
+  return null;
+}
+
+/** Marks a decode attempt: the pattern and the root are scheduled separately, never the word. */
+export function gradeDecode(item, { rootRight = true, patternRight = true, meaningRight = true } = {}) {
+  const pid = item.skillKey;
+  const now = Date.now();
+  if (item.stage === 'worked') {
+    // A worked example is studied, not tested: it opens the pattern and brings it back tomorrow.
+    const base = learnDb.skills[item.skillId] || { id: item.skillId, kind: 'pattern', key: pid, reps: 0, ivl: 0, ease: 2.5, due: 0, lapses: 0, last: 0 };
+    learnDb.skills[item.skillId] = { ...base, seen: true, seenAt: now, due: now + DAY_MS, last: now };
+  } else {
+    const grade = patternRight && meaningRight ? 3 : patternRight || meaningRight ? 2 : 1;
+    const prev = learnDb.skills[item.skillId] || {};
+    const next = scheduleSkill(item.skillId, 'pattern', pid, grade);
+    learnDb.skills[item.skillId] = { ...next, seen: true, seenAt: prev.seenAt || now };
+    if (item.stage === 'solo') scheduleSkill(item.rootSkillId, 'root', item.root, rootRight ? 3 : 1);
+  }
+  const k = norm(item.bare || item.word);
+  if (k && !learnDb.decodeSeen.includes(k)) learnDb.decodeSeen.push(k);
+  if (learnDb.decodeSeen.length > 800) learnDb.decodeSeen = learnDb.decodeSeen.slice(-800);
+  persistLearn();
+}
+
+export function buildLearnSession({ texts = [], cards = [], mode = 'mixed', focus = null, maxItems = 12 } = {}) {
   const now = Date.now();
   const { allSarfSpots, allRootSpots } = rankWeakSpots({ texts, cards, limit: 12 });
   const isDue = skillId => {
     const s = learnDb.skills[skillId];
     return !s || (s.due || 0) <= now;
   };
+  const fresh = over => ({
+    mode, focus: null, items: [], idx: 0, subIdx: 0, picked: null, revealed: false, done: false, graded: 0,
+    step: 0, answers: {}, probeRight: 0, ...over,
+  });
 
   if (focus?.kind === 'sarf') {
     const sp = allSarfSpots.find(s => s.id === focus.key);
-    const items = sp ? [buildSarfItem(sp)].filter(it => it.questions.length > 0) : [];
-    return { mode: 'sarf', focus, items, idx: 0, subIdx: 0, picked: null, revealed: false, done: false, graded: 0 };
+    const it = sp ? (sp.status === 'confirmed' ? buildSarfItem(sp) : buildProbeItem(sp)) : null;
+    return fresh({ mode: 'sarf', focus, items: it && it.questions.length ? [it] : [] });
   }
   if (focus?.kind === 'root') {
     const sp = allRootSpots.find(r => r.root === focus.key);
-    const items = sp ? [buildRootItem(sp)] : [];
-    return { mode: 'root', focus, items, idx: 0, subIdx: 0, picked: null, revealed: false, done: false, graded: 0 };
+    return fresh({ mode: 'root', focus, items: sp ? [buildRootItem(sp)] : [] });
   }
 
-  const rootItems = allRootSpots.map(buildRootItem).filter(it => it.quiz || it.sightings.length);
-  const sarfItems = allSarfSpots.map(buildSarfItem).filter(it => it.questions.length > 0);
+  const orderByDue = arr => [...arr.filter(it => isDue(it.skillId)), ...arr.filter(it => !isDue(it.skillId))];
+
+  // Decode: patterns due for review first, then a few new ones a day.
+  const ctx = decodeCandidates({ cards, texts });
+  const introducedToday = Object.values(learnDb.skills).filter(sk => sk.kind === 'pattern' && (sk.seenAt || 0) >= startOfDay(now)).length;
+  let newBudget = Math.max(0, NEW_PATTERNS_PER_DAY - introducedToday);
+  const decodeItems = [];
+  const pids = [...ctx.byPattern.keys()].sort((a, b) => {
+    const sa = learnDb.skills[`pattern:${a}`];
+    const sb = learnDb.skills[`pattern:${b}`];
+    return (sa?.due ?? Infinity) - (sb?.due ?? Infinity);
+  });
+  const usedRoots = new Map();
+  for (const pid of pids) {
+    const sk = learnDb.skills[`pattern:${pid}`];
+    const isNew = !sk?.seen;
+    if (isNew && newBudget <= 0) continue;
+    if (!isNew && (sk.due || 0) > now) continue;
+    // Spread a session over several roots.
+    const cand = ctx.byPattern.get(pid).find(c => (usedRoots.get(c.root) || 0) < 2) || null;
+    const it = cand && buildDecodeItem(cand, ctx);
+    if (!it) continue;
+    usedRoots.set(cand.root, (usedRoots.get(cand.root) || 0) + 1);
+    decodeItems.push(it);
+    if (isNew) newBudget -= 1;
+    if (decodeItems.length >= 6) break;
+  }
+  const contrast = decodeItems.length ? buildContrastItem(ctx) : null;
+
+  const probeItems = allSarfSpots.filter(s => s.status === 'suspected').map(buildProbeItem).filter(Boolean).slice(0, 2);
+  const sarfItems = orderByDue(allSarfSpots.filter(s => s.status === 'confirmed').map(buildSarfItem).filter(it => it.questions.length > 0)).slice(0, 2);
+  // Roots you keep clicking but don't know yet: taught through their core meaning.
+  const rootItems = orderByDue(allRootSpots.filter(r => !isRootKnown(r.root, cards)).map(buildRootItem).filter(it => it.quiz || it.sightings.length)).slice(0, 2);
   const tashkilItems = [];
   const seenTash = new Set();
   for (const e of [...(learnDb.encounters || [])].reverse()) {
     const k = norm(e.word);
     if (!k || seenTash.has(k)) continue;
     const ti = buildTashkilItem(e);
-    if (ti) {
-      seenTash.add(k);
-      tashkilItems.push(ti);
-    }
-    if (tashkilItems.length >= 6) break;
+    if (ti) { seenTash.add(k); tashkilItems.push(ti); }
+    if (tashkilItems.length >= 2) break;
   }
-
-  const orderByDue = arr => [
-    ...arr.filter(it => isDue(it.skillId)),
-    ...arr.filter(it => !isDue(it.skillId)),
-  ];
 
   let items = [];
-  if (mode === 'root') items = orderByDue(rootItems);
-  else if (mode === 'sarf') items = orderByDue(sarfItems);
+  if (mode === 'root') items = rootItems;
+  else if (mode === 'sarf') items = [...probeItems, ...sarfItems];
   else if (mode === 'tashkil') items = orderByDue(tashkilItems);
+  else if (mode === 'decode') items = [...decodeItems, contrast].filter(Boolean);
   else {
-    const rQ = orderByDue(rootItems);
-    const sQ = orderByDue(sarfItems);
-    const tQ = orderByDue(tashkilItems);
-    while (items.length < maxItems && (rQ.length || sQ.length || tQ.length)) {
-      if (sQ.length && items.length < maxItems) items.push(sQ.shift());
-      if (rQ.length && items.length < maxItems) items.push(rQ.shift());
-      if (tQ.length && items.length < maxItems) items.push(tQ.shift());
+    const queues = [decodeItems.slice(), rootItems.slice(), probeItems.slice(), sarfItems.slice(), tashkilItems.slice()];
+    let contrastPlaced = false;
+    while (items.length < maxItems - 1 && queues.some(q => q.length)) {
+      for (const q of queues) {
+        if (q.length && items.length < maxItems - 1) items.push(q.shift());
+        if (!contrastPlaced && contrast && items.length >= 3) { items.push(contrast); contrastPlaced = true; }
+      }
     }
+    if (contrast && !contrastPlaced && items.length) items.push(contrast);
+    const practised = new Set(decodeItems.map(it => it.skillKey));
+    const read = buildReadItem(practised, ctx);
+    if (read && items.length) items.push(read);
   }
 
-  return {
-    mode,
-    focus: null,
-    items: items.slice(0, maxItems),
-    idx: 0,
-    subIdx: 0,
-    picked: null,
-    revealed: false,
-    done: false,
-    graded: 0,
-  };
+  return fresh({ items: items.slice(0, maxItems) });
 }
 
 export function learnDueCount({ texts = [], cards = [] } = {}) {
@@ -1463,7 +1953,158 @@ export function learnDueCount({ texts = [], cards = [] } = {}) {
   const now = Date.now();
   const session = buildLearnSession({ texts, cards, maxItems: 50 });
   return session.items.filter(it => {
+    if (!it.skillId) return false;
     const sk = learnDb.skills[it.skillId];
     return !sk || (sk.due || 0) <= now;
   }).length;
+}
+
+// ---------- Reading coverage: how much of a page you can read on your own (an estimate) ----------
+// A word counts as known when you've read past it on 2+ pages without clicking it (since your last click), when it's a
+// card you've reviewed twice, or (partly) when its root is familiar and you've passed its pattern in Learn.
+const MAX_SEEN = 15000;
+const MIN_DWELL_MS = 20000;
+
+const isFunctionWord = k => k.length < 2 || PREPS.has(k) || isParticleModel(null, k);
+
+/** Called when you leave a page: words you read past (no click) count toward "known". */
+export function recordPageRead({ pageKey, words = [], tapped = [], dwellMs = 0 } = {}) {
+  if (!pageKey || !words.length) return false;
+  const tappedSet = new Set(tapped);
+  if (dwellMs < MIN_DWELL_MS && !tappedSet.size) return false;
+  const today = dayKey();
+  learnDb.readPages ||= {};
+  if (learnDb.readPages[pageKey] === today) return false;
+  learnDb.readPages[pageKey] = today;
+  const keys = Object.keys(learnDb.readPages);
+  if (keys.length > 600) for (const k of keys.slice(0, keys.length - 600)) delete learnDb.readPages[k];
+  const now = Date.now();
+  learnDb.seen ||= {};
+  for (const w of new Set(words)) {
+    if (!w || isFunctionWord(w)) continue;
+    const rec = learnDb.seen[w] || [0, 0, 0, 0];
+    if (tappedSet.has(w)) { rec[2] += 1; rec[3] = now; }
+    else { rec[0] += 1; rec[1] = now; }
+    learnDb.seen[w] = rec;
+  }
+  const all = Object.keys(learnDb.seen);
+  if (all.length > MAX_SEEN) {
+    const lastTouch = k => Math.max(learnDb.seen[k][1], learnDb.seen[k][3]);
+    all.sort((a, b) => lastTouch(a) - lastTouch(b)).slice(0, all.length - MAX_SEEN).forEach(k => delete learnDb.seen[k]);
+  }
+  learnDb.lastRead = { pageKey, at: now };
+  persistLearn();
+  return true;
+}
+
+const stripEnding = v => String(v || '').replace(/[ً-ْ]+$/, '').replace(/ة$/, 'ه');
+
+/** Which drilled pattern a parsed word is in, if any. */
+function patternOfParse(parse, root) {
+  if (!parse?.stem || !isSoundTriliteral(root)) return null;
+  const cat = String(parse.stem[1] || '');
+  if (/^(PV|IV|CV)/.test(cat)) {
+    const f = formFromLemma(parse.stem[4] || '', root);
+    return f && VERB_FORM_PATTERNS[f] ? VERB_FORM_PATTERNS[f].id : null;
+  }
+  const voc = stripEnding(parse.stem[0]);
+  for (const p of PATTERNS) {
+    if (stripEnding(vocalizeWithPattern(p.id, root)) === voc) return p.id;
+  }
+  return null;
+}
+
+export function estimateCoverage(words = [], { cards = null } = {}) {
+  const list = cards || cardsProvider() || [];
+  const cardIdx = new Map();
+  for (const c of list) for (const k of [norm(c.w || ''), norm(c.head || '')]) if (k) cardIdx.set(k, c);
+  const known = new Set(knownRoots(list));
+  const unknownRoots = new Map();
+  const uniq = [...new Set(words.map(w => norm(w)).filter(k => k && /[ء-ي]/.test(k)))];
+  let sum = 0;
+  let total = 0;
+  for (const k of uniq) {
+    total += 1;
+    if (isFunctionWord(k)) { sum += 1; continue; }
+    const card = cardIdx.get(k);
+    if (card && (card.reps || 0) >= 2) { sum += 1; continue; }
+    const sw = learnDb.seen?.[k];
+    if (sw && sw[1] > (sw[3] || 0)) {
+      if (sw[0] >= 2) { sum += 1; continue; }
+      if (sw[0] >= 1) { sum += 0.5; continue; }
+    }
+    const { root, parse } = state.M ? parseOfWord(k) : { root: '', parse: null };
+    if (root && known.has(root)) {
+      const pid = patternOfParse(parse, root);
+      const passed = pid && (learnDb.skills[`pattern:${pid}`]?.reps || 0) >= 1;
+      sum += passed ? 0.75 : 0.5;
+      continue;
+    }
+    if (root) unknownRoots.set(root, (unknownRoots.get(root) || 0) + 1);
+  }
+  return { pct: total ? Math.round((sum / total) * 100) : null, total, unknownRoots };
+}
+
+/** The few roots on a page that would lift your coverage most: unknown, frequent there and in your texts. */
+export function previewNewRoots(words = [], { cards = null, texts = [], n = 3 } = {}) {
+  const { unknownRoots } = estimateCoverage(words, { cards });
+  const freq = texts.length ? countRootFreqAcrossTexts(texts) : new Map();
+  return [...unknownRoots.entries()]
+    .filter(([r]) => r.length >= 3 && hwRootEntry(r))
+    .map(([r, c]) => ({ root: r, letters: displayRootLetters([...r].join(' ')), onPage: c, inTexts: freq.get(r) || 0, hint: hwHintForRoot(r) }))
+    .sort((a, b) => (b.onPage * 2 + b.inTexts) - (a.onPage * 2 + a.inTexts))
+    .slice(0, n);
+}
+
+/** One sample a day (the latest wins), for the 30-day trend. */
+export function logCoverage(pct) {
+  if (!Number.isFinite(pct)) return;
+  const d = dayKey();
+  const last = learnDb.coverageLog[learnDb.coverageLog.length - 1];
+  if (last && last.d === d) last.pct = pct;
+  else learnDb.coverageLog.push({ d, t: Date.now(), pct });
+  if (learnDb.coverageLog.length > 120) learnDb.coverageLog = learnDb.coverageLog.slice(-120);
+  persistLearn();
+}
+
+export function coverageTrend(days = 30) {
+  const since = Date.now() - days * DAY_MS;
+  return learnDb.coverageLog.filter(x => (x.t || 0) >= since);
+}
+
+/** The first page you could read at 98%+: noted once, quietly. Returns true the one time it happens. */
+export function noteFluentPage({ pageKey, title = '', pct }) {
+  if (!(pct >= 98) || learnDb.milestones.firstFluent) return false;
+  learnDb.milestones.firstFluent = { pageKey, title: String(title).slice(0, 80), at: Date.now(), pct, shown: false };
+  persistLearn();
+  return true;
+}
+
+export function takeMilestoneNote() {
+  const m = learnDb.milestones.firstFluent;
+  if (!m || m.shown) return null;
+  m.shown = true;
+  persistLearn();
+  return m;
+}
+
+// ---------- Weekly goal (optional; a missed day costs nothing) ----------
+const weekStart = (t = Date.now()) => {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+};
+
+export function recordSessionDone() {
+  learnDb.goalLog.push(Date.now());
+  if (learnDb.goalLog.length > 200) learnDb.goalLog = learnDb.goalLog.slice(-200);
+  persistLearn();
+}
+
+export function weeklyProgress() {
+  const g = getWeeklyGoal();
+  const ws = weekStart();
+  const done = learnDb.goalLog.filter(t => t >= ws).length;
+  return { ...g, done, met: done >= g.size };
 }

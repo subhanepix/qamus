@@ -132,13 +132,17 @@ struct NativeTheme: Equatable, Sendable {
     func card(_ opacity: Double = 0.65) -> AnyShapeStyle {
         switch mode {
         case .manuscript:
-            return AnyShapeStyle(Color(red: 0.985, green: 0.96, blue: 0.905).opacity(0.92))
+            return AnyShapeStyle(Color(red: 0xFB / 255, green: 0xF6 / 255, blue: 0xEB / 255))
         case .light:
-            return AnyShapeStyle(Color.white.opacity(0.78))
+            return AnyShapeStyle(Color.white)
         case .dark:
-            return AnyShapeStyle(Color(red: 0.14, green: 0.15, blue: 0.18).opacity(0.76))
+            return AnyShapeStyle(Color(red: 0x17 / 255, green: 0x18 / 255, blue: 0x1C / 255))
         case .system:
-            return AnyShapeStyle(.background.opacity(0.76))
+            return AnyShapeStyle(Color(nsColor: .init(name: nil) { ap in
+                ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                    ? NSColor(srgbRed: 0x17 / 255, green: 0x18 / 255, blue: 0x1C / 255, alpha: 1)
+                    : .white
+            }))
         }
     }
 
@@ -195,9 +199,9 @@ struct NativeTheme: Equatable, Sendable {
 
     // MARK: - Concentric Geometry & Typography
 
-    let outerCorner: CGFloat = 16
-    let cardCorner: CGFloat = 12
-    let innerCorner: CGFloat = 8
+    let outerCorner: CGFloat = 12
+    let cardCorner: CGFloat = 10
+    let innerCorner: CGFloat = 6
 
     func cardCorner(_ proposed: CGFloat) -> CGFloat { max(proposed, cardCorner) }
     func innerCorner(_ proposed: CGFloat) -> CGFloat { max(proposed, innerCorner) }
@@ -214,30 +218,30 @@ struct NativeTheme: Equatable, Sendable {
 
     // MARK: - Palette Constants
 
-    private static let imperialLapis = Color(red: 0x1B / 255, green: 0x52 / 255, blue: 0x7C / 255)
-    private static let skyLapis = Color(red: 0x7A / 255, green: 0xB4 / 255, blue: 0xE6 / 255)
-    private static let illuminatedSaffron = Color(red: 0xC9 / 255, green: 0x8A / 255, blue: 0x06 / 255)
-    private static let moonlitGold = Color(red: 0xE8 / 255, green: 0xB8 / 255, blue: 0x4B / 255)
-    private static let lightEmerald = Color(red: 0x1F / 255, green: 0x7A / 255, blue: 0x58 / 255)
-    private static let darkEmerald = Color(red: 0x62 / 255, green: 0xC5 / 255, blue: 0x98 / 255)
-    private static let lightAmethyst = Color(red: 0x5A / 255, green: 0x42 / 255, blue: 0xA6 / 255)
-    private static let darkAmethyst = Color(red: 0xB9 / 255, green: 0xA5 / 255, blue: 0xFF / 255)
+    private static let imperialLapis = Color(red: 0x1D / 255, green: 0x5C / 255, blue: 0x96 / 255)
+    private static let skyLapis = Color(red: 0x6C / 255, green: 0xB0 / 255, blue: 0xEF / 255)
+    private static let illuminatedSaffron = Color(red: 0xA6 / 255, green: 0x68 / 255, blue: 0x04 / 255)
+    private static let moonlitGold = Color(red: 0xEB / 255, green: 0xB7 / 255, blue: 0x4B / 255)
+    private static let lightEmerald = Color(red: 0x1C / 255, green: 0x76 / 255, blue: 0x53 / 255)
+    private static let darkEmerald = Color(red: 0x5E / 255, green: 0xC4 / 255, blue: 0x97 / 255)
+    private static let lightAmethyst = Color(red: 0x1D / 255, green: 0x5C / 255, blue: 0x96 / 255)
+    private static let darkAmethyst = Color(red: 0x6C / 255, green: 0xB0 / 255, blue: 0xEF / 255)
 
-    private static let sepiaMuted = Color(red: 0x75 / 255, green: 0x63 / 255, blue: 0x4E / 255)
-    private static let sepiaPanelTint = Color(red: 0xF4 / 255, green: 0xEC / 255, blue: 0xDB / 255).opacity(0.72)
-    private static let alabasterPanelTint = Color(red: 0xFB / 255, green: 0xF9 / 255, blue: 0xF4 / 255).opacity(0.62)
-    private static let obsidianPanelTint = Color(red: 0x14 / 255, green: 0x16 / 255, blue: 0x1B / 255).opacity(0.68)
+    private static let sepiaMuted = Color(red: 0x6C / 255, green: 0x5F / 255, blue: 0x4C / 255)
+    private static let sepiaPanelTint = Color(red: 0xEC / 255, green: 0xE2 / 255, blue: 0xCF / 255).opacity(0.75)
+    private static let alabasterPanelTint = Color(red: 0xF3 / 255, green: 0xF2 / 255, blue: 0xEE / 255).opacity(0.65)
+    private static let obsidianPanelTint = Color(red: 0x14 / 255, green: 0x15 / 255, blue: 0x19 / 255).opacity(0.72)
 
-    private static let nsImperialLapis = NSColor(srgbRed: 0x1B / 255, green: 0x52 / 255, blue: 0x7C / 255, alpha: 1)
-    private static let nsSkyLapis = NSColor(srgbRed: 0x7A / 255, green: 0xB4 / 255, blue: 0xE6 / 255, alpha: 1)
-    private static let nsIlluminatedSaffron = NSColor(srgbRed: 0xC9 / 255, green: 0x8A / 255, blue: 0x06 / 255, alpha: 1)
-    private static let nsMoonlitGold = NSColor(srgbRed: 0xE8 / 255, green: 0xB8 / 255, blue: 0x4B / 255, alpha: 1)
-    private static let nsLightEmerald = NSColor(srgbRed: 0x1F / 255, green: 0x7A / 255, blue: 0x58 / 255, alpha: 1)
-    private static let nsDarkEmerald = NSColor(srgbRed: 0x62 / 255, green: 0xC5 / 255, blue: 0x98 / 255, alpha: 1)
-    private static let nsLightAmethyst = NSColor(srgbRed: 0x5A / 255, green: 0x42 / 255, blue: 0xA6 / 255, alpha: 1)
-    private static let nsDarkAmethyst = NSColor(srgbRed: 0xB9 / 255, green: 0xA5 / 255, blue: 0xFF / 255, alpha: 1)
-    private static let nsAlabasterPanelTint = NSColor(srgbRed: 0xFB / 255, green: 0xF9 / 255, blue: 0xF4 / 255, alpha: 0.62)
-    private static let nsObsidianPanelTint = NSColor(srgbRed: 0x14 / 255, green: 0x16 / 255, blue: 0x1B / 255, alpha: 0.68)
+    private static let nsImperialLapis = NSColor(srgbRed: 0x1D / 255, green: 0x5C / 255, blue: 0x96 / 255, alpha: 1)
+    private static let nsSkyLapis = NSColor(srgbRed: 0x6C / 255, green: 0xB0 / 255, blue: 0xEF / 255, alpha: 1)
+    private static let nsIlluminatedSaffron = NSColor(srgbRed: 0xA6 / 255, green: 0x68 / 255, blue: 0x04 / 255, alpha: 1)
+    private static let nsMoonlitGold = NSColor(srgbRed: 0xEB / 255, green: 0xB7 / 255, blue: 0x4B / 255, alpha: 1)
+    private static let nsLightEmerald = NSColor(srgbRed: 0x1C / 255, green: 0x76 / 255, blue: 0x53 / 255, alpha: 1)
+    private static let nsDarkEmerald = NSColor(srgbRed: 0x5E / 255, green: 0xC4 / 255, blue: 0x97 / 255, alpha: 1)
+    private static let nsLightAmethyst = NSColor(srgbRed: 0x1D / 255, green: 0x5C / 255, blue: 0x96 / 255, alpha: 1)
+    private static let nsDarkAmethyst = NSColor(srgbRed: 0x6C / 255, green: 0xB0 / 255, blue: 0xEF / 255, alpha: 1)
+    private static let nsAlabasterPanelTint = NSColor(srgbRed: 0xF3 / 255, green: 0xF2 / 255, blue: 0xEE / 255, alpha: 0.65)
+    private static let nsObsidianPanelTint = NSColor(srgbRed: 0x14 / 255, green: 0x15 / 255, blue: 0x19 / 255, alpha: 0.72)
 }
 
 private struct NativeThemeKey: EnvironmentKey {
@@ -263,7 +267,6 @@ struct LiquidCardModifier: ViewModifier {
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(theme.card())
-                    .shadow(color: theme.cardShadow, radius: 10, y: 4)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -273,19 +276,19 @@ struct LiquidCardModifier: ViewModifier {
 }
 
 extension View {
-    func liquidCard(_ theme: NativeTheme, cornerRadius: CGFloat = 14, stroke: Color? = nil) -> some View {
+    func liquidCard(_ theme: NativeTheme, cornerRadius: CGFloat = 10, stroke: Color? = nil) -> some View {
         modifier(LiquidCardModifier(theme: theme, cornerRadius: cornerRadius, strokeColor: stroke))
     }
 
     @ViewBuilder
     func themedProminentButton(_ theme: NativeTheme) -> some View {
-        buttonStyle(.glassProminent)
+        buttonStyle(.borderedProminent)
             .tint(theme.accent)
     }
 
     @ViewBuilder
     func themedBorderedButton(_ theme: NativeTheme) -> some View {
-        buttonStyle(.glass)
+        buttonStyle(.bordered)
     }
 
     @ViewBuilder

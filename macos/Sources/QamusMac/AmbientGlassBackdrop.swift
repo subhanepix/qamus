@@ -342,25 +342,44 @@ struct MetalAmbientCanvas: NSViewRepresentable {
 
 // MARK: - Full App Shell Backdrop Composition
 
+/// Crisp Paper & Ink shell backdrop:
+/// - Full-bleed opaque tonal canvas across the reading stage and inspector (zero animated blobs)
+/// - Authentic edge-to-edge macOS `.sidebar` vibrancy strictly inside the left 248pt sidebar strip.
 struct AppShellBackdrop: View {
     let theme: NativeTheme
     let isDesk: Bool
+    @Environment(\.colorScheme) private var systemScheme
+
+    private var stageCanvasColor: Color {
+        switch theme.mode {
+        case .manuscript:
+            return Color(red: 0xF4 / 255, green: 0xED / 255, blue: 0xE0 / 255)
+        case .light:
+            return Color(red: 0xFA / 255, green: 0xF9 / 255, blue: 0xF6 / 255)
+        case .dark:
+            return Color(red: 0x11 / 255, green: 0x12 / 255, blue: 0x15 / 255)
+        case .system:
+            return theme.resolvedIsDark(systemScheme)
+                ? Color(red: 0x11 / 255, green: 0x12 / 255, blue: 0x15 / 255)
+                : Color(red: 0xFA / 255, green: 0xF9 / 255, blue: 0xF6 / 255)
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .leading) {
-            MetalAmbientCanvas(theme: theme)
+            stageCanvasColor
                 .ignoresSafeArea()
 
             if isDesk {
                 HStack(spacing: 0) {
-                    ZStack {
+                    ZStack(alignment: .trailing) {
                         VisualEffectSurface(material: .sidebar, blendingMode: .behindWindow)
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .fill(theme.panelTint.opacity(theme.mode == .manuscript ? 0.52 : 0.34))
+                        theme.panelTint.opacity(theme.mode == .manuscript ? 0.65 : 0.45)
+                        Rectangle()
+                            .fill(theme.stroke(0.14))
+                            .frame(width: 0.5)
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .frame(width: 248)
-                    .padding(EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 0))
                     Spacer(minLength: 0)
                 }
                 .ignoresSafeArea()

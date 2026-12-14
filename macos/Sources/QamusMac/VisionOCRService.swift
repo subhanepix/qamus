@@ -481,7 +481,7 @@ enum VisionOCRService {
             .filter { !$0.isEmpty }
 
         let regex = try? NSRegularExpression(
-            pattern: "([\\u0621-\\u063A\\u0641-\\u064A\\u064B-\\u065F\\u0670\\u0640]+)|([^\\u0621-\\u063A\\u0641-\\u064A\\u064B-\\u065F\\u0670\\u0640\\s]+)"
+            pattern: "([\\u0621-\\u063A\\u0641-\\u064A\\u064B-\\u065F\\u0670\\u0671\\u0640]+)|([^\\u0621-\\u063A\\u0641-\\u064A\\u064B-\\u065F\\u0670\\u0671\\u0640\\s]+)"
         )
 
         var tokenCounter = 0
