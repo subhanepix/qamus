@@ -539,7 +539,7 @@ function findStructuralMetadata(rawJson) {
   return { info, volumes, toc };
 }
 
-export const PARSER_VERSION = 2;
+export const PARSER_VERSION = 3;
 
 export function normalizeTurathBook(rawJson, meta) {
   const { info, volumes, toc } = findStructuralMetadata(rawJson);
@@ -575,7 +575,8 @@ export function parseOpenITIBook(rawText, meta) {
   // Clean OpenITI mARkdown tags while preserving chapter headers and page markers.
   body = body
     .replace(/^#META#.*$/gm, '')
-    .replace(/^CHECK\b.*$/gm, '')
+    .replace(/^(?:###\s*\|+\s*)?CHECK\b.*$/gm, '')
+    .replace(/\bCHECK\s*\[[^\]]*\]\s*/g, '')
     .replace(/^\[متن[^\]]*\]\s*/gm, '')
     .replace(/^### \|\|+\s*/gm, '### ')
     .replace(/^### \|\s*/gm, '### ')

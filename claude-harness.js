@@ -12,7 +12,7 @@ const API_URL = 'https://api.anthropic.com/v1/messages';
 const MODELS_URL = 'https://api.anthropic.com/v1/models';
 const ANTHROPIC_VERSION = '2023-06-01';
 
-export const HARNESS_VERSION = 'qalam-v2.2';
+export const HARNESS_VERSION = 'qalam-v2.3';
 export const SHARED_CACHE_URL = 'https://qamus-sync.subhansajid360.workers.dev';
 
 const LS_KEY = 'qamus.mobile.anthropicKey.v1';
@@ -516,7 +516,7 @@ STRICT RULES:
    - \`uncertaintyNote\`: MUST be \`null\` unless Target Word itself is an OCR typo or genuinely two-way ambiguous in context. Never explain why \`parseIndex\` is \`null\`.
 4. PRINTED HARAKAT & VOICE:
    - Copy explicit printed harakat on Target Word verbatim into \`vocalized\` (e.g. فلُدِغَ -> فَلُدِغَ).
-   - Unvoweled verbs are ACTIVE unless syntax or passive harakat require passive.
+   - Unvoweled verbs are ACTIVE unless syntax or passive harakat require passive. Impersonal academic verbs without an explicit human agent before a maṣdar/noun (e.g. لَا يُتَوَهَّمُ تَوَاطُؤُهُمْ، يُقَدَّرُ، يُسَمَّى، يُكْتَبُ) are PASSIVE (مبني للمجهول) taking نائب فاعل مرفوع.
    - Vocalize case endings on pronominally suffixed nouns clearly (e.g. تَوَاطُؤُهُمْ, not تَوَاطُؤهُم).
 5. CLASSICAL IʿRĀB GUARDRAILS:
    - Passive verb (\`مبني للمجهول\`, e.g. \`يُتَوَهَّمُ / يُقَدَّرُ / يُسَمَّى / يُكْتَبُ\`): promoted nominative subject = Deputy Subject (\`نائب فاعل مرفوع\`), NEVER \`فاعل\` or \`مفعول به\`.
@@ -821,7 +821,7 @@ export async function analyzeWordHeadless({
     : (governor?.kind === 'inna_sister'
       ? `\nImmediate Governor Detected Before Target: «${governor.token}» (if Target Word is its noun subject, it MUST be accusative / اسم ${governor.token} منصوب with fatḥah, never nominative مبتدأ).`
       : (governor?.kind === 'passive_verb'
-        ? `\nImmediate Preceding Word Has Passive Indicators: «${governor.token}» (check if Target Word is its promoted deputy subject / نائب فاعل مرفوع).`
+        ? `\nImmediate Preceding Verb «${governor.token}» is classically PASSIVE (مبني للمجهول) when no explicit human agent precedes it (e.g. لَا يُتَوَهَّمُ تَوَاطُؤُهُمْ / يُقَدَّرُ / يُسَمَّى): its promoted nominative noun is نائب فاعل مرفوع (NOT active مفعول به) unless an explicit human subject is stated in the clause.`
         : ''));
   const wordPrompt =
     `Immediate Passage:\n${surrounding || sentence}\n\n` +
