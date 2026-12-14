@@ -1834,3 +1834,218 @@ p.tx-group:first-of-type { margin-top: 4px; }
     display: inline !important;
   }
 }
+
+
+/* ---------- Qalam Curriculum Library & Classical Reader ---------- */
+.qalam-head-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.qalam-head-bar .field {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.qalam-cats {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.qalam-cat-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--raised);
+  color: var(--ink-2);
+  font: 540 12.5px var(--ui);
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.qalam-cat-btn:hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+.qalam-cat-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.qalam-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+  gap: 12px;
+}
+.qalam-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 15px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+.qalam-card:hover {
+  border-color: var(--accent-line);
+  box-shadow: var(--shadow);
+  transform: translateY(-1px);
+}
+.qalam-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.qalam-card.featured {
+  border-color: var(--accent-line);
+}
+.qalam-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.qalam-disc-badge {
+  font: 560 11.5px var(--ui);
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.qalam-src-badge {
+  font: 520 11px var(--ui);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.qalam-src-badge.dl {
+  color: var(--known);
+  background: var(--known-soft);
+  padding: 2px 7px;
+  border-radius: 999px;
+  text-transform: none;
+  font-weight: 600;
+}
+.qalam-ar-title {
+  margin: 4px 0 0;
+  font-family: var(--ar);
+  font-size: 22px;
+  line-height: 1.55;
+  color: var(--ink);
+  font-weight: 600;
+}
+.qalam-en-title {
+  font: 600 14px/1.35 var(--ui);
+  color: var(--ink);
+}
+.qalam-author {
+  font: 450 12.5px/1.35 var(--ui);
+  color: var(--muted);
+}
+.qalam-prog-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+.qalam-sharh-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  margin-top: 2px;
+}
+.qalam-sharh-chip {
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line-2);
+  background: var(--panel);
+  color: var(--ink-2);
+  text-decoration: none;
+  font-size: 11.5px;
+}
+.qalam-sharh-chip:hover {
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+.qalam-card-foot {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  justify-content: flex-end;
+}
+.qalam-pdf-note {
+  margin-top: 22px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 13px;
+}
+.qalam-pdf-note summary {
+  cursor: pointer;
+  font-weight: 560;
+  color: var(--ink-2);
+}
+.qalam-pdf-note ul {
+  margin: 8px 0 2px 18px;
+  padding: 0;
+  color: var(--ink-2);
+  line-height: 1.65;
+}
+.qalam-loading {
+  text-align: center;
+  padding: 56px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.qalam-loading .big-ar {
+  font-family: var(--ar);
+  font-size: 36px;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+.qalam-chap-bar {
+  max-width: 780px;
+  margin: 0 auto 10px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--ink);
+  font-family: var(--ar);
+  font-size: 18px;
+  line-height: 1.6;
+}
+.ig-note {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--ink-2);
+  background: var(--panel);
+  border-left: 2.5px solid var(--accent);
+  padding: 5px 9px;
+  border-radius: 0 6px 6px 0;
+}
+.ig-flag-btn {
+  color: var(--muted) !important;
+}
+.ig-flag-btn:hover {
+  color: var(--danger) !important;
+}
+@media (max-width: 600px) {
+  .qalam-grid {
+    grid-template-columns: 1fr;
+  }
+  .qalam-ar-title {
+    font-size: 20px;
+  }
+}

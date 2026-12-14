@@ -11,12 +11,20 @@ import {
 } from './engine.js';
 
 import {
-  MODEL_PRESETS, sessionStats,
+  MODEL_PRESETS, HARNESS_VERSION, sessionStats,
   getApiKey, setApiKey, clearApiKey, hasApiKey,
   getKeyStorageMode, setKeyStorageMode,
   getAiPrefs, saveAiPrefs, clearAnalysisCache,
   testApiKey, analyzeWordWithClaude, compressImageToJpeg, scanImageWithClaude,
+  flagAnalysis,
 } from './claude-harness.js';
+
+import {
+  DISCIPLINE_PROFILES, QALAM_BOOKS, PDF_ONLY_QALAM_TITLES,
+  getQalamBookMeta, getDisciplineProfile, chapterHeadingForPage,
+  isBookDownloaded, loadQalamBook, getAllQalamProgress,
+  getQalamProgress, saveQalamProgress, listRecentQalam,
+} from './qalam-books.js';
 
 import {
   listBooks, importPdfFile, deleteBook, updateBookProgress,
@@ -225,6 +233,12 @@ function renderSettingsModal() {
   const autoTog = $('#auto-analyze-toggle');
   if (autoTog) autoTog.checked = prefs.autoAnalyze;
 
+  const sharedTog = $('#shared-cache-toggle');
+  if (sharedTog) sharedTog.checked = prefs.useSharedCache !== false;
+
+  const verBadge = $('#harness-ver-badge');
+  if (verBadge) verBadge.textContent = `OCR Haiku 5.5 · ${HARNESS_VERSION}`;
+
   const usageEl = $('#usage-strip');
   if (usageEl) {
     const costStr = sessionStats.estCostUsd < 0.0001 && sessionStats.taps + sessionStats.scans === 0
@@ -398,6 +412,7 @@ function buildModel(q, res) {
   m.retry = o.retry || null;
 
   m.parses = uniqParses(o.parses || []).slice(0, 3).map(a => ({
+    tag: a.stem[1] || '',
     segments: [
       a.pre[0] && { role: 'prefix', ar: a.pre[0], gloss: a.pre[2] || 'prefix' },
       { role: 'stem', ar: a.stem[0], gloss: (a.stem[2] || '').split(';')[0] },
@@ -469,6 +484,7 @@ function pushHistory(q) {
 }
 
 function currentActivePageText() {
+  if (curQalam?.pageText) return curQalam.pageText;
   if (curText?.body) return curText.body;
   if (curBook?.pageText) return curBook.pageText;
   return cur?.ctx?.surrounding || cur?.ctx?.sentence || '';
@@ -476,7 +492,9 @@ function currentActivePageText() {
 
 async function runClaudeAnalysis({ presetOverride = null, force = false } = {}) {
   if (!cur?.ctx?.sentence) return;
-  if (!hasApiKey()) {
+  const prefs = getAiPrefs();
+  const canTrySharedOnly = !force && !!cur.ctx.bookContext && prefs.useSharedCache !== false;
+  if (!hasApiKey() && !canTrySharedOnly) {
     openSettingsModal();
     toast('Add your Anthropic API key (stored only on this device)');
     return;
@@ -488,7 +506,12 @@ async function runClaudeAnalysis({ presetOverride = null, force = false } = {}) 
   const snapCur = cur;
 
   trayCollapsed = false;
-  cur.analysis = { pending: true, label: presetOverride ? MODEL_PRESETS[presetOverride]?.short : MODEL_PRESETS[getAiPrefs().preset]?.short };
+  cur.analysis = {
+    pending: true,
+    label: !hasApiKey() && canTrySharedOnly
+      ? 'shared cache'
+      : (presetOverride ? MODEL_PRESETS[presetOverride]?.short : MODEL_PRESETS[prefs.preset]?.short),
+  };
   renderGrammarTray();
   renderInspector();
 
@@ -501,6 +524,7 @@ async function runClaudeAnalysis({ presetOverride = null, force = false } = {}) 
       pageText: currentActivePageText(),
       model: snapCur.model,
       loaders: { loadLaneEntries, arShard },
+      bookContext: snapCur.ctx.bookContext || null,
       presetOverride,
       force,
       signal: ctrl.signal,
@@ -531,7 +555,11 @@ async function runClaudeAnalysis({ presetOverride = null, force = false } = {}) 
     }
   } catch (err) {
     if (err?.name === 'AbortError' || targetSeq !== lookSeq || !cur) return;
-    cur.analysis = { error: err?.message === 'NO_KEY' ? 'No API key set.' : (err?.message || String(err)) };
+    if (err?.message === 'NO_KEY' && canTrySharedOnly) {
+      cur.analysis = null;
+    } else {
+      cur.analysis = { error: err?.message === 'NO_KEY' ? 'No API key set.' : (err?.message || String(err)) };
+    }
     renderGrammarTray();
     renderInspector();
   } finally {
@@ -563,8 +591,9 @@ async function lookup(q, ctx = {}, opts = {}) {
   renderGrammarTray();
   if (route().name === 'entry' && route().arg === q) renderEntry(q);
 
-  // Trigger Claude Grammar-in-Context automatically when tapping a word in a passage/book
-  if (!opts.quiet && ctx?.sentence && hasApiKey() && getAiPrefs().autoAnalyze) {
+  // Trigger Claude Grammar-in-Context (or shared Qalam cache) when tapping a word in a passage/book
+  const prefs = getAiPrefs();
+  if (!opts.quiet && ctx?.sentence && prefs.autoAnalyze && (hasApiKey() || (ctx.bookContext && prefs.useSharedCache !== false))) {
     runClaudeAnalysis({ force: false });
   }
 }
@@ -578,18 +607,6 @@ function inlineGrammarCardHtml() {
   const a = cur?.analysis;
   const word = ctx.word || cur?.q || '';
   const keyOk = hasApiKey();
-
-  if (!keyOk) {
-    return `<div class="insp-grammar">
-      <div class="ig-head">
-        <span class="ig-kicker">Grammar in Context</span>
-        <div class="ig-actions">
-          <button type="button" class="btn sm primary" data-act="open-settings">Set API Key</button>
-        </div>
-      </div>
-      <p class="muted" style="margin:0;font-size:12.5px">Paste your Anthropic API key (stored on this device only) for instant classical Arabic iʿrāb &amp; contextual meaning.</p>
-    </div>`;
-  }
 
   if (a?.pending) {
     return `<div class="insp-grammar">
@@ -616,8 +633,8 @@ function inlineGrammarCardHtml() {
   if (a && typeof a === 'object') {
     const metaBits = [
       a.presetLabel || 'Claude',
-      a.localCacheHit ? 'cached' : (a.wallSec ? `${a.wallSec.toFixed(1)}s` : ''),
-      a.cachedPrompt ? '⚡ prompt cache' : '',
+      a.sharedCacheHit ? '⚡ shared cache' : (a.localCacheHit ? 'cached' : (a.wallSec ? `${a.wallSec.toFixed(1)}s` : '')),
+      !a.sharedCacheHit && a.cachedPrompt ? '⚡ prompt cache' : '',
     ].filter(Boolean).join(' · ');
     const isSonnet = /sonnet/i.test(a.modelId || '');
     const mods = (a.actingOnIt || []).map(g => `<div class="ig-chip">
@@ -638,6 +655,7 @@ function inlineGrammarCardHtml() {
         <div class="ig-actions">
           ${!isSonnet ? `<button type="button" class="btn sm" data-act="analyze-sonnet" title="Re-analyze this word with Claude Sonnet">Deep</button>` : ''}
           <button type="button" class="btn sm ghost" data-act="analyze">Re-run</button>
+          <button type="button" class="btn sm ghost ig-flag-btn" data-act="flag-analysis" title="Flag this parse or translation as inaccurate">Flag</button>
         </div>
       </div>
       <div class="ig-word-row">
@@ -650,8 +668,21 @@ function inlineGrammarCardHtml() {
         ${a.clauseTranslation ? `<p class="ig-trans">“${esc(a.clauseTranslation)}”</p>` : ''}
       </div>` : ''}
       ${a.syntaxRole ? `<p class="ig-role"><strong>Iʿrāb:</strong> ${esc(a.syntaxRole)}</p>` : ''}
+      ${a.contextNote ? `<p class="ig-note"><strong>Why this meaning:</strong> ${esc(a.contextNote)}</p>` : ''}
       ${(mods || args) ? `<div class="ig-chips">${mods}${args}</div>` : ''}
       ${a.ambiguityNote ? `<p class="ig-warn">⚠ ${esc(a.ambiguityNote)}</p>` : ''}
+    </div>`;
+  }
+
+  if (!keyOk) {
+    return `<div class="insp-grammar">
+      <div class="ig-head">
+        <span class="ig-kicker">Grammar in Context</span>
+        <div class="ig-actions">
+          <button type="button" class="btn sm primary" data-act="open-settings">Set API Key</button>
+        </div>
+      </div>
+      <p class="muted" style="margin:0;font-size:12.5px">Paste your Anthropic API key (stored on this device only) for instant classical Arabic iʿrāb &amp; contextual meaning${cur?.ctx?.bookContext ? ' when not already in the shared cache' : ''}.</p>
     </div>`;
   }
 
@@ -668,7 +699,8 @@ function inlineGrammarCardHtml() {
 
 function renderGrammarTray() {
   if (!grammarTray) return;
-  const inReader = route().name === 'text' || route().name === 'book';
+  const r = route();
+  const inReader = r.name === 'text' || r.name === 'book' || (r.name === 'qalam' && !!r.arg);
   const ctx = cur?.ctx || {};
   if (!inReader || !ctx.sentence || isPhoneLayout()) {
     grammarTray.hidden = true;
@@ -699,7 +731,8 @@ function renderGrammarTray() {
   if (a && typeof a === 'object') {
     const posLine = [a.partOfSpeech && esc(a.partOfSpeech), a.arabicTag && `<span class="ar" style="font-size:15px">${esc(a.arabicTag)}</span>`].filter(Boolean).join(' · ');
     const isSonnet = /sonnet/i.test(a.modelId || '');
-    const badge = `<span class="pill ${a.cachedPrompt || a.localCacheHit ? 'good' : 'accent'}" style="height:20px">${esc(a.presetLabel || 'Claude')}${a.wallSec ? ` · ${a.wallSec.toFixed(1)}s` : ''}${a.localCacheHit ? ' · cached' : ''}</span>`;
+    const hitBadge = a.sharedCacheHit ? ' · ⚡ shared' : (a.cachedPrompt || a.localCacheHit ? ' · cached' : '');
+    const badge = `<span class="pill ${a.sharedCacheHit || a.cachedPrompt || a.localCacheHit ? 'good' : 'accent'}" style="height:20px">${esc(a.presetLabel || 'Claude')}${a.wallSec && !a.sharedCacheHit ? ` · ${a.wallSec.toFixed(1)}s` : ''}${hitBadge}</span>`;
     const mods = (a.actingOnIt || []).map(g => `<div class="gt-item">${g.particle ? `<span class="gt-ar" lang="ar">${esc(g.particle)}</span>` : ''}<span class="gt-rel">${esc(g.role || '')}</span><span class="gt-eff">${esc(g.effect || '')}</span></div>`).join('');
     const args = (a.arguments || []).map(g => `<div class="gt-item"><span class="gt-rel">${esc(g.relation || '')}</span><span class="gt-ar" lang="ar">${esc(g.arabic || '')}</span>${g.note ? `<span class="gt-eff">${esc(g.note)}</span>` : ''}</div>`).join('');
 
@@ -712,6 +745,7 @@ function renderGrammarTray() {
         <div class="gt-bar-right">
           ${!isSonnet ? `<button type="button" class="btn sm" data-act="analyze-sonnet" title="Upgrade with Claude Sonnet">Deep (Sonnet)</button>` : ''}
           <button type="button" class="btn ghost sm" data-act="analyze">Re-run</button>
+          <button type="button" class="btn ghost sm ig-flag-btn" data-act="flag-analysis" title="Flag inaccurate parse or meaning">Flag</button>
           <span class="muted" style="font-size:13px">${chev}</span>
         </div>
       </div>
@@ -726,7 +760,7 @@ function renderGrammarTray() {
             ${mods ? `<div><p class="gt-sec-lbl">Acting on it · العوامل</p><div class="gt-chips">${mods}</div></div>` : ''}
           </div>
           <div class="gt-col">
-            <div><p class="gt-sec-lbl">Iʿrāb &amp; role · الإعراب</p>${a.syntaxRole ? `<p class="gt-role">${esc(a.syntaxRole)}</p>` : ''}${args ? `<div class="gt-chips">${args}</div>` : ''}</div>
+            <div><p class="gt-sec-lbl">Iʿrāb &amp; role · الإعراب</p>${a.syntaxRole ? `<p class="gt-role">${esc(a.syntaxRole)}</p>` : ''}${a.contextNote ? `<p class="ig-note" style="margin:4px 0 0">${esc(a.contextNote)}</p>` : ''}${args ? `<div class="gt-chips">${args}</div>` : ''}</div>
           </div>
         </div>
         ${a.ambiguityNote ? `<p class="gt-note">⚠ ${esc(a.ambiguityNote)}</p>` : ''}
@@ -907,6 +941,10 @@ let tokens = [];
 let selIndex = -1;
 let curText = null;
 let curBook = null;
+let curQalam = null; // { meta, data, page, pageText, tocOpen }
+let qalamRenderToken = 0;
+let qalamCatFilter = 'all';
+let qalamQuery = '';
 
 const AR_WORD_RE = /[\u0621-\u064A\u0671\u067E\u0686\u0698\u06AF\u064B-\u065F\u0670\u0640]+/g;
 
@@ -1006,13 +1044,26 @@ function selectToken(i, { scroll = false } = {}) {
     const ls = $('#looked-stat'); if (ls) ls.textContent = `${curText.looked.length} looked up`;
   }
   openInspector();
+  const bookContext = curQalam ? {
+    bookId: curQalam.meta.id,
+    titleAr: curQalam.meta.titleAr,
+    titleEn: curQalam.meta.titleEn,
+    author: curQalam.meta.author,
+    discipline: curQalam.meta.discipline,
+    chapterHeading: chapterHeadingForPage(curQalam.data, curQalam.page),
+    page: curQalam.page,
+    tokenIdx: i,
+  } : null;
   lookup(tk.w, {
     word: tk.w,
     sentence: tk.sentence,
     surrounding: tk.surrounding,
     occurrence: tk.occurrence || 1,
-    textId: curText ? curText.id : (curBook ? `book:${curBook.book.id}:${curBook.page}` : undefined),
+    textId: curQalam
+      ? `qalam:${curQalam.meta.id}:${curQalam.page}`
+      : (curText ? curText.id : (curBook ? `book:${curBook.book.id}:${curBook.page}` : undefined)),
     index: i,
+    bookContext,
   });
 }
 
@@ -1046,7 +1097,8 @@ function renderTextList() {
 
 function render() {
   const r = route();
-  const reading = r.name === 'text' || r.name === 'book';
+  const reading = r.name === 'text' || r.name === 'book' || (r.name === 'qalam' && !!r.arg);
+  if (r.name !== 'qalam' || !r.arg) curQalam = null;
   desk.classList.toggle('reading', reading);
   if (!reading) closeInspector();
   $$('.nav-item, .tab-item').forEach(el => {
@@ -1058,6 +1110,7 @@ function render() {
   renderAiStatusChrome();
 
   if (r.name === 'desk') renderDesk();
+  else if (r.name === 'qalam') { if (r.arg) renderQalamReader(r.arg); else renderQalamLibrary(); }
   else if (r.name === 'scan') renderScanView();
   else if (r.name === 'new') renderComposer();
   else if (r.name === 'texts') renderTexts();
@@ -1075,13 +1128,17 @@ function render() {
 
 // ---------- Views: Desk ----------
 function renderDesk() {
-  curText = null; curBook = null;
-  setBar('Desk', 'Device-only · Claude Preview', `<button type="button" class="btn primary sm" data-act="go-scan">${ICON.camera}<span class="lbl">Scan Page</span></button>`);
+  curText = null; curBook = null; curQalam = null;
+  setBar('Desk', 'Qalam Cloud · Claude BYOK', `<button type="button" class="btn primary sm" data-act="go-scan">${ICON.camera}<span class="lbl">Scan Page</span></button>`);
   const due = db.cards.filter(isDue).length;
   const recent = [...db.texts].sort((a, b) => (b.opened || b.created) - (a.opened || a.created));
   const last = recent[0];
   const keyOk = hasApiKey();
   const preset = MODEL_PRESETS[getAiPrefs().preset] || MODEL_PRESETS.haiku_fast;
+  const recentQ = listRecentQalam(3);
+  const deskQalam = recentQ.length
+    ? recentQ.map(r => ({ meta: getQalamBookMeta(r.bookId), prog: r })).filter(x => x.meta)
+    : QALAM_BOOKS.filter(b => b.featured && b.source !== 'external').slice(0, 4).map(meta => ({ meta, prog: getQalamProgress(meta.id) }));
 
   view.innerHTML = `<div class="wrap">
     <div class="desk-hero">
@@ -1095,14 +1152,18 @@ function renderDesk() {
     </div>
 
     ${!keyOk ? `<div class="note-bar" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-      <span><strong>Claude AI ready:</strong> Paste your Anthropic API key (stored only on this device) for 3s page OCR &amp; classical Arabic grammar.</span>
+      <span><strong>Claude AI ready:</strong> Paste your Anthropic API key (stored only on this device) for classical Arabic grammar &amp; page OCR. Shared Qalam cache hits load free at $0.</span>
       <button type="button" class="btn sm primary" data-act="open-settings">Set API Key</button>
     </div>` : ''}
 
     <div class="tiles">
-      <button type="button" class="tile accent" data-go="#/scan">
+      <button type="button" class="tile accent" data-go="#/qalam">
+        <div class="num">${QALAM_BOOKS.length}</div>
+        <div class="lbl">Qalam Curriculum · classical fiqh, tafsīr, naḥw &amp; uṣūl</div>
+      </button>
+      <button type="button" class="tile" data-go="#/scan">
         <div class="num" style="display:flex;align-items:center;gap:8px">${ICON.camera}<span>Scan</span></div>
-        <div class="lbl">Camera, photo, or screenshot → clickable Arabic (Haiku 5.5 · ~3s)</div>
+        <div class="lbl">Camera, photo, or screenshot → clickable Arabic</div>
       </button>
       <button type="button" class="tile" data-go="#/books">
         <div class="num">${pdfBooks.length}</div>
@@ -1119,6 +1180,18 @@ function renderDesk() {
     </div>
 
     <div class="desk-texts">
+      <div class="side-label" style="padding-left:0;margin-bottom:6px"><span>Qalam Curriculum</span><a href="#/qalam" style="font-size:12px;text-transform:none">Browse all ${QALAM_BOOKS.length} →</a></div>
+      <div class="tx-list">${deskQalam.map(({ meta, prog }) => {
+        const disc = getDisciplineProfile(meta.discipline);
+        const target = `#/qalam/${encodeURIComponent(meta.id)}${prog ? `/${prog.page}` : ''}`;
+        return `<a class="dt-row" href="${target}">
+          <span class="dt-title" lang="ar">${esc(meta.titleAr)}</span>
+          <span class="dt-meta">${esc(disc.label)}${prog ? ` · p. ${prog.page}/${prog.pageCount}` : ` · ${esc(meta.titleEn)}`}</span>
+        </a>`;
+      }).join('')}</div>
+    </div>
+
+    <div class="desk-texts">
       <div class="side-label" style="padding-left:0;margin-bottom:6px"><span>Recent texts</span><a href="#/new" style="font-size:12px;text-transform:none">+ Paste text</a></div>
       <div class="tx-list">${recent.slice(0, 5).map(t => `<a class="dt-row" href="#/text/${encodeURIComponent(t.id)}">
         <span class="dt-title"${isAr(t.title) ? ' lang="ar"' : ''}>${esc(t.title)}</span>
@@ -1130,9 +1203,247 @@ function renderDesk() {
       <div class="chips">${db.history.slice(0, 12).map(h => `<button type="button" class="chip" data-q="${esc(h.q)}"><span class="ar" lang="ar">${esc(h.q)}</span></button>`).join('')}</div>` : ''}
 
     <p class="muted" style="font-size:12px;margin-top:26px">
-      Active grammar model: <strong>${esc(preset.label)}</strong> · All vocabulary, texts, PDFs, and your API key stay strictly on this device.
+      Active grammar model: <strong>${esc(preset.label)}</strong> (${esc(HARNESS_VERSION)}) · Vocabulary, texts, PDFs, and your API key stay strictly on this device.
     </p>
   </div>`;
+}
+
+// ---------- Views: Qalam Curriculum Library & Reader ----------
+async function renderQalamLibrary() {
+  curText = null; curBook = null; curQalam = null;
+  setBar('Qalam Curriculum', `${QALAM_BOOKS.length} Classical Texts`);
+  const progressMap = getAllQalamProgress();
+  const discList = Object.values(DISCIPLINE_PROFILES);
+
+  const qLower = qalamQuery.trim().toLowerCase();
+  const qNorm = norm(qalamQuery.trim());
+  const filtered = QALAM_BOOKS.filter(b => {
+    if (qalamCatFilter !== 'all' && b.discipline !== qalamCatFilter) return false;
+    if (!qLower) return true;
+    return b.titleEn.toLowerCase().includes(qLower)
+      || b.author.toLowerCase().includes(qLower)
+      || norm(b.titleAr).includes(qNorm)
+      || b.id.includes(qLower);
+  });
+
+  const catsHtml = `<button type="button" class="qalam-cat-btn" data-act="qalam-cat" data-cat="all" aria-pressed="${qalamCatFilter === 'all'}">All (${QALAM_BOOKS.length})</button>` +
+    discList.map(d => {
+      const cnt = QALAM_BOOKS.filter(b => b.discipline === d.id).length;
+      return `<button type="button" class="qalam-cat-btn" data-act="qalam-cat" data-cat="${esc(d.id)}" aria-pressed="${qalamCatFilter === d.id}">${esc(d.label)} (${cnt})</button>`;
+    }).join('');
+
+  const cardsHtml = filtered.map(b => {
+    const disc = getDisciplineProfile(b.discipline);
+    const prog = progressMap[b.id];
+    const pct = prog ? Math.max(2, Math.min(100, Math.round((prog.page / Math.max(1, prog.pageCount)) * 100))) : 0;
+    const isExt = b.source === 'external';
+    const sharhLinks = (b.sharhIds || [])
+      .map(sid => getQalamBookMeta(sid))
+      .filter(Boolean)
+      .map(sb => `<a class="qalam-sharh-chip" href="#/qalam/${encodeURIComponent(sb.id)}" title="Open companion text: ${esc(sb.titleEn)}">${esc(sb.titleEn)}</a>`)
+      .join('');
+    const cardAttrs = isExt
+      ? `data-ext-url="${esc(b.externalUrl)}"`
+      : `data-go="#/qalam/${encodeURIComponent(b.id)}${prog ? `/${prog.page}` : ''}"`;
+    return `<article class="qalam-card${b.featured ? ' featured' : ''}" ${cardAttrs} tabindex="0" data-qalam-id="${esc(b.id)}">
+      <div class="qalam-card-top">
+        <span class="qalam-disc-badge">${esc(disc.label)} · <span lang="ar">${esc(disc.ar)}</span></span>
+        <span class="qalam-src-badge" data-dl-badge="${esc(b.id)}">${isExt ? 'External ↗' : esc(b.source)}</span>
+      </div>
+      <h3 class="qalam-ar-title" lang="ar" dir="rtl">${esc(b.titleAr)}</h3>
+      <div class="qalam-en-title">${esc(b.titleEn)}</div>
+      <div class="qalam-author">${esc(b.author)}</div>
+      ${prog ? `<div class="qalam-prog-row"><span>Page ${prog.page} of ${prog.pageCount}</span><span class="book-prog" style="flex:1"><i style="width:${pct}%"></i></span></div>` : ''}
+      ${sharhLinks ? `<div class="qalam-sharh-row"><span class="muted">Companion:</span>${sharhLinks}</div>` : ''}
+      <div class="qalam-card-foot">
+        ${isExt
+          ? `<a class="btn sm" href="${esc(b.externalUrl)}" target="_blank" rel="noopener noreferrer">Open on Ketabonline ↗</a>`
+          : `<a class="btn sm primary" href="#/qalam/${encodeURIComponent(b.id)}${prog ? `/${prog.page}` : ''}">${prog ? `Continue (p. ${prog.page})` : 'Open Text'}</a>`}
+      </div>
+    </article>`;
+  }).join('');
+
+  view.innerHTML = `<div class="wrap">
+    <div class="qalam-head-bar">
+      <input type="search" id="qalam-search" class="field" placeholder="Filter Qalam books (title, Arabic, author)…" value="${esc(qalamQuery)}" autocomplete="off">
+      <span class="muted" style="font-size:12.5px">Books download once &amp; cache offline on this device.</span>
+    </div>
+    <div class="qalam-cats">${catsHtml}</div>
+    ${filtered.length ? `<div class="qalam-grid">${cardsHtml}</div>` : `<div class="empty">No matching Qalam books. Clear the filter or search to see all ${QALAM_BOOKS.length} texts.</div>`}
+    <details class="qalam-pdf-note">
+      <summary>PDF-only &amp; Urdu-print texts (${PDF_ONLY_QALAM_TITLES.length} titles · import via Books PDF)</summary>
+      <p class="muted" style="margin:6px 0 8px;font-size:12.5px">These curriculum editions are print PDFs without an open text transcript yet. Import your PDF in <a href="#/books">Books (PDF)</a> and scan pages on demand:</p>
+      <ul>${PDF_ONLY_QALAM_TITLES.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+    </details>
+  </div>`;
+
+  const sInp = $('#qalam-search');
+  if (sInp) {
+    sInp.oninput = () => {
+      qalamQuery = sInp.value;
+      const pos = sInp.selectionStart;
+      renderQalamLibrary();
+      const again = $('#qalam-search');
+      if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch {} }
+    };
+  }
+  $$('.qalam-card[data-ext-url]', view).forEach(el => {
+    el.addEventListener('click', e => {
+      if (e.target.closest('a')) return;
+      window.open(el.dataset.extUrl, '_blank', 'noopener,noreferrer');
+    });
+  });
+  filtered.forEach(b => {
+    if (b.source === 'external') return;
+    isBookDownloaded(b.id).then(dl => {
+      if (!dl) return;
+      const badge = view.querySelector(`[data-dl-badge="${CSS.escape(b.id)}"]`);
+      if (badge) { badge.textContent = 'Offline ✓'; badge.classList.add('dl'); }
+    }).catch(() => {});
+  });
+}
+
+async function renderQalamReader(arg) {
+  const myTok = ++qalamRenderToken;
+  curText = null; curBook = null;
+  const parts = String(arg || '').split('/');
+  const bookId = parts[0];
+  const reqPage = parseInt(parts[1] || '0', 10);
+  const meta = getQalamBookMeta(bookId);
+  if (!meta) return go('#/qalam');
+
+  if (meta.source === 'external') {
+    setBar(esc(meta.titleAr), esc(meta.titleEn), `<button type="button" class="btn ghost sm" data-go="#/qalam">${ICON.back}<span class="lbl">Qalam</span></button>`, true);
+    view.innerHTML = `<div class="wrap"><div class="books-empty">
+      <div class="big-ar" lang="ar">${esc(meta.titleAr)}</div>
+      <h2>${esc(meta.titleEn)}</h2>
+      <p class="muted">${esc(meta.author)} · This edition is hosted externally on Ketabonline.</p>
+      <div style="margin-top:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+        <a class="btn primary" href="${esc(meta.externalUrl)}" target="_blank" rel="noopener noreferrer">Read on Ketabonline ↗</a>
+        <a class="btn" href="#/qalam">Back to Qalam Library</a>
+      </div>
+    </div></div>`;
+    return;
+  }
+
+  const prevSame = curQalam && curQalam.meta.id === meta.id;
+  setBar(
+    esc(meta.titleAr),
+    esc(meta.titleEn),
+    `<button type="button" class="btn ghost sm" data-go="#/qalam">${ICON.back}<span class="lbl">Qalam</span></button>`,
+    true
+  );
+
+  let bookData = prevSame ? curQalam.data : null;
+  if (!bookData) {
+    view.innerHTML = `<div class="wrap"><div class="qalam-loading">
+      <div class="big-ar" lang="ar">${esc(meta.titleAr)}</div>
+      <h3>${esc(meta.titleEn)}</h3>
+      <p class="muted" id="qalam-load-msg">Loading ${esc(meta.titleEn)}…</p>
+    </div></div>`;
+    try {
+      bookData = await loadQalamBook(meta.id, msg => {
+        if (myTok !== qalamRenderToken) return;
+        const mEl = $('#qalam-load-msg');
+        if (mEl) mEl.textContent = msg;
+      });
+    } catch (err) {
+      if (myTok !== qalamRenderToken) return;
+      view.innerHTML = `<div class="wrap"><div class="books-empty">
+        <h3>Couldn’t load ${esc(meta.titleEn)}</h3>
+        <p class="muted">${esc(err?.message || err)}</p>
+        <div style="margin-top:14px;display:flex;gap:8px;justify-content:center">
+          <button type="button" class="btn primary" onclick="location.reload()">Retry</button>
+          <a class="btn" href="#/qalam">Back to Qalam</a>
+        </div>
+      </div></div>`;
+      return;
+    }
+  }
+  if (myTok !== qalamRenderToken) return;
+
+  const saved = getQalamProgress(meta.id);
+  const page = Math.max(1, Math.min(bookData.pageCount, reqPage || saved?.page || 1));
+  const pageObj = bookData.pages[page - 1] || { idx: page, vol: 1, printPage: page, text: '' };
+  const pageText = pageObj.text || '';
+  const chapter = chapterHeadingForPage(bookData, page);
+
+  curQalam = {
+    meta,
+    data: bookData,
+    page,
+    pageText,
+    tocOpen: prevSame ? curQalam.tocOpen : false,
+  };
+  saveQalamProgress(meta.id, page, bookData.pageCount);
+  view.scrollTop = 0;
+
+  const disc = getDisciplineProfile(meta.discipline);
+  const volTag = (pageObj.vol && bookData.volumes > 1) ? `Vol. ${pageObj.vol} · p. ${pageObj.printPage}` : `Page ${page} of ${bookData.pageCount}`;
+  setBar(
+    esc(meta.titleAr),
+    `${esc(disc.label)} · ${volTag}`,
+    `<button type="button" class="btn ghost sm" data-go="#/qalam">${ICON.back}<span class="lbl">Qalam</span></button>`,
+    true
+  );
+
+  const sharhBar = (meta.sharhIds || []).map(sid => getQalamBookMeta(sid)).filter(Boolean);
+  const toc = bookData.toc || [];
+  const { html, toks } = tokenize(pageText || '(Blank page in edition)');
+  tokens = toks;
+  selIndex = -1;
+
+  const topNav = `<div class="book-nav-bar">
+    <div class="book-pager-grp">
+      <button type="button" class="btn sm book-nav-btn" data-act="qalam-prev" ${page <= 1 ? 'disabled' : ''}>‹ Prev</button>
+      <label class="book-page-jump">
+        <input type="number" inputmode="numeric" id="qalam-page-input" class="pdf-page-inp" min="1" max="${bookData.pageCount}" value="${page}" aria-label="Page number">
+        <span class="muted">/ ${bookData.pageCount}</span>
+      </label>
+      <button type="button" class="btn sm book-nav-btn" data-act="qalam-next" ${page >= bookData.pageCount ? 'disabled' : ''}>Next ›</button>
+    </div>
+    <div class="book-tools-grp">
+      ${toc.length ? `<button type="button" class="btn sm ghost" data-act="toggle-qalam-toc">${curQalam.tocOpen ? '✕ Contents' : 'Contents'}</button>` : ''}
+      ${sharhBar.map(sb => `<a class="btn sm ghost" href="#/qalam/${encodeURIComponent(sb.id)}" title="Open companion: ${esc(sb.titleEn)}">${esc(sb.titleEn)}</a>`).join('')}
+    </div>
+  </div>
+  ${curQalam.tocOpen && toc.length ? `<div class="book-toc-panel">
+    <ul class="pdf-toc-list">${toc.map(it => `<li style="--d:${Math.min(3, it.depth || 0)}"><a href="#/qalam/${encodeURIComponent(meta.id)}/${it.page}"${it.page === page ? ' aria-current="page"' : ''}${isAr(it.title) ? ' lang="ar" dir="rtl"' : ''}><span class="toc-t">${esc(it.title)}</span><span class="toc-p">${it.page}</span></a></li>`).join('')}</ul>
+  </div>` : ''}`;
+
+  const footNav = `<div class="book-foot-pager">
+    <button type="button" class="btn" data-act="qalam-prev" ${page <= 1 ? 'disabled' : ''}>‹ Previous Page</button>
+    <span class="muted" style="font-size:12.5px">${page} / ${bookData.pageCount}</span>
+    <button type="button" class="btn primary" data-act="qalam-next" ${page >= bookData.pageCount ? 'disabled' : ''}>Next Page ›</button>
+  </div>`;
+
+  view.innerHTML = `${topNav}<div class="reader-wrap book-reader-wrap">
+    ${chapter ? `<div class="qalam-chap-bar" lang="ar" dir="rtl">${esc(chapter)}</div>` : ''}
+    <article class="page">
+      <div class="page-meta">
+        <span>${esc(meta.titleEn)} · ${esc(volTag)}</span>
+        <span>${plural(toks.length, 'word')}</span>
+      </div>
+      <div class="passage" lang="ar" dir="rtl">${html}</div>
+    </article>
+    ${footNav}
+  </div>`;
+
+  const pageInp = $('#qalam-page-input');
+  if (pageInp) {
+    pageInp.onchange = () => {
+      const target = Math.max(1, Math.min(bookData.pageCount, parseInt(pageInp.value || '1', 10) || 1));
+      if (target !== page) go(`#/qalam/${encodeURIComponent(meta.id)}/${target}`);
+    };
+    pageInp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); pageInp.blur(); pageInp.onchange(); } };
+  }
+
+  $$('.passage .w', view).forEach(el => {
+    const tk = tokens[+el.dataset.i];
+    if (!tk) return;
+    tk.el = el;
+    if (isKnown(tk.w)) el.classList.add('known');
+  });
 }
 
 // ---------- Views: Scan Page (Camera / Photo / PDF / Paste) ----------
@@ -1819,6 +2130,29 @@ document.addEventListener('click', e => {
     go(`#/book/${encodeURIComponent(curBook.book.id)}/${curBook.page - 1}`);
   } else if (act === 'pdf-next' && curBook && curBook.page < curBook.book.pageCount) {
     go(`#/book/${encodeURIComponent(curBook.book.id)}/${curBook.page + 1}`);
+  } else if (act === 'qalam-prev' && curQalam && curQalam.page > 1) {
+    go(`#/qalam/${encodeURIComponent(curQalam.meta.id)}/${curQalam.page - 1}`);
+  } else if (act === 'qalam-next' && curQalam && curQalam.page < curQalam.data.pageCount) {
+    go(`#/qalam/${encodeURIComponent(curQalam.meta.id)}/${curQalam.page + 1}`);
+  } else if (act === 'toggle-qalam-toc' && curQalam) {
+    curQalam.tocOpen = !curQalam.tocOpen;
+    renderQalamReader(`${curQalam.meta.id}/${curQalam.page}`);
+  } else if (act === 'qalam-cat') {
+    qalamCatFilter = a.dataset.cat || 'all';
+    renderQalamLibrary();
+  } else if (act === 'flag-analysis' && cur?.analysis && cur?.ctx) {
+    const note = window.prompt('What was inaccurate in this parse or meaning? (Optional note)', '');
+    if (note === null) return;
+    flagAnalysis({
+      bookId: cur.ctx.bookContext?.bookId || (curBook ? `pdf:${curBook.book.id}` : 'text'),
+      page: cur.ctx.bookContext?.page || curBook?.page || 1,
+      tokenIdx: cur.ctx.index ?? 0,
+      word: cur.ctx.word || cur.q,
+      sentence: cur.ctx.sentence || '',
+      preset: cur.analysis.presetId || getAiPrefs().preset,
+      analysis: cur.analysis,
+      note,
+    }).then(() => toast('Flagged for harness review — thank you!')).catch(() => toast('Flag saved locally (server unreachable)'));
   } else if (act === 'cycle-pdf-filter') {
     const i = PDF_FILTERS.findIndex(x => x.id === currentPdfFilter());
     db.settings.pdfFilter = PDF_FILTERS[(i + 1) % PDF_FILTERS.length].id;
@@ -1908,6 +2242,10 @@ $('#test-key-btn').onclick = async () => {
 $('#auto-analyze-toggle').onchange = e => {
   saveAiPrefs({ autoAnalyze: e.target.checked });
 };
+const sharedToggleEl = $('#shared-cache-toggle');
+if (sharedToggleEl) {
+  sharedToggleEl.onchange = e => { saveAiPrefs({ useSharedCache: e.target.checked }); };
+}
 $('#clear-ai-cache-btn').onclick = () => {
   clearAnalysisCache();
   toast('Cleared cached grammar analyses');
@@ -1956,7 +2294,7 @@ document.addEventListener('keydown', e => {
   }
   if (typing) return;
   const r = route().name;
-  if ((r === 'text' || r === 'book') && tokens.length && !e.metaKey && !e.ctrlKey && !e.altKey) {
+  if ((r === 'text' || r === 'book' || r === 'qalam') && tokens.length && !e.metaKey && !e.ctrlKey && !e.altKey) {
     if (e.key === 'ArrowLeft') { e.preventDefault(); selectToken(Math.min(tokens.length - 1, selIndex + 1), { scroll: true }); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); selectToken(Math.max(0, selIndex < 0 ? 0 : selIndex - 1), { scroll: true }); }
     else if (e.key.toLowerCase() === 's') { const tgt = primarySaveTarget(); if (tgt) { e.preventDefault(); saveAnswer(tgt); } }

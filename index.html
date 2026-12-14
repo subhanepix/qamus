@@ -91,6 +91,11 @@
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z"/></svg>
           <span>Desk</span>
         </a>
+        <a href="#/qalam" class="nav-item" data-route="qalam">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5h5a2 2 0 0 1 2 2v10a1.5 1.5 0 0 0-1.5-1.5h-5.5z"/><path d="M16.5 4.5h-5a2 2 0 0 0-2 2v10a1.5 1.5 0 0 1 1.5-1.5h5.5z"/></svg>
+          <span>Qalam</span>
+          <span class="count muted-count" id="qalam-count">37</span>
+        </a>
         <a href="#/scan" class="nav-item" data-route="scan">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M13 4h2a1 1 0 0 1 1 1v2M16 13v2a1 1 0 0 1-1 1h-2M7 16H5a1 1 0 0 1-1-1v-2"/><circle cx="10" cy="10" r="2.7"/></svg>
           <span>Scan Page</span>
@@ -177,6 +182,10 @@
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z"/></svg>
       <span>Desk</span>
     </a>
+    <a href="#/qalam" class="tab-item" data-route="qalam">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5h5a2 2 0 0 1 2 2v10a1.5 1.5 0 0 0-1.5-1.5h-5.5z"/><path d="M16.5 4.5h-5a2 2 0 0 0-2 2v10a1.5 1.5 0 0 1 1.5-1.5h5.5z"/></svg>
+      <span>Qalam</span>
+    </a>
     <a href="#/scan" class="tab-item" data-route="scan">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M13 4h2a1 1 0 0 1 1 1v2M16 13v2a1 1 0 0 1-1 1h-2M7 16H5a1 1 0 0 1-1-1v-2"/><circle cx="10" cy="10" r="2.7"/></svg>
       <span>Scan</span>
@@ -185,10 +194,6 @@
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 4.5A2 2 0 0 1 6.5 3H16v13.5H6.5a2 2 0 0 0-2 1.5z"/><path d="M4.5 16a2 2 0 0 1 2-1.5H16"/></svg>
       <span>Books</span>
     </a>
-    <button type="button" class="tab-item" data-act="palette">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
-      <span>Look up</span>
-    </button>
     <a href="#/vocab" class="tab-item" data-route="vocab">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 3h9a.5.5 0 0 1 .5.5v13.3a.3.3 0 0 1-.47.25L10 14l-4.53 3.05a.3.3 0 0 1-.47-.25V3.5a.5.5 0 0 1 .5-.5z"/></svg>
       <span>Vocab</span>
@@ -251,12 +256,16 @@
         <section class="cfg-card">
           <div class="cfg-head">
             <span class="cfg-title">Grammar Model</span>
-            <span class="muted" style="font-size:11.5px">OCR always uses Haiku 5.5</span>
+            <span class="muted" id="harness-ver-badge" style="font-size:11.5px">OCR always uses Haiku 5.5</span>
           </div>
           <div class="preset-list" id="preset-list"></div>
           <label class="toggle-row">
             <input type="checkbox" id="auto-analyze-toggle">
             <span>Auto-explain grammar when tapping a word</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="shared-cache-toggle">
+            <span>Use shared Qalam cache (instant $0 community hits)</span>
           </label>
           <div class="usage-strip" id="usage-strip"></div>
         </section>
