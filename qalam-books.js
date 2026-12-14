@@ -539,6 +539,8 @@ function findStructuralMetadata(rawJson) {
   return { info, volumes, toc };
 }
 
+export const PARSER_VERSION = 2;
+
 export function normalizeTurathBook(rawJson, meta) {
   const { info, volumes, toc } = findStructuralMetadata(rawJson);
   const rawPages = Array.isArray(rawJson?.pages) ? rawJson.pages : [];
@@ -560,6 +562,7 @@ export function normalizeTurathBook(rawJson, meta) {
     toc,
     pageCount: pages.length,
     pages,
+    parserVersion: PARSER_VERSION,
     cachedAt: Date.now(),
   };
 }
@@ -634,6 +637,7 @@ export function parseOpenITIBook(rawText, meta) {
     toc,
     pageCount: pages.length,
     pages,
+    parserVersion: PARSER_VERSION,
     cachedAt: Date.now(),
   };
 }
@@ -686,6 +690,7 @@ export function parseWikisourceBook(wikiText, meta) {
     toc,
     pageCount: pages.length,
     pages,
+    parserVersion: PARSER_VERSION,
     cachedAt: Date.now(),
   };
 }
@@ -752,7 +757,7 @@ async function idbPut(bookData) {
 export async function isBookDownloaded(bookId) {
   if (memBooks.has(bookId)) return true;
   const hit = await idbGet(bookId);
-  return Boolean(hit?.pages?.length);
+  return Boolean(hit?.pages?.length && hit.parserVersion === PARSER_VERSION);
 }
 
 export async function loadQalamBook(bookId, onStatus = () => {}) {
@@ -765,7 +770,7 @@ export async function loadQalamBook(bookId, onStatus = () => {}) {
   if (memBooks.has(bookId)) return memBooks.get(bookId);
 
   const cached = await idbGet(bookId);
-  if (cached?.pages?.length) {
+  if (cached?.pages?.length && cached.parserVersion === PARSER_VERSION) {
     memBooks.set(bookId, cached);
     return cached;
   }

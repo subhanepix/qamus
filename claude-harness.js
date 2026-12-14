@@ -12,7 +12,7 @@ const API_URL = 'https://api.anthropic.com/v1/messages';
 const MODELS_URL = 'https://api.anthropic.com/v1/models';
 const ANTHROPIC_VERSION = '2023-06-01';
 
-export const HARNESS_VERSION = 'qalam-v2.1';
+export const HARNESS_VERSION = 'qalam-v2.2';
 export const SHARED_CACHE_URL = 'https://qamus-sync.subhansajid360.workers.dev';
 
 const LS_KEY = 'qamus.mobile.anthropicKey.v1';
@@ -128,7 +128,7 @@ export function hasApiKey() {
 
 export function getAiPrefs() {
   const defaults = {
-    preset: 'haiku_fast',
+    preset: 'haiku_think',
     autoAnalyze: true,
     useSharedCache: true,
     sonnetModel: MODEL_PRESETS.sonnet_deep.model,
@@ -324,7 +324,7 @@ export function preservePrintedHarakat(modelVoc, sourceWord) {
     }
     return sl.base + marks;
   });
-  return merged.join('');
+  return merged.join('').replace(/\u064B([\u0627\u0649])\u064B/g, '\u064B$1');
 }
 
 function isGrammarOnlyNote(note) {
@@ -443,7 +443,7 @@ export function anchorAnalysis(raw, sourceWord, meta = {}) {
     const pText = String(m.particle || '').trim();
     const rText = String(m.role || '').trim();
     const eText = String(m.effect || '').trim();
-    if (/^(none|n\/a|not applicable|none applicable|-)$/i.test(rText) || /no governing|not a particle/i.test(`${rText} ${pText}`)) continue;
+    if (/^(none|n\/a|not applicable|none applicable|-)$/i.test(rText) || /no governing|not a particle|not governing|without affecting|does not govern|non-governing/i.test(`${rText} ${pText} ${eText}`)) continue;
     const pSkel = AR_SKELETON(pText.replace(/[\s()ـ.,،:]+/g, ''));
     // If particle is a standalone preposition that follows Target Word rather than precedes it, move it to syntaxArguments instead
     if (tIdx >= 0 && ['في', 'علي', 'عن', 'الي', 'من', 'ب', 'ل'].includes(pSkel)) {
@@ -458,6 +458,11 @@ export function anchorAnalysis(raw, sourceWord, meta = {}) {
       }
     }
     cleanMods.push(m);
+  }
+
+  // Guard 7: Five Verbs (الأفعال الخمسة) ending in ـانِ / ـونَ / ـينَ cannot be labeled مرفوع بالألف لأنه مثنى
+  if (/verb|فعل/i.test(`${posEn} ${posAr}`) && /بالألف لأنه مثنى|مرفوع بالألف/i.test(role)) {
+    role = 'Indicative present verb (فعل مضارع مرفوع بثبوت النون من الأفعال الخمسة)';
   }
 
   const rawIdx = typeof raw.parseIndex === 'number' && Number.isInteger(raw.parseIndex) ? raw.parseIndex : null;
@@ -500,7 +505,8 @@ STRICT RULES:
 2. CLAUSE BOUNDARY, TRANSLATION & SELF-CONSISTENCY:
    - \`clauseTranslation\`: ALWAYS crisp, natural **ENGLISH ONLY** (<=28 words) translating ONLY the single clause containing Target Word. NEVER output untranslated Arabic as \`clauseTranslation\`.
    - \`vocalizedClause\`: Fully vocalize EVERY word in that single clause with complete iʿrāb case/mood endings (no unvoweled nouns/pronoun suffixes). Ensure the Target Word's own ending inside \`vocalized\` matches \`vocalizedClause\` and \`syntaxRole\` identically!
-   - Keep \`posEnglish\` concise (<=30 chars, e.g. \`broken plural noun\`, \`active participle\`, \`passive present verb\`).
+   - Keep \`vocalizedClause\`'s wording VERBATIM to the clause words (never alter e.g. \`أوائل\` into \`أوَّلَ\`); only add harakat.
+   - Keep \`posEnglish\` concise (<=28 chars, e.g. \`broken plural noun\`, \`active participle\`, \`passive present verb\`) and \`posArabic\` concise (<=22 chars, e.g. \`فعل مضارع\`, \`اسم مصدر\`, \`اسم فاعل\`).
 3. FIELD DISCIPLINE:
    - \`contextualMeaning\`: <=12 words for Target Word ONLY, honoring any page footnote or technical sense (e.g. قضاء = making up a missed act; متعلّق = syntactically linked).
    - \`contextualNote\`: 1–2 crisp sentences ONLY if context, discipline, fixed phrase, or governing particle shifts the MEANING from the base gloss (state base sense + specialized sense here). Meaning only — NEVER discuss voice, tense, form, or iʿrāb here; otherwise null.
@@ -514,6 +520,9 @@ STRICT RULES:
    - Vocalize case endings on pronominally suffixed nouns clearly (e.g. تَوَاطُؤُهُمْ, not تَوَاطُؤهُم).
 5. CLASSICAL IʿRĀB GUARDRAILS:
    - Passive verb (\`مبني للمجهول\`, e.g. \`يُتَوَهَّمُ / يُقَدَّرُ / يُسَمَّى / يُكْتَبُ\`): promoted nominative subject = Deputy Subject (\`نائب فاعل مرفوع\`), NEVER \`فاعل\` or \`مفعول به\`.
+   - Five Verbs (\`الأفعال الخمسة\`): Indicative imperfect verbs with dual/plural subject pronouns (\`يدخلانِ\`, \`يدينونَ\`, \`تكتبينَ\`) are ALWAYS \`مرفوع وعلامة رفعه ثبوت النون (من الأفعال الخمسة)\`, NEVER \`مرفوع بالألف لأنه مثنى\` (which applies ONLY to dual nouns).
+   - Nested iḍāfah & maṣdar chains: In chains like \`خشيةَ تضخُّمِ حواشي الكتابِ\` or \`أوائلَ المستنبطين\`, never skip the intervening noun or mistake a maṣdar for a verb (\`تضخُّمِ\` is a genitive maṣdar governed by \`خشيةَ\`, so \`حواشي\` is \`مضاف إليه مجرور بالكسرة المقدرة\`; \`أوائلَ\` is \`مفعول به\`, so \`المستنبطين\` is \`مضاف إليه مجرور بالياء\`).
+   - Non-governing \`وَ / فَ\` conjunctions (\`عاطفة\`) or causal particles not directly changing case belong in \`syntaxArguments\`, NOT \`modifiersActingOnIt\`.
    - Definite noun (\`الـ...\`) CANNOT be \`مضاف\`: a following definite agreeing modifier (\`العواملِ الداخلةِ\`) is Adjective (\`نعت مجرور\`), NEVER \`مضاف إليه\`.
    - Defective broken plurals (\`حواشي / معاني / ليالي / جواري\`) in genitive iḍāfah/definite position are genitive with **implied kasrah on yāʾ (\`مجرور وعلامة جره الكسرة المقدرة على الياء\`)**, NEVER \`مجرور بالياء\`.
    - Noun/participle immediately after \`إِنَّ / أَنَّ / لَعَلَّ / لَكِنَّ\`: ALWAYS Accusative (\`اسم أنَّ منصوب\`), NEVER \`مبتدأ مرفوع\`.

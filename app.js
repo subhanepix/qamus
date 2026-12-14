@@ -745,8 +745,15 @@ function buildModel(q, res) {
       m.answers.push({ source: 'form', key: `form:${matchedForm[0]}:${matchedForm[1]}`, head: matchedForm[2] || '', tr: '', label: `Form ${matchedForm[1]}`, html: defHtml(matchedForm[3]), gloss: shortGloss(matchedForm[3], 140), root: rootLetters(matchedForm[0]) });
     }
   }
-  // Keep the engine's hit order: it already leads with the reading the parse supports.
+  // Keep the engine's hit order, except when explicit إ appears on the token (e.g. الإمام -> إِمَام before أَمَامَ).
+  const rawNoAl = String(q || '').replace(/^(?:وال|فال|بال|كال|ال|و|ف|ب|ك)/, '');
   const hitEntries = [...hits].map(id => state.byId.get(id)).filter(Boolean);
+  if (rawNoAl.startsWith('إ')) {
+    hitEntries.sort((a, b) => {
+      const score = e => ((String(e[1] || '').startsWith('إ') || /^[iī]/i.test(String(e[6] || ''))) ? 0 : 1);
+      return score(a) - score(b);
+    });
+  }
   for (const e of hitEntries.slice(0, 3)) {
     const html = e[3] ? formICut(e) : stripHead(e);
     m.answers.push({ source: 'hw', key: 'hw:' + e[0], head: e[1], tr: e[6] || '', label: e[3] && verbal ? 'Form I' : 'Hans Wehr', html: defHtml(html), gloss: shortGloss(html, 140), root: rootLetters(e[4]) });
@@ -1571,10 +1578,10 @@ function renderGrammarTray() {
     // One pattern for a term: the English, then the Arabic beside it, quieter.
     const term = t => { const m = String(t).match(/^([^\u0600-\u06FF(]+)\s*\(([\u0600-\u06FF\s]+)\)$/); return m ? `<span class="gt-term">${esc(m[1].trim())} <span class="ar" lang="ar">${esc(m[2].trim())}</span></span>` : mixAr(t); };
     const rel = (ar, role, more) => { const what = plainCase(role); return `<li>${ar ? `<span class="ar" lang="ar">${esc(ar)}</span>` : ''}<span>${term(terms(what || more))}${what && more ? `<small class="muted">${mixAr(cap(terms(more)))}</small>` : ''}</span></li>`; };
-    // Show the fully vocalized clause when the source sentence isn't heavily vocalized (< 35% of base letters have harakat).
+    // Show the fully vocalized clause whenever source text differs from vocalizedClause and isn't already heavily vocalized (<75% harakat ratio).
     const baseLetters = (String(ctx.sentence || '').match(/[\u0621-\u064A\u0671]/g) || []).length;
     const harakatCount = (String(ctx.sentence || '').match(/[\u064B-\u065F\u0670]/g) || []).length;
-    const quote = a.diacritizedLine && (route().name === 'book' || (baseLetters ? (harakatCount / baseLetters) < 0.35 : !hasTashkeel(ctx.sentence)));
+    const quote = a.diacritizedLine && a.diacritizedLine.trim() !== String(ctx.sentence || '').trim() && (route().name === 'book' || (baseLetters ? (harakatCount / baseLetters) < 0.75 : true));
     const acting = (a.actingOnIt || []).map(g => rel(g.particle, g.role, g.effect)).join('');
     const args = (a.arguments || []).map(g => rel(g.arabic, g.relation, g.note)).join('');
     const wait = '<span class="skel skel-lg"></span><span class="skel skel-sm"></span>';
@@ -3070,6 +3077,10 @@ async function renderQalamReader(arg) {
   }
 
   const prevSame = curQalam && curQalam.meta.id === meta.id;
+  if (!prevSame) {
+    resetPageLearningState();
+    cur = null; inspStack = []; renderInspector(); renderGrammarTray();
+  }
   setBar(esc(meta.titleAr), esc(meta.titleEn), `<button type="button" class="btn ghost sm" data-go="#/qalam">${ICON.back}<span class="lbl">Qalam</span></button>`, true);
 
   let bookData = prevSame ? curQalam.data : null;
@@ -3095,7 +3106,7 @@ async function renderQalamReader(arg) {
 
   const saved = getQalamProgress(meta.id);
   const page = Math.max(1, Math.min(bookData.pageCount, reqPage || saved?.page || 1));
-  if (!prevSame || curQalam.page !== page) {
+  if (prevSame && curQalam.page !== page) {
     resetPageLearningState();
     cur = null; inspStack = []; renderInspector(); renderGrammarTray();
   }

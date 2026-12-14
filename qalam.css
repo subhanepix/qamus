@@ -402,8 +402,18 @@
   gap: var(--sp-2);
 }
 .gt-note {
+  flex-wrap: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.gt-note > span:not(.ar) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gt-note > .ar {
+  flex: none;
+  overflow: visible;
 }
 .gt-sec {
   min-width: 0;
