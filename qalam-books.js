@@ -572,6 +572,8 @@ export function parseOpenITIBook(rawText, meta) {
   // Clean OpenITI mARkdown tags while preserving chapter headers and page markers.
   body = body
     .replace(/^#META#.*$/gm, '')
+    .replace(/^CHECK\b.*$/gm, '')
+    .replace(/^\[متن[^\]]*\]\s*/gm, '')
     .replace(/^### \|\|+\s*/gm, '### ')
     .replace(/^### \|\s*/gm, '### ')
     .replace(/^###\s*\|\s*/gm, '### ')
@@ -638,6 +640,7 @@ export function parseOpenITIBook(rawText, meta) {
 
 export function parseWikisourceBook(wikiText, meta) {
   let clean = String(wikiText || '')
+    .replace(/__[\u0600-\u06FFa-zA-Z0-9_]+__/g, '')
     .replace(/\{\{[^}]*\}\}/g, '')
     .replace(/<noinclude>[\s\S]*?<\/noinclude>/gi, '')
     .replace(/<\/?(?:poem|center|div|span|b|i|big|small|onlyinclude)[^>]*>/gi, '')

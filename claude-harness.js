@@ -12,7 +12,7 @@ const API_URL = 'https://api.anthropic.com/v1/messages';
 const MODELS_URL = 'https://api.anthropic.com/v1/models';
 const ANTHROPIC_VERSION = '2023-06-01';
 
-export const HARNESS_VERSION = 'qalam-v2.0';
+export const HARNESS_VERSION = 'qalam-v2.1';
 export const SHARED_CACHE_URL = 'https://qamus-sync.subhansajid360.workers.dev';
 
 const LS_KEY = 'qamus.mobile.anthropicKey.v1';
@@ -220,7 +220,7 @@ const HARAKAT_RE = /[\u0610-\u061A\u064B-\u065F\u0670\u0640]/g;
 const stripHarakat = s => String(s || '').replace(HARAKAT_RE, '');
 const AR_SKELETON = s => stripHarakat(s).replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي');
 
-export function detectGoverningPreposition(sentence, word, occurrence = 1) {
+export function detectImmediateGovernor(sentence, word, occurrence = 1) {
   if (!sentence || !word) return null;
   const tokens = String(sentence).match(/[\u0621-\u064A\u0671\u064B-\u065F\u0670\u0640]+/g) || [];
   const targetNorm = AR_SKELETON(word);
@@ -238,15 +238,32 @@ export function detectGoverningPreposition(sentence, word, occurrence = 1) {
   if (targetIdx <= 0) return null;
   const prevRaw = tokens[targetIdx - 1];
   const prevNorm = AR_SKELETON(prevRaw);
+  const prevBare = stripHarakat(prevRaw).replace(/^[وف]/, '');
+
   if (prevNorm === 'من') {
-    // Only treat من as preposition when explicitly vocalized مِن / مِنْ or NOT standalone relative مَنْ.
-    if (prevRaw.includes('\u0650') && !prevRaw.includes('\u064E')) return 'من';
+    if (prevRaw.includes('\u0650') && !prevRaw.includes('\u064E')) return { kind: 'prep', token: 'من', targetIdx, tokens };
     return null;
   }
   if (['في', 'علي', 'عن', 'الي'].includes(prevNorm)) {
-    return prevNorm === 'الي' ? 'إلى' : prevNorm === 'علي' ? 'على' : prevNorm;
+    const tok = prevNorm === 'الي' ? 'إلى' : prevNorm === 'علي' ? 'على' : prevNorm;
+    return { kind: 'prep', token: tok, targetIdx, tokens };
   }
-  return null;
+  if (['إن', 'أن', 'لعل', 'لكن', 'كأن'].includes(prevBare)) {
+    // Avoid mislabeling subjunctive أَنْ before an imperfect verb
+    const looksImperfect = /^[يتأن]/.test(targetNorm) && word.length >= 3 && !prevRaw.includes('\u0651');
+    if (!(prevBare === 'أن' && (prevRaw.includes('\u0652') || looksImperfect))) {
+      return { kind: 'inna_sister', token: prevBare, targetIdx, tokens };
+    }
+  }
+  if (hasPrintedPassivePattern(prevRaw) || ['يتوهم', 'يقدر', 'يسمي', 'يكتب', 'يروي', 'يقال', 'قيل'].includes(prevNorm)) {
+    return { kind: 'passive_verb', token: prevRaw, targetIdx, tokens };
+  }
+  return { kind: 'none', token: null, targetIdx, tokens };
+}
+
+export function detectGoverningPreposition(sentence, word, occurrence = 1) {
+  const gov = detectImmediateGovernor(sentence, word, occurrence);
+  return gov?.kind === 'prep' ? gov.token : null;
 }
 
 export function filterParsesWithPreposition(parses = [], prep = null) {
@@ -320,16 +337,41 @@ function isGrammarOnlyNote(note) {
   return hasGrammarMeta && !hasMeaningSignal;
 }
 
+function reconcileVocalizedWithClause(voc, clause, sourceWord, governor) {
+  if (!clause) return voc;
+  const skel = AR_SKELETON(sourceWord);
+  const clauseToks = String(clause).match(/[\u0621-\u064A\u0671\u064B-\u065F\u0670\u0640]+/g) || [];
+  const match = clauseToks.find(t => AR_SKELETON(t) === skel);
+  if (!match) return voc;
+  const markCount = s => (String(s || '').match(/[\u064B-\u065F\u0670]/g) || []).length;
+  // Reconcile when governor case agrees with clause token or clause has fuller internal vocalization
+  const endsWith = (s, ch) => String(s || '').endsWith(ch);
+  const govPrefersClause =
+    (governor?.kind === 'inna_sister' && (endsWith(match, '\u064E') || endsWith(match, '\u064B')) && endsWith(voc, '\u064F')) ||
+    (governor?.kind === 'prep' && (endsWith(match, '\u0650') || endsWith(match, '\u064D')) && (endsWith(voc, '\u064F') || endsWith(voc, '\u064E')));
+  if (govPrefersClause || (markCount(match) > markCount(voc) && stripHarakat(match) === stripHarakat(sourceWord))) {
+    return preservePrintedHarakat(match, sourceWord);
+  }
+  return voc;
+}
+
 export function anchorAnalysis(raw, sourceWord, meta = {}) {
   let voc = preservePrintedHarakat(raw.vocalized || sourceWord, sourceWord);
   let posEn = String(raw.posEnglish || '').trim();
   let posAr = String(raw.posArabic || '').trim();
-  const role = String(raw.syntaxRole || '').trim();
+  let role = String(raw.syntaxRole || '').trim();
   let ambiguityNote = raw.uncertaintyNote ? String(raw.uncertaintyNote).trim() : null;
-  if (ambiguityNote && /^(null|none|n\/a)$/i.test(ambiguityNote)) ambiguityNote = null;
+  if (ambiguityNote && (/^(null|none|n\/a)$/i.test(ambiguityNote) || /parseIndex|Buckwalter/i.test(ambiguityNote))) {
+    ambiguityNote = null;
+  }
 
   let contextNote = raw.contextualNote ? String(raw.contextualNote).trim() : null;
   if (isGrammarOnlyNote(contextNote)) contextNote = null;
+
+  const governor = meta.governor || null;
+  const govPrep = meta.governingPreposition || (governor?.kind === 'prep' ? governor.token : null);
+  const diacritizedLine = String(raw.vocalizedClause || '').trim();
+  voc = reconcileVocalizedWithClause(voc, diacritizedLine, sourceWord, governor);
 
   // Guard 1: Fem. past -تْ without imperfect prefix (ي/ت/أ/ن) cannot be labeled Present/Imperfect.
   const vocSkel = AR_SKELETON(voc);
@@ -353,8 +395,69 @@ export function anchorAnalysis(raw, sourceWord, meta = {}) {
   }
 
   // Guard 3: Simple genitive correction after governing preposition
-  if (meta.governingPreposition) {
-    voc = enforceGenitiveEnding(voc, posEn, posAr, meta.governingPreposition);
+  if (govPrep) {
+    voc = enforceGenitiveEnding(voc, posEn, posAr, govPrep);
+  }
+
+  // Guard 4: Noun/participle immediately after إن/أن/لعل/لكن cannot stay nominative مبتدأ مرفوع
+  const combinedPos = `${posEn} ${posAr}`.toLowerCase();
+  const isNounAdj = /noun|participle|adjective|اسم|مصدر|صفة/.test(combinedPos) && !/verb|particle|فعل|حرف/.test(combinedPos);
+  if (governor?.kind === 'inna_sister' && isNounAdj) {
+    if (voc.endsWith('\u064F')) voc = voc.slice(0, -1) + '\u064E';
+    else if (voc.endsWith('\u064C')) voc = voc.slice(0, -1) + '\u064B';
+    if (/مبتدأ|Topic|Subject of the nominal/i.test(role)) {
+      role = `Noun of ${governor.token}, accusative (اسم ${governor.token} منصوب)`;
+    }
+  }
+
+  // Guard 5: Reject untranslated Arabic stuffed into English clauseTranslation
+  let clauseTranslation = String(raw.clauseTranslation || '').trim();
+  const arCount = (clauseTranslation.match(/[\u0600-\u06FF]/g) || []).length;
+  const enCount = (clauseTranslation.match(/[A-Za-z]/g) || []).length;
+  if (arCount > enCount) clauseTranslation = '';
+
+  // Guard 6: Filter placeholders & misplaced following prepositions out of modifiersActingOnIt, deduplicate syntaxArguments
+  const sentTokens = meta.sentence
+    ? (String(meta.sentence).match(/[\u0621-\u064A\u0671\u064B-\u065F\u0670\u0640]+/g) || [])
+    : (governor?.tokens || []);
+  const skelWord = AR_SKELETON(sourceWord);
+  const tIdx = sentTokens.length
+    ? sentTokens.findIndex(t => AR_SKELETON(t) === skelWord)
+    : (typeof governor?.targetIdx === 'number' ? governor.targetIdx : -1);
+  const beforeWindow = tIdx > 0 ? sentTokens.slice(Math.max(0, tIdx - 4), tIdx).map(AR_SKELETON) : [];
+  const afterWindow = tIdx >= 0 ? sentTokens.slice(tIdx + 1, tIdx + 4).map(AR_SKELETON) : [];
+
+  const rawArgs = Array.isArray(raw.syntaxArguments) ? raw.syntaxArguments.filter(Boolean) : [];
+  const seenArgSkel = new Set();
+  const cleanArgs = [];
+  for (const ag of rawArgs) {
+    const k = AR_SKELETON(ag.arabic || ag.relation || '');
+    if (!k || seenArgSkel.has(k)) continue;
+    seenArgSkel.add(k);
+    cleanArgs.push(ag);
+  }
+
+  const rawMods = Array.isArray(raw.modifiersActingOnIt) ? raw.modifiersActingOnIt.filter(Boolean) : [];
+  const cleanMods = [];
+  for (const m of rawMods) {
+    const pText = String(m.particle || '').trim();
+    const rText = String(m.role || '').trim();
+    const eText = String(m.effect || '').trim();
+    if (/^(none|n\/a|not applicable|none applicable|-)$/i.test(rText) || /no governing|not a particle/i.test(`${rText} ${pText}`)) continue;
+    const pSkel = AR_SKELETON(pText.replace(/[\s()ـ.,،:]+/g, ''));
+    // If particle is a standalone preposition that follows Target Word rather than precedes it, move it to syntaxArguments instead
+    if (tIdx >= 0 && ['في', 'علي', 'عن', 'الي', 'من', 'ب', 'ل'].includes(pSkel)) {
+      const appearsBefore = beforeWindow.some(bt => bt === pSkel || (pSkel.length === 1 && bt.startsWith(pSkel)));
+      const appearsAfter = afterWindow.some(at => at === pSkel || (pSkel.length === 1 && at.startsWith(pSkel)));
+      if (!appearsBefore && appearsAfter) {
+        if (cleanArgs.length < 2 && !seenArgSkel.has(pSkel)) {
+          seenArgSkel.add(pSkel);
+          cleanArgs.push({ relation: rText || 'Prepositional complement', arabic: pText, note: eText || null });
+        }
+        continue;
+      }
+    }
+    cleanMods.push(m);
   }
 
   const rawIdx = typeof raw.parseIndex === 'number' && Number.isInteger(raw.parseIndex) ? raw.parseIndex : null;
@@ -363,8 +466,8 @@ export function anchorAnalysis(raw, sourceWord, meta = {}) {
 
   return {
     vocalized: voc || sourceWord,
-    diacritizedLine: String(raw.vocalizedClause || '').trim(),
-    clauseTranslation: String(raw.clauseTranslation || '').trim(),
+    diacritizedLine,
+    clauseTranslation,
     root: raw.root ? String(raw.root).trim() : null,
     partOfSpeech: posEn,
     arabicTag: posAr,
@@ -372,8 +475,8 @@ export function anchorAnalysis(raw, sourceWord, meta = {}) {
     meaningHere: String(raw.contextualMeaning || '').trim(),
     contextNote,
     syntaxRole: role,
-    actingOnIt: Array.isArray(raw.modifiersActingOnIt) ? raw.modifiersActingOnIt.filter(Boolean) : [],
-    arguments: Array.isArray(raw.syntaxArguments) ? raw.syntaxArguments.filter(Boolean) : [],
+    actingOnIt: cleanMods,
+    arguments: cleanArgs,
     ambiguityNote,
     harnessVersion: HARNESS_VERSION,
     provider: 'claude',
@@ -393,28 +496,31 @@ export function anchorAnalysis(raw, sourceWord, meta = {}) {
 export const CLAUDE_HARNESS_SYS = `You are Qamus Morpho-Syntax Analyzer (${HARNESS_VERSION}), a rigorous classical Arabic grammar, morphology, and lexical analysis engine tailored to traditional Islamic texts (fiqh, tafsīr, ḥadīth, naḥw, ʿaqīdah, uṣūl, adab).
 
 STRICT RULES:
-1. Analyze ONLY the target word in its immediate clause, grounded in the book's discipline, extracted page footnotes, and retrieved dictionary entries. No sermonizing or padding.
-2. CLAUSE BOUNDARY DISCIPLINE:
-   - \`clauseTranslation\` & \`vocalizedClause\`: Translate and vocalize ONLY the clause containing Target Word. If the Target Line straddles two separate clauses (e.g. across ، or ؛ or ﴿…﴾), exclude the unrelated clause.
+1. Analyze ONLY the target word in its immediate clause, grounded in the book's discipline, extracted page footnotes, and retrieved dictionary entries. Never write meta-commentary about prompts, Buckwalter parses, or missing dictionaries.
+2. CLAUSE BOUNDARY, TRANSLATION & SELF-CONSISTENCY:
+   - \`clauseTranslation\`: ALWAYS crisp, natural **ENGLISH ONLY** (<=28 words) translating ONLY the single clause containing Target Word. NEVER output untranslated Arabic as \`clauseTranslation\`.
+   - \`vocalizedClause\`: Fully vocalize EVERY word in that single clause with complete iʿrāb case/mood endings (no unvoweled nouns/pronoun suffixes). Ensure the Target Word's own ending inside \`vocalized\` matches \`vocalizedClause\` and \`syntaxRole\` identically!
+   - Keep \`posEnglish\` concise (<=30 chars, e.g. \`broken plural noun\`, \`active participle\`, \`passive present verb\`).
 3. FIELD DISCIPLINE:
-   - \`contextualMeaning\`: <=12 words for the target word ONLY. If a page footnote or textbook discipline gives it a technical sense (e.g. قضاء = making up a missed act; مرفوع = attributed to the Prophet ﷺ; متعلّق = syntactically linked), ALWAYS honor that technical sense!
-   - \`contextualNote\`: 1–2 crisp sentences ONLY if context, discipline/madhhab, fixed phrase, or governing particle shifts the MEANING from the base dictionary gloss (state base sense + specialized sense here). Meaning only — NEVER discuss voice, tense, form, or iʿrāb here! Otherwise MUST be null.
+   - \`contextualMeaning\`: <=12 words for Target Word ONLY, honoring any page footnote or technical sense (e.g. قضاء = making up a missed act; متعلّق = syntactically linked).
+   - \`contextualNote\`: 1–2 crisp sentences ONLY if context, discipline, fixed phrase, or governing particle shifts the MEANING from the base gloss (state base sense + specialized sense here). Meaning only — NEVER discuss voice, tense, form, or iʿrāb here; otherwise null.
    - \`syntaxRole\`: 3–10 words with exact Arabic iʿrāb term in parentheses.
-   - \`modifiersActingOnIt\`: <=2 governing particles/prepositions directly acting on the target (include \`effect\` on meaning/syntax).
-   - \`syntaxArguments\`: <=2 direct grammatical partners from the clause (\`note\`: 4–12 words or null).
+   - \`modifiersActingOnIt\`: ONLY governing words/particles that **PRECEDE or attach to the front of** Target Word and directly determine its case/mood (\`في/على/إلى/بـ/لـ\`, \`إنَّ/أنَّ/لعلَّ/لكنَّ\`, \`كان/لا تكن/ليس\`, \`لم/لن/لا الناهية\`, explicit preceding \`مضاف\`). NEVER place a preposition that follows Target Word here, and NEVER return "None applicable" or non-existent affixes — return \`[]\` when nothing precedes and governs it.
+   - \`syntaxArguments\`: <=2 unique grammatical partners directly paired with Target Word (subject, object, \`مضاف إليه\`, \`نعت\`, or following prepositional complement \`جار ومجرور\`). Never repeat the same Arabic word twice.
+   - \`uncertaintyNote\`: MUST be \`null\` unless Target Word itself is an OCR typo or genuinely two-way ambiguous in context. Never explain why \`parseIndex\` is \`null\`.
 4. PRINTED HARAKAT & VOICE:
-   - Copy explicit printed harakat on Target Word verbatim into \`vocalized\` (e.g. فلُدِغَ -> فَلُدِغَ, never alter prefix فَ to فُ).
-   - Unvoweled verbs are ACTIVE unless syntax or passive harakat (ُ...ِ) require passive; active verbs get active glosses.
-   - Only if the target token is clearly an OCR typo with 0 valid dictionary parses (1–2 garbled letters), set \`vocalized\` & \`root\` to the intended word in context and note the typo in \`uncertaintyNote\`. Never alter real Arabic words.
+   - Copy explicit printed harakat on Target Word verbatim into \`vocalized\` (e.g. فلُدِغَ -> فَلُدِغَ).
+   - Unvoweled verbs are ACTIVE unless syntax or passive harakat require passive.
+   - Vocalize case endings on pronominally suffixed nouns clearly (e.g. تَوَاطُؤُهُمْ, not تَوَاطُؤهُم).
 5. CLASSICAL IʿRĀB GUARDRAILS:
-   - Passive verb (\`مبني للمجهول\`): promoted subject = Deputy Subject (\`نائب فاعل\`), NEVER Direct Object (\`مفعول به\`).
-   - Doubly-transitive passive (\`أعطى/آتى/كسا/منح\`): nominative recipient = \`نائب فاعل\`; second object = \`مفعول به ثانٍ\`.
+   - Passive verb (\`مبني للمجهول\`, e.g. \`يُتَوَهَّمُ / يُقَدَّرُ / يُسَمَّى / يُكْتَبُ\`): promoted nominative subject = Deputy Subject (\`نائب فاعل مرفوع\`), NEVER \`فاعل\` or \`مفعول به\`.
+   - Definite noun (\`الـ...\`) CANNOT be \`مضاف\`: a following definite agreeing modifier (\`العواملِ الداخلةِ\`) is Adjective (\`نعت مجرور\`), NEVER \`مضاف إليه\`.
+   - Defective broken plurals (\`حواشي / معاني / ليالي / جواري\`) in genitive iḍāfah/definite position are genitive with **implied kasrah on yāʾ (\`مجرور وعلامة جره الكسرة المقدرة على الياء\`)**, NEVER \`مجرور بالياء\`.
+   - Noun/participle immediately after \`إِنَّ / أَنَّ / لَعَلَّ / لَكِنَّ\`: ALWAYS Accusative (\`اسم أنَّ منصوب\`), NEVER \`مبتدأ مرفوع\`.
+   - Doubly-transitive passive: recipient = \`نائب فاعل\`; second object = \`مفعول به ثانٍ\`.
    - Prepositional phrase (\`جار ومجرور\`): label as \`Prepositional complement (متعلّق / جار ومجرور)\`, NEVER \`Direct Object (مفعول به)\`.
-   - Negated fronted prepositional clause (\`ما + شبه جملة + نكرة\`): delayed indefinite noun = NOMINATIVE (\`مبتدأ مؤخر مرفوع\`).
-   - After \`إِنَّ\`, prefixed \`لَـ\` on predicate = \`اللام المزحلقة\` before nominative \`خبر إنَّ\`.
-   - Exhortative/reproachful \`أَلَّا / هَلَّا\` + past verb = \`حرف تحضيض وتوبيخ\`.
-   - In terse tafsīr (e.g. Jalālayn), an interlinear lexical gloss explaining a bracketed Qurʾānic phrase acts as exegetical paraphrase (\`تفسير / بدل / خبر\`) — note both Qurʾānic context and the commentator's syntax role.
-   - Set \`parseIndex\` ONLY when root, POS, voice, AND tense/mood match your analysis; otherwise null.
+   - Negated fronted prepositional clause (\`ما + شبه جملة + نكرة\`): delayed noun = \`مبتدأ مؤخر مرفوع\`.
+   - Set \`parseIndex\` ONLY when root, POS, voice, AND tense/mood match your analysis; otherwise \`null\`.
 
 OUTPUT FORMAT:
 Return ONLY one valid JSON object (no markdown fences, no commentary) with these exact keys:
@@ -668,7 +774,8 @@ export async function analyzeWordHeadless({
   const footnotes = extractFootnotes(pageText);
   const lexSnippet = await gatherLexiconContext(model, word, loaders);
 
-  const govPrep = detectGoverningPreposition(sentence, word, occurrence);
+  const governor = detectImmediateGovernor(sentence, word, occurrence);
+  const govPrep = governor?.kind === 'prep' ? governor.token : null;
   const allParses = model?.parses || [];
   const { parses: filteredParses, indexMap } = filterParsesWithPreposition(allParses, govPrep);
 
@@ -700,7 +807,13 @@ export async function analyzeWordHeadless({
   const pageContextBlock = pageBlockParts.join('\n\n') || `Immediate Passage:\n${surrounding || sentence}`;
 
   const occNote = occurrence > 1 ? ` (specifically occurrence #${occurrence} in this line)` : '';
-  const prepNote = govPrep ? `\nGoverning Preposition Detected Immediately Before Target: «${govPrep}» (word must be genitive / مجرور if declinable noun).` : '';
+  const prepNote = governor?.kind === 'prep'
+    ? `\nImmediate Governor Detected Before Target: preposition «${governor.token}» (declinable noun must be genitive / مجرور).`
+    : (governor?.kind === 'inna_sister'
+      ? `\nImmediate Governor Detected Before Target: «${governor.token}» (if Target Word is its noun subject, it MUST be accusative / اسم ${governor.token} منصوب with fatḥah, never nominative مبتدأ).`
+      : (governor?.kind === 'passive_verb'
+        ? `\nImmediate Preceding Word Has Passive Indicators: «${governor.token}» (check if Target Word is its promoted deputy subject / نائب فاعل مرفوع).`
+        : ''));
   const wordPrompt =
     `Immediate Passage:\n${surrounding || sentence}\n\n` +
     `Target Line:\n${sentence}\n\n` +
@@ -778,6 +891,8 @@ export async function analyzeWordHeadless({
     wallSec,
     cachedPrompt: (data.usage?.cache_read_input_tokens || 0) > 0,
     estCostUsd: cost,
+    sentence,
+    governor,
     governingPreposition: govPrep,
     parsesLength: allParses.length,
   });

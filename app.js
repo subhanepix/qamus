@@ -720,9 +720,14 @@ function buildModel(q, res) {
     gloss: [a.pre[2], (a.stem[2] || '').replace(/;/g, '; '), a.suf[2]].filter(Boolean).join(' + '),
   }));
 
+  const seenRootLetters = new Set();
   m.roots = roots.map(rid => {
     const r = state.byId.get(rid);
-    return r && { id: rid, letters: [...r[1]].join(' '), quran: r[5] || 0, words: (state.kids.get(rid)?.length || 0) + 1, forms: state.formsBy.get(rid)?.length || 0 };
+    if (!r) return null;
+    const letters = [...r[1]].join(' ');
+    if (seenRootLetters.has(letters)) return null;
+    seenRootLetters.add(letters);
+    return { id: rid, letters, quran: r[5] || 0, words: (state.kids.get(rid)?.length || 0) + 1, forms: state.formsBy.get(rid)?.length || 0 };
   }).filter(Boolean);
 
   // Lead answers: what the word means, before any wall of entries.
@@ -1566,8 +1571,10 @@ function renderGrammarTray() {
     // One pattern for a term: the English, then the Arabic beside it, quieter.
     const term = t => { const m = String(t).match(/^([^\u0600-\u06FF(]+)\s*\(([\u0600-\u06FF\s]+)\)$/); return m ? `<span class="gt-term">${esc(m[1].trim())} <span class="ar" lang="ar">${esc(m[2].trim())}</span></span>` : mixAr(t); };
     const rel = (ar, role, more) => { const what = plainCase(role); return `<li>${ar ? `<span class="ar" lang="ar">${esc(ar)}</span>` : ''}<span>${term(terms(what || more))}${what && more ? `<small class="muted">${mixAr(cap(terms(more)))}</small>` : ''}</span></li>`; };
-    // The sentence is repeated only where it adds something: over a scan, or when the passage has no vowels.
-    const quote = a.diacritizedLine && (route().name === 'book' || !hasTashkeel(ctx.sentence));
+    // Show the fully vocalized clause when the source sentence isn't heavily vocalized (< 35% of base letters have harakat).
+    const baseLetters = (String(ctx.sentence || '').match(/[\u0621-\u064A\u0671]/g) || []).length;
+    const harakatCount = (String(ctx.sentence || '').match(/[\u064B-\u065F\u0670]/g) || []).length;
+    const quote = a.diacritizedLine && (route().name === 'book' || (baseLetters ? (harakatCount / baseLetters) < 0.35 : !hasTashkeel(ctx.sentence)));
     const acting = (a.actingOnIt || []).map(g => rel(g.particle, g.role, g.effect)).join('');
     const args = (a.arguments || []).map(g => rel(g.arabic, g.relation, g.note)).join('');
     const wait = '<span class="skel skel-lg"></span><span class="skel skel-sm"></span>';
@@ -3088,7 +3095,10 @@ async function renderQalamReader(arg) {
 
   const saved = getQalamProgress(meta.id);
   const page = Math.max(1, Math.min(bookData.pageCount, reqPage || saved?.page || 1));
-  if (!prevSame || curQalam.page !== page) resetPageLearningState();
+  if (!prevSame || curQalam.page !== page) {
+    resetPageLearningState();
+    cur = null; inspStack = []; renderInspector(); renderGrammarTray();
+  }
   const pageObj = bookData.pages[page - 1] || { idx: page, vol: 1, printPage: page, text: '' };
   const pageText = pageObj.text || '';
   const chapter = chapterHeadingForPage(bookData, page);
@@ -5335,6 +5345,7 @@ document.addEventListener('click', e => {
   } else if (act === 'toggle-tray') {
     trayCollapsed = !trayShut();
     renderGrammarTray();
+    if (!trayCollapsed) keepWordVisible();
   } else if (act === 'analyze' && cur?.ctx?.sentence) {
     trayCollapsed = false;
     if (!native()) { runCloudAnalysis({ force: true }); return; }
