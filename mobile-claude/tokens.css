@@ -1,0 +1,267 @@
+/* Qamus for Mac: design tokens ("Ink").
+   One rule holds the system together: the interface is ink on paper, and colour appears only
+   when it tells you something about your own knowledge (the word you are on, what you know,
+   what is due, what you missed). See docs/ink/design-brief.md. */
+
+/* Arabic faces, bundled so the app works offline */
+@font-face { font-family: "Amiri"; src: url("fonts/Amiri-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Amiri"; src: url("fonts/Amiri-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Noto Naskh Arabic"; src: url("fonts/NotoNaskhArabic-Variable.ttf") format("truetype"); font-weight: 400 700; font-display: swap; }
+
+:root {
+  /* ---- Type ---- */
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --ar-classical: "Amiri", "DecoType Naskh", "Geeza Pro", serif;
+  --ar-clean: "Noto Naskh Arabic", "Geeza Pro", "DecoType Naskh", serif;
+  --ar-system: "Geeza Pro", "DecoType Naskh", "Noto Naskh Arabic", serif;
+  --ar: var(--ar-classical);
+
+  /* Latin: six sizes, nothing below 12 */
+  --text-xs: 12px;   /* key caps, counts, timestamps */
+  --text-sm: 13px;   /* labels, secondary lines, compact buttons */
+  --text-base: 14px; /* interface and lists */
+  --text-md: 15.5px; /* definitions and explanations: text you read */
+  --text-lg: 20px;   /* page titles */
+  --text-xl: 28px;   /* one statement per screen */
+  --lh-tight: 1.25;
+  --lh-ui: 1.45;
+  --lh-read: 1.6;
+
+  /* Arabic runs about 1.35x its Latin partner so x-heights and counters match */
+  --ar-inline: 1.3em;  /* a word inside a Latin sentence */
+  --ar-ui: 19px;       /* with --text-base: list rows, sidebar */
+  --ar-row: 23px;      /* headword in a list */
+  --ar-head: 30px;     /* with --text-lg */
+  --ar-hero: 52px;     /* the word itself: inspector, card, entry */
+  --ar-read: 30px;     /* the passage (reading size M) */
+  --ar-lh: 2.05;       /* vocalised running text: room for shadda + damma above, kasratan below */
+  --ar-lh-row: 1.75;   /* single vocalised line */
+
+  /* ---- Space: 4 px grid ---- */
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
+  --sp-8: 32px; --sp-10: 40px; --sp-12: 48px; --sp-16: 64px; --sp-20: 80px;
+
+  /* ---- Shape ---- */
+  --r-xs: 4px;   /* key caps, word highlight */
+  --r-sm: 6px;   /* buttons, fields */
+  --r-md: 8px;   /* rows, wells */
+  --r-lg: 12px;  /* popovers, palette */
+  --r-pill: 999px; /* progress tracks, dots, switches */
+
+  /* ---- Layout ---- */
+  --side-w: 248px;      /* matches the native vibrancy pane in AmbientGlassBackdrop.swift */
+  --bar-h: 52px;        /* macOS unified toolbar */
+  --insp-w: 380px;
+  --measure-read: 720px;
+  --measure-page: 880px;
+  --word-col: 148px;    /* the Arabic column every word list shares */
+  --control: 30px;
+  --control-sm: 26px;
+  --mac-safe-top: 0px;
+
+  /* ---- Focus: the colour you chose in System Settings ---- */
+  --focus: #2f6fde;
+
+  /* ---- Motion: transform and opacity only ---- */
+  --dur-fast: 100ms;   /* hover, press */
+  --dur-base: 180ms;   /* content arriving */
+  --dur-panel: 300ms;  /* inspector, palette, tray */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* ---- Colour: light ---- */
+  /* Planes */
+  --bg: #ffffff;              /* stage, reading page */
+  --bg-side: #f6f6f6;         /* sidebar (the Mac shell puts real vibrancy here) */
+  --bg-panel: #fafafa;        /* inspector, grammar tray */
+  --bg-raised: #ffffff;       /* popovers, menus, segmented thumb */
+  --fill-1: rgba(0, 0, 0, 0.045);  /* resting control, row hover */
+  --fill-2: rgba(0, 0, 0, 0.075);  /* selected row, control hover */
+  --fill-3: rgba(0, 0, 0, 0.12);   /* pressed */
+
+  /* Ink */
+  --ink-1: #1a1a1a;
+  --ink-2: #4a4a4a;
+  --ink-3: #636363;           /* the lightest ink allowed for text: 6:1 on --bg, 4.7:1 on a selected sidebar row */
+  --ink-4: #a0a0a0;           /* decoration and disabled only, never text to read */
+
+  /* Lines */
+  --line: rgba(0, 0, 0, 0.085);
+  --line-2: rgba(0, 0, 0, 0.16);
+
+  /* The one solid button */
+  --solid: #1f1f1f;
+  --solid-hover: #3a3a3a;
+  --solid-ink: #ffffff;
+
+  /* Colour says something about your knowledge, or it isn't used */
+  --mark: #ffe49a;            /* the word you are on */
+  --mark-soft: #fff5d6;       /* the same word quoted elsewhere */
+  --mark-line: var(--due);   /* words you keep looking up: the same amber as due, told apart by its line */
+  --known: #1d7348;           /* words you know, right answers */
+  --known-soft: #e6f3ec;
+  --due: #8a5800;             /* ready for review */
+  --due-soft: #fbf0da;
+  --miss: #bc3127;            /* wrong answers, errors, delete */
+  --miss-soft: #fbeae8;
+
+  --thumb: #ffffff;           /* the chosen segment */
+  --shadow-pop: 0 0 0 0.5px rgba(0, 0, 0, 0.14), 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+  --shadow-sheet: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.07);
+  --shadow-thumb: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.1);
+  --scrim: rgba(0, 0, 0, 0.22);
+  color-scheme: light;
+}
+
+@supports (color: -apple-system-control-accent) {
+  :root { --focus: -apple-system-control-accent; }
+}
+
+/* ---- Colour: dark (Auto, then chosen) ---- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="sepia"]) {
+    --bg: #181818;
+    --bg-side: #202020;
+    --bg-panel: #1c1c1c;
+    --bg-raised: #2a2a2a;
+    --fill-1: rgba(255, 255, 255, 0.055);
+    --fill-2: rgba(255, 255, 255, 0.09);
+    --fill-3: rgba(255, 255, 255, 0.14);
+
+    --ink-1: #ececec;
+    --ink-2: #bdbdbd;
+    --ink-3: #a0a0a0;           /* 6.8:1 on --bg, 4.8:1 on a selected sidebar row */
+    --ink-4: #636363;
+
+    --line: rgba(255, 255, 255, 0.085);
+    --line-2: rgba(255, 255, 255, 0.17);
+
+    --solid: #ececec;
+    --solid-hover: #ffffff;
+    --solid-ink: #181818;
+
+    --mark: #5c4710;
+    --mark-soft: #37301d;
+    --mark-line: var(--due);   /* words you keep looking up: the same amber as due, told apart by its line */
+    --known: #69c596;
+    --known-soft: #1d3327;
+    --due: #e0b056;
+    --due-soft: #372d18;
+    --miss: #f28b80;
+    --miss-soft: #3d2321;
+
+    --thumb: #555555;
+    --shadow-pop: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 16px 40px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3);
+    --shadow-sheet: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 2px 10px rgba(0, 0, 0, 0.35);
+    --shadow-thumb: 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.35);
+    --scrim: rgba(0, 0, 0, 0.5);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #181818;
+  --bg-side: #202020;
+  --bg-panel: #1c1c1c;
+  --bg-raised: #2a2a2a;
+  --fill-1: rgba(255, 255, 255, 0.055);
+  --fill-2: rgba(255, 255, 255, 0.09);
+  --fill-3: rgba(255, 255, 255, 0.14);
+
+  --ink-1: #ececec;
+  --ink-2: #bdbdbd;
+  --ink-3: #a0a0a0;           /* 6.8:1 on --bg, 4.8:1 on a selected sidebar row */
+  --ink-4: #636363;
+
+  --line: rgba(255, 255, 255, 0.085);
+  --line-2: rgba(255, 255, 255, 0.17);
+
+  --solid: #ececec;
+  --solid-hover: #ffffff;
+  --solid-ink: #181818;
+
+  --mark: #5c4710;
+  --mark-soft: #37301d;
+  --mark-line: var(--due);   /* words you keep looking up: the same amber as due, told apart by its line */
+  --known: #69c596;
+  --known-soft: #1d3327;
+  --due: #e0b056;
+  --due-soft: #372d18;
+  --miss: #f28b80;
+  --miss-soft: #3d2321;
+
+  --thumb: #555555;
+  --shadow-pop: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 16px 40px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-sheet: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 2px 10px rgba(0, 0, 0, 0.35);
+  --shadow-thumb: 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --scrim: rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+
+/* ---- Colour: sepia, for long evening sessions ---- */
+:root[data-theme="sepia"] {
+  --bg: #f8f1e4;
+  --bg-side: #efe6d5;
+  --bg-panel: #f4ecdd;
+  --bg-raised: #fdf8ee;
+  --fill-1: rgba(66, 44, 14, 0.06);
+  --fill-2: rgba(66, 44, 14, 0.1);
+  --fill-3: rgba(66, 44, 14, 0.15);
+
+  --ink-1: #2a2117;
+  --ink-2: #54483a;
+  --ink-3: #69593f;           /* 6:1 on --bg */
+  --ink-4: #a6967d;
+
+  --line: rgba(66, 44, 14, 0.12);
+  --line-2: rgba(66, 44, 14, 0.22);
+
+  --solid: #35291b;
+  --solid-hover: #4d3d2a;
+  --solid-ink: #fdf8ee;
+
+  --mark: #f5d98c;
+  --mark-soft: #f3e4bd;
+  --mark-line: var(--due);   /* words you keep looking up: the same amber as due, told apart by its line */
+  --known: #22683f;
+  --known-soft: #e0e8d0;
+  --due: #7d4f00;
+  --due-soft: #f1dfb8;
+  --miss: #a6301f;
+  --miss-soft: #f3d9cd;
+
+  --thumb: #fffaf0;
+  --shadow-pop: 0 0 0 0.5px rgba(66, 44, 14, 0.2), 0 12px 32px rgba(66, 44, 14, 0.18), 0 2px 6px rgba(66, 44, 14, 0.08);
+  --shadow-sheet: 0 0 0 0.5px rgba(66, 44, 14, 0.18), 0 1px 3px rgba(66, 44, 14, 0.1);
+  --shadow-thumb: 0 0 0 0.5px rgba(66, 44, 14, 0.14), 0 1px 2px rgba(66, 44, 14, 0.12);
+  --scrim: rgba(42, 33, 23, 0.28);
+  color-scheme: light;
+}
+
+/* ---- Arabic face and reading size (Settings) ---- */
+:root[data-ar-font="amiri"] { --ar: var(--ar-classical); }
+:root[data-ar-font="naskh"] { --ar: var(--ar-clean); }
+:root[data-ar-font="decotype"] { --ar: "DecoType Naskh", "Amiri", "Geeza Pro", serif; }
+:root[data-ar-font="system"] { --ar: var(--ar-system); }
+:root[data-size="s"]  { --ar-read: 26px; }
+:root[data-size="m"]  { --ar-read: 30px; }
+:root[data-size="l"]  { --ar-read: 35px; }
+:root[data-size="xl"] { --ar-read: 41px; }
+
+/* ---- Increase Contrast, Reduce Motion ---- */
+@media (prefers-contrast: more) {
+  :root { --ink-2: #262626; --ink-3: #3f3f3f; --ink-4: #6b6b6b; --line: rgba(0, 0, 0, 0.3); --line-2: rgba(0, 0, 0, 0.5); }
+  :root[data-theme="dark"] { --ink-2: #e4e4e4; --ink-3: #cccccc; --ink-4: #9a9a9a; --line: rgba(255, 255, 255, 0.32); --line-2: rgba(255, 255, 255, 0.55); }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="sepia"]) { --ink-2: #e4e4e4; --ink-3: #cccccc; --ink-4: #9a9a9a; --line: rgba(255, 255, 255, 0.32); --line-2: rgba(255, 255, 255, 0.55); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-panel: 0ms; }
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

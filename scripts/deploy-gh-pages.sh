@@ -26,14 +26,22 @@ fi
 
 git worktree add "$WT_DIR" gh-pages >/dev/null
 
-# Copy static app & Qalam curriculum files into gh-pages root (preserving .nojekyll, reader/, sw.js)
-for f in index.html app.js style.css claude-harness.js qalam-books.js pdf-books.js manifest.webmanifest; do
+# Copy full Opus Ink redesign + Qalam curriculum + Claude BYOK files into gh-pages root
+# (preserving .nojekyll, reader/, sw.js)
+for f in \
+  index.html app.js gloss.js learn.js motion.js patterns.js sarf.js \
+  claude-harness.js qalam-books.js pdf-books.js \
+  tokens.css style.css reader.css inspector.css library.css study.css qalam.css \
+  manifest.webmanifest; do
   cp "$ROOT_DIR/mobile-claude/$f" "$WT_DIR/$f"
 done
 
-cp "$ROOT_DIR/engine.js" "$WT_DIR/engine.js"
-cp "$ROOT_DIR/particles.js" "$WT_DIR/particles.js"
-cp "$ROOT_DIR/icon-512.png" "$WT_DIR/icon-512.png"
+rm -rf "$WT_DIR/fonts"
+cp -R "$ROOT_DIR/mobile-claude/fonts" "$WT_DIR/fonts"
+
+for f in engine.js fsrs.js merge.js sync.js particles.js icon-512.png; do
+  cp "$ROOT_DIR/$f" "$WT_DIR/$f"
+done
 rm -rf "$WT_DIR/data"
 cp -R "$ROOT_DIR/data" "$WT_DIR/data"
 
@@ -44,12 +52,17 @@ const path = require('node:path');
 
 const wt = process.env.WT_DIR;
 
-// 1. app.js
-const appPath = path.join(wt, 'app.js');
-let app = fs.readFileSync(appPath, 'utf8');
-app = app.replace(/from ['"]\.\.\/engine\.js['"]/g, "from './engine.js'");
-app = app.replace("new URL('../', import.meta.url)", "new URL('./', import.meta.url)");
-fs.writeFileSync(appPath, app, 'utf8');
+// 1. JS modules importing ../engine.js or ../fsrs.js
+for (const file of ['app.js', 'learn.js', 'sarf.js']) {
+  const p = path.join(wt, file);
+  let src = fs.readFileSync(p, 'utf8');
+  src = src.replace(/from ['"]\.\.\/engine\.js['"]/g, "from './engine.js'");
+  src = src.replace(/from ['"]\.\.\/fsrs\.js['"]/g, "from './fsrs.js'");
+  if (file === 'app.js') {
+    src = src.replace("new URL('../', import.meta.url)", "new URL('./', import.meta.url)");
+  }
+  fs.writeFileSync(p, src, 'utf8');
+}
 
 // 2. manifest.webmanifest
 const manPath = path.join(wt, 'manifest.webmanifest');
@@ -61,6 +74,8 @@ fs.writeFileSync(manPath, man, 'utf8');
 const idxPath = path.join(wt, 'index.html');
 let html = fs.readFileSync(idxPath, 'utf8');
 html = html.replace(/\.\.\/icon-512\.png/g, 'icon-512.png');
+html = html.replace(/\.\.\/merge\.js/g, 'merge.js');
+html = html.replace(/\.\.\/sync\.js/g, 'sync.js');
 
 const bannerStyle = `  <style>
     /* Testing-site banner: shown only on the GitHub Pages copy (see the script below the banner). */
@@ -87,8 +102,11 @@ const bannerStyle = `  <style>
     }
     /* The app fills the viewport and the page itself never scrolls, so give the banner's height back. */
     .desk { height: calc(100dvh - var(--banner-h)) !important; }
+    @media (max-width: 900px) {
+      .desk.desk.insp-open .stage { height: calc(100dvh - var(--sheet-h) - var(--banner-h)) !important; }
+    }
     @media (max-width: 760px) {
-      .desk { height: calc(100dvh - var(--tab-h) - var(--banner-h)) !important; }
+      .desk.desk.desk.desk { height: calc(100dvh - var(--tab-h) - var(--banner-h)) !important; }
     }
   </style>
 </head>`;
@@ -126,13 +144,17 @@ fs.writeFileSync(idxPath, html, 'utf8');
 EOF
 
 # Sanity assertions before committing
-if grep -qE "from ['\"]\.\./engine\.js|\.\./icon-512\.png|new URL\('\.\./'" "$WT_DIR/app.js" "$WT_DIR/index.html" "$WT_DIR/manifest.webmanifest"; then
+if grep -qE "from ['\"]\.\./(engine|fsrs)\.js|(src|href)=['\": ]*\.\./(icon-512\.png|merge\.js|sync\.js)|new URL\('\.\./" \
+  "$WT_DIR/app.js" "$WT_DIR/learn.js" "$WT_DIR/sarf.js" "$WT_DIR/index.html" "$WT_DIR/manifest.webmanifest"; then
   echo "ERROR: Unrewritten ../ path left behind in deploy artifact!" >&2
   exit 1
 fi
 test -f "$WT_DIR/.nojekyll"
 test -d "$WT_DIR/reader"
 test -f "$WT_DIR/qalam-books.js"
+test -f "$WT_DIR/tokens.css"
+test -f "$WT_DIR/fsrs.js"
+test -f "$WT_DIR/fonts/Amiri-Regular.ttf"
 grep -q 'id="test-banner"' "$WT_DIR/index.html"
 
 cd "$WT_DIR"
@@ -142,12 +164,12 @@ if git diff --cached --quiet; then
   exit 0
 fi
 
-git status --short
+git status --short | head -n 50
 if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "Dry-run complete (skipping commit & push)."
   exit 0
 fi
 
-git commit -m "Deploy Qalam Cloud Option 1 (37-book library, D1 shared cache, harness qalam-v2.0)"
+git commit -m "Deploy Opus Ink redesign + Qalam Cloud Option 1 (37 books, Claude BYOK, D1 shared cache)"
 git push origin gh-pages
 echo "Deployed cleanly to origin/gh-pages -> https://subhanepix.github.io/qamus/"

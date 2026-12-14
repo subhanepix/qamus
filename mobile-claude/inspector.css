@@ -1,0 +1,248 @@
+/* A word: the inspector beside the passage, and the full entry page (same parts, more room) */
+
+.inspector { min-width: 0; height: 100dvh; background: var(--bg-panel); box-shadow: inset 1px 0 0 var(--line); overflow: hidden; display: flex; flex-direction: column; }
+html.mac-native .inspector { padding-top: var(--mac-safe-top, 0px); }
+.insp-body { flex: 1; min-height: 0; overflow: hidden auto; padding: var(--sp-5) var(--sp-5) var(--sp-12); }
+.insp-back { margin: -6px 0 4px -9px; }
+
+.insp-empty { padding-top: var(--sp-3); color: var(--ink-2); }
+.insp-empty-lead { font-size: var(--text-md); margin-bottom: var(--sp-4); }
+.keys div { display: grid; grid-template-columns: 56px 1fr; align-items: center; min-height: 28px; font-size: var(--text-sm); color: var(--ink-3); }
+.keys dt { display: flex; gap: 3px; }
+
+/* ---------- Headword ---------- */
+.hw-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
+.hw-word { min-width: 0; font-size: 34px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.hw-word[lang="ar"] { font-size: 44px; font-weight: 400; line-height: 1.65; letter-spacing: 0; margin: -4px 0 -4px; unicode-bidi: plaintext; text-align: left; }
+.hw-actions { flex: none; display: flex; align-items: center; gap: 2px; padding-top: 2px; }
+.hw-actions .btn { margin-right: 2px; }
+.hw-actions .saved svg path { fill: currentColor; }
+.hw-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-3); font-size: var(--text-sm); color: var(--ink-3); }
+.hw-facts .ar { font-size: 18px; line-height: 1.5; }
+/* The line is as tall with Arabic in it as without, so nothing below it moves */
+.hw-facts::before { content: "\200b"; width: 0; margin-right: calc(-1 * var(--sp-3)); font: 18px/1.5 var(--ar); }
+.entry-view .hw-facts::before { margin-right: calc(-1 * var(--sp-5)); font-size: 20px; }
+.hw-tr { color: var(--ink-2); }
+.fact-root { color: var(--ink-2); border-radius: var(--r-xs); }
+.fact-root .ar { margin-left: 4px; unicode-bidi: isolate; }
+.fact-root svg { width: 11px; height: 11px; margin-left: 3px; color: var(--ink-3); stroke-width: 2; }
+.fact-root:hover { color: var(--ink-1); }
+.fact-root:hover svg { color: currentColor; }
+.fact-line { flex-basis: 100%; }
+.hw-note { margin-top: var(--sp-2); font-size: var(--text-sm); color: var(--ink-3); }
+.hw-note.apart { margin-top: var(--sp-5); color: var(--ink-2); }
+.hw-none { margin-top: var(--sp-4); display: grid; gap: var(--sp-4); justify-items: start; }
+
+/* ---------- Meaning ---------- */
+.hw-here { min-height: 66px; margin-top: var(--sp-5); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--mark-soft); }
+.hw-here h3 { font-size: var(--text-sm); font-weight: 400; color: var(--ink-2); }
+.hw-here p { font-size: var(--text-md); font-weight: 600; line-height: var(--lh-ui); }
+.hw-here.wait, .hw-here.off { background: var(--fill-1); }
+.hw-here.off p { font-size: var(--text-base); font-weight: 400; color: var(--ink-2); }
+.hw-here.wait .skel { margin: 5px 0 4px; background: var(--fill-3); }
+.hw-answers { margin-top: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-5); }
+.answer-head, .entry-h { display: flex; align-items: baseline; gap: 8px; min-height: 26px; }
+.answer-head .ar, .entry-h > .ar { font-size: 23px; line-height: 1.6; }
+.answer-head .save-mini, .entry-h .save-mini { margin: 0 -5px 0 auto; align-self: center; }
+.answer-src { font-size: var(--text-sm); color: var(--ink-3); }
+.answers-more { margin-top: var(--sp-1); padding-top: var(--sp-4); border-top: 1px solid var(--line); font-size: var(--text-sm); font-weight: 600; color: var(--ink-1); }
+.answers-more + .answer { margin-top: calc(-1 * var(--sp-3)); }
+.answers-more ~ .answer .answer-head .ar { font-size: 20px; }
+.tr { font-size: var(--text-sm); color: var(--ink-3); }
+.answer-head .tr { font-size: var(--text-base); color: var(--ink-2); }
+.answer-head .answer-src:empty { display: none; }
+.answer-head > .answer-src:first-child { margin-left: 0; }
+.save-mini { color: var(--ink-3); }
+/* In the inspector the Save button is the one you need; saving another sense waits for the pointer or Tab. */
+.answer .save-mini:not(.on) { opacity: 0; }
+.answer:is(:hover, :focus-within) .save-mini, .entry-view .answer .save-mini { opacity: 1; }
+@media (hover: none) { .answer .save-mini:not(.on) { opacity: 1; } }
+.save-mini.on { color: var(--known); }
+.save-mini.on svg path { fill: currentColor; }
+.def { font-size: var(--text-md); line-height: var(--lh-read); color: var(--ink-1); overflow-wrap: anywhere; }
+.def .ar, .def [lang="ar"] { font-size: 1.28em; line-height: 1.3; }
+.def i { color: var(--ink-2); }
+.def .obj { color: var(--ink-3); }
+.def .obj .ar { font-size: 1.12em; color: inherit; }
+.def .tr { margin: 0 4px 0 2px; font-size: 0.9em; }
+.ph-ar .tr { margin-left: 5px; }
+.entry-view .ph-ar .tr { display: inline-block; max-width: 100%; margin: 0 5px 0 0; }
+.entry-view .ph-ar > .ar { margin-right: 5px; }
+.phrases { margin-top: var(--sp-3); }
+.phrases h4 { margin-bottom: 2px; font-size: var(--text-sm); font-weight: 400; color: var(--ink-3); }
+.phrases summary { width: fit-content; margin: 4px 0 0; list-style: none; }
+.phrases summary svg { width: 12px; height: 12px; vertical-align: -2px; }
+.entry-view .phrases li:has(.ph-ar)::before { top: calc(0.82em + 4px); }
+.phrases summary::-webkit-details-marker, .phrases details[open] > summary { display: none; }
+.answer.clamp:not(.open) .senses + .phrases { display: none; }
+.def.answer-forms { margin-bottom: 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-5); line-height: 30px; font-size: var(--text-sm); color: var(--ink-2); }
+.answer-forms i { margin-right: 8px; font-style: normal; color: var(--ink-3); }
+.pr { margin-right: 14px; white-space: nowrap; }
+.answer-forms .ar, .answer-forms [lang="ar"] { margin: 0 4px 0 6px; font-size: 19px; color: var(--ink-2); }
+.answer-forms .pr > :first-child { margin-left: 0; }
+.entry-view .answer-forms { margin: 2px 0 var(--sp-2); font-size: var(--text-base); }
+.entry-view .answer-forms .ar, .entry-view .answer-forms [lang="ar"] { font-size: 21px; }
+.senses li { position: relative; padding: 2px 0; text-wrap: pretty; } /* the dot hangs in the margin, so every meaning starts on one edge */
+.def > .senses li:has(> .ph-ar:first-child) { padding-top: 7px; } /* room for the vowels above */
+.def > .senses li:has(> .ph-ar:first-child)::before { margin-top: 5px; }
+.senses li::before { content: ""; position: absolute; left: -11px; top: 0.82em; width: 4px; height: 4px; border-radius: 50%; background: var(--ink-4); }
+.answer.clamp:not(.open) .senses li:nth-child(n + 5) { display: none; }
+.answer.clamp:not(.open) .def:not(.answer-forms):not(:has(.senses)) { display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
+.answer.open .more-senses { display: none; }
+.more-senses { margin: 4px 0 0; }
+.hw-nudge { margin-top: var(--sp-5); display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); font-size: var(--text-sm); color: var(--ink-2); }
+
+/* ---------- Sections ---------- */
+.block { margin-top: var(--sp-8); }
+.block-title { display: flex; align-items: baseline; gap: var(--sp-3); margin-bottom: var(--sp-2); font-size: var(--text-sm); font-weight: 600; }
+.block-title > span { font-weight: 400; color: var(--ink-3); }
+.parse { display: flex; flex-wrap: wrap; gap: 4px var(--sp-5); justify-content: flex-end; }
+.mseg { display: flex; flex-direction: column; align-items: center; }
+.mseg .ar { font-size: 25px; line-height: var(--ar-lh-row); color: var(--ink-3); }
+.mseg.stem .ar { color: var(--ink-1); }
+.mseg .gl { font-size: var(--text-sm); color: var(--ink-3); max-width: 170px; text-align: center; line-height: 1.35; }
+.mseg.stem .gl { color: var(--ink-2); }
+.parse-alt-h { margin: var(--sp-4) 0 2px; font-size: var(--text-sm); font-weight: 400; color: var(--ink-3); }
+.parse-alt li + li { margin-top: var(--sp-2); }
+.parse-alt .mseg .ar { font-size: 20px; color: var(--ink-2); }
+.word-btn[aria-current="true"] { background: var(--fill-2); }
+.context-quote { font-family: var(--ar); font-size: 24px; line-height: var(--ar-lh); direction: rtl; text-align: right; }
+.trip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--ink-3); }
+.trip-row > span { width: 100%; margin-bottom: 2px; }
+.pairs { display: grid; gap: 6px; }
+.pairs > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: var(--sp-3); align-items: baseline; }
+.pairs dt { font-size: var(--text-sm); color: var(--ink-3); }
+.pairs .ar { font-size: 20px; }
+
+/* ---------- Dictionaries ---------- */
+.srcs .block-title { margin-bottom: 4px; }
+details.src { border-top: 1px solid var(--line); }
+details.src:last-child { border-bottom: 1px solid var(--line); }
+details.src > summary { list-style: none; display: flex; align-items: center; gap: 8px; height: 42px; margin: 0 -6px; padding: 0 6px; border-radius: var(--r-sm); }
+details.src > summary::-webkit-details-marker { display: none; }
+details.src > summary:hover { background: var(--fill-1); }
+details.src > summary svg { width: 14px; height: 14px; color: var(--ink-3); transition: transform var(--dur-base) var(--ease-out); }
+details.src[open] > summary svg { transform: rotate(90deg); }
+details.src > summary .ar { font-size: 19px; color: var(--ink-2); }
+details.src > summary .n { margin-left: auto; font-size: var(--text-sm); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.src-body { padding: var(--sp-1) 0 var(--sp-5); }
+.entry { padding: var(--sp-3) 0; }
+.entry + .entry { border-top: 1px solid var(--line); }
+.entry.hit { margin: 4px -12px; padding: var(--sp-3) 12px; border-radius: var(--r-md); background: var(--mark-soft); border-color: transparent; }
+.entry.hit + .entry { border-color: transparent; }
+.entry-h.end { justify-content: flex-end; }
+.entry .def { font-size: var(--text-base); line-height: var(--lh-read); color: var(--ink-2); }
+.lk { border-radius: var(--r-xs); }
+.lk:hover { text-decoration: underline; text-decoration-color: var(--line-2); text-decoration-thickness: 1.5px; text-underline-offset: 7px; }
+.rom { min-width: 26px; font-size: var(--text-sm); font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ar-dict { direction: rtl; font-family: var(--ar); font-size: 20px; line-height: var(--ar-lh); color: var(--ink-1); }
+.ar-dict b.hit { background: var(--mark); border-radius: var(--r-xs); padding: 0 2px; }
+.src-credit { margin-top: var(--sp-3); font-size: var(--text-sm); color: var(--ink-3); }
+.more-btn { margin-top: var(--sp-3); margin-left: -9px; }
+
+/* ---------- Full entry ---------- */
+.entry-view .hw-actions .icon-btn { margin-right: -7px; }
+.entry-view .save-mini { margin-right: -8px; }
+.entry-view .hw-word { font-size: var(--text-xl); }
+.entry-view .hw-word[lang="ar"] { margin-bottom: 6px; font-size: var(--ar-hero); }
+.entry-view .phrases li:has(.ph-ar) { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: var(--sp-4); align-items: baseline; padding: 5px 0 6px; } /* stacked Arabic needs room, or a kasra lands on the next line's fatha */
+.entry-view .hw-facts { font-size: var(--text-base); gap: 2px var(--sp-5); }
+.entry-view .hw-facts .ar { font-size: 20px; }
+.entry-view .hw-answers { margin-top: var(--sp-6); gap: var(--sp-6); }
+.entry-view .block { margin-top: var(--sp-10); }
+.entry-view .block-title { font-size: var(--text-base); }
+.form-row { grid-template-columns: 30px 190px minmax(0, 1fr) 96px; min-height: 42px; padding-top: 2px; padding-bottom: 2px; }
+.form-row > :last-child { text-align: right; }
+.form-row > .row-ar { padding-top: 4px; }
+.form-row .row-meta .ar { font-size: 19px; }
+.form-row .row-main { white-space: nowrap; color: var(--ink-1); }
+.en-row { grid-template-columns: 104px 108px minmax(0, 1fr) 84px; min-height: 50px; align-items: baseline; padding-top: 9px; padding-bottom: 3px; }
+.en-row .row-main { color: var(--ink-2); }
+.en-row .row-meta { text-align: right; }
+.en-row .def { font-size: var(--text-base); line-height: var(--lh-ui); color: inherit; }
+.en-idiom { display: block; margin-bottom: 2px; color: var(--ink-1); }
+.en-row:has(.en-idiom) > .row-ar { color: var(--ink-3); }
+.en-row .def b { font-weight: 400; color: var(--ink-1); }
+.entry-view .hw-head + .hw-facts + .list { margin-top: var(--sp-5); }
+
+/* ---------- Think first: recall gate and study mode ---------- */
+.gate { margin-top: var(--sp-5); padding-top: var(--sp-5); border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+.gate h3 { font-size: var(--text-md); font-weight: 600; }
+.gate h4 { font-size: var(--text-base); font-weight: 500; margin-top: var(--sp-2); }
+.gate > .link { justify-self: start; color: var(--ink-3); }
+.gate .ar { font-size: 22px; line-height: 1.5; }
+.gate-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.study-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+/* Where you are: root, then form, then meaning */
+.steps { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--ink-3); }
+.steps li { display: flex; align-items: center; gap: 6px; }
+.steps i { width: 8px; height: 8px; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink-4); }
+.steps .past i { width: 12px; height: 12px; box-shadow: none; }
+.steps svg { width: 11px; height: 11px; }
+.steps [aria-current] { color: var(--ink-1); font-weight: 600; }
+.steps [aria-current] i { background: var(--ink-1); box-shadow: none; }
+.gate .gate-actions:has(> .btn.ghost) { margin-left: -9px; }
+.gate .gate-actions:has(> .btn.sm:not(.ghost)) { margin-left: 0; }
+.gate .gate-actions.exits { margin-top: var(--sp-1); padding-top: var(--sp-3); position: relative; }
+.gate .exits::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 1px; background: var(--line); }
+.gate .btn.ghost kbd { margin-left: 3px; padding: 0 5px; background: var(--fill-1); opacity: 1; }
+.root-form { display: flex; gap: var(--sp-2); }
+.root-inp { flex: 1; min-width: 0; width: 100%; height: 44px; font-family: var(--ar); font-size: 24px; text-align: center; letter-spacing: 0.12em; }
+.root-inp::placeholder { font-size: 19px; color: var(--ink-3); }
+.root-form .btn { height: 44px; padding: 0 16px; }
+.root-form .btn:disabled { background: var(--fill-1); color: var(--ink-3); box-shadow: none; }
+/* Help with the question is offered more quietly than the answer is asked for */
+.btn.sm.help { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 500; color: var(--ink-1); }
+.btn.sm.help:hover { background: var(--fill-1); }
+.fb { font-size: var(--text-sm); line-height: var(--lh-read); color: var(--ink-2); }
+.fb.miss { color: var(--miss); }
+.fb.known { color: var(--known); }
+.forms-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.forms-pick .choice { min-height: 40px; }
+.bridge { margin-top: var(--sp-5); padding: var(--sp-4); border-radius: var(--r-md); background: var(--fill-1); display: grid; gap: 6px; }
+.bridge-eq { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.bridge-eq .ar { font-size: 23px; }
+.bridge-badges { display: flex; flex-wrap: wrap; gap: 2px var(--sp-4); }
+
+/* In the narrow panel an Arabic answer sits in the middle of its tile */
+.gate .choices.two .choice { position: relative; justify-content: center; }
+.gate .choices.two .choice > kbd { position: absolute; left: 12px; }
+@media (max-width: 760px) { .en-row { grid-template-columns: 92px 92px minmax(0, 1fr); } .en-row .row-meta { display: none; } .entry-view .phrases li:has(.ph-ar) { display: list-item; } }
+@media (max-width: 900px) { .form-row { grid-template-columns: 30px 120px minmax(0, 1fr) 96px; } }
+/* Each headword on a full entry page is a new word, so it is set larger than its own plurals and phrases */
+.entry-view .answer-head .ar { font-size: 29px; line-height: 1.5; }
+.entry-view .answer + .answer { margin-top: var(--sp-10, 40px); }
+
+.hw-actions .btn .ar { position: relative; top: 3px; font-size: 17px; line-height: 1; }
+.entry-view .phrases.stacked .ph-ar .tr { display: block; margin: 0; }
+.en-row .en-main { color: var(--ink-3); }
+.gate .exits .btn kbd { margin-left: 3px; }
+.hw-head .hw-word { overflow-wrap: normal; word-break: keep-all; } /* a joined word never breaks in two */
+.fact-n { margin-left: 7px; color: var(--ink-3); }
+.gate .gate-actions.exits { gap: var(--sp-1); margin-left: -9px; }
+.gate .exits::before { left: 9px; }
+.gate .exits .btn { font-weight: 400; color: var(--ink-2); }
+
+.answers-same { margin-top: var(--sp-4); }
+.entry-view .phrases h4 { margin-bottom: 7px; }
+.en-idiom .tr { display: none; } /* most phrases have no printed reading, so none shows one */
+.more-senses { display: inline-flex; align-items: center; gap: 3px; }
+.more-senses svg { width: 11px; height: 11px; stroke-width: 2; }
+.insp-body .hw-actions .icon-btn:last-child { margin-right: -7px; }
+.entry-view .answer-head { gap: 12px; }
+.entry-view .answer-src { font-size: var(--text-base); }
+.gate .choices.two { gap: var(--sp-2); }
+.entry-view .phrases li:has(.ph-ar) { padding: 7px 0 10px; }
+.entry-view .phrases li:has(.ph-ar)::before { top: calc(0.82em + 6px); }
+.entry-view .answer-forms .pr { margin-right: 22px; }
+.entry-view .save-btn .ar { margin-left: 4px; }
+.fact-saved svg { width: 12px; height: 12px; margin-right: 3px; vertical-align: -1.5px; color: var(--known); }
+.fact-root svg { margin: 0 2px 0 4px; }
+.en-row:has(.en-idiom) > .row-ar { color: var(--ink-2); }
+.hw-actions .btn .lbl .ar { margin-left: 4px; }
+.hw-answers > .block { margin-top: var(--sp-4); padding-top: 0; }
+/* Phrase rows are a two-column table with Arabic at its right edge, so a dot on the left would read as a stray mark. */
+@media (min-width: 761px) { .entry-view .phrases li:has(.ph-ar)::before { display: none; } }
+/* Present and Verbal nouns stack in the panel, so their Arabic starts on one edge. */
+:not(.entry-view) > .hw-answers .answer-forms:has(> .af + .af) > .af > i { display: inline-block; min-width: 78px; }
+.entry-view .answer-head + .answer-forms { margin-top: 7px; }

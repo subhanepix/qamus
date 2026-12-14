@@ -1,0 +1,460 @@
+/* Qamus Cloud Edition · Qalam Library & Claude BYOK Stylesheet
+   Follows the Ink design language: neutral paper & ink surfaces, 4-pt grid,
+   colour reserved for meaning, progress, and interactive focus. */
+
+/* ---------- Sidebar & Stage AI Status Pill ---------- */
+.side-foot {
+  flex-wrap: wrap;
+  row-gap: var(--sp-1);
+}
+.ai-pill {
+  flex: 1 0 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+  border-radius: var(--r-sm);
+  text-align: left;
+}
+.ai-pill:hover {
+  background: var(--fill-1);
+  color: var(--ink-1);
+}
+.ai-pill .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--ink-4);
+}
+.ai-pill.ready {
+  color: var(--ink-2);
+}
+.ai-pill.ready .dot {
+  background: var(--known);
+}
+.ai-pill .ai-lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-top-pill {
+  display: none;
+  gap: 6px;
+  flex: none;
+}
+.ai-top-pill .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--due);
+}
+.ai-top-pill.ready .dot {
+  background: var(--known);
+}
+@media (max-width: 1240px) {
+  .ai-top-pill {
+    display: inline-flex;
+  }
+}
+@media (max-width: 760px) {
+  .ai-top-pill .ai-top-lbl {
+    max-width: 74px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* ---------- Settings -> Claude AI Tab ---------- */
+.ai-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-1);
+}
+.ai-head-row h3 {
+  margin-bottom: 0;
+}
+.ai-key-row {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  margin-bottom: var(--sp-2);
+}
+.ai-key-row .field {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.ai-key-actions {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-2);
+}
+.ai-status {
+  margin-top: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--fill-1);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: var(--lh-ui);
+}
+.ai-status.ok {
+  color: var(--known);
+}
+.ai-status.err {
+  color: var(--miss);
+}
+.ai-presets {
+  display: grid;
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0 var(--sp-3);
+}
+.ai-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--fill-1);
+  border: 1px solid transparent;
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.ai-preset-btn:hover {
+  background: var(--fill-2);
+}
+.ai-preset-btn[aria-pressed="true"] {
+  background: var(--bg-raised);
+  border-color: var(--line-2);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+.ai-preset-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  font-weight: 500;
+  font-size: var(--text-sm);
+  color: var(--ink-1);
+}
+.ai-preset-sub {
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+}
+.ai-usage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- Qalam Curriculum Library (#/qalam) ---------- */
+.qalam-controls {
+  display: grid;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-5);
+}
+.qalam-search-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+.qalam-search-row .field {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.qalam-cats {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.qalam-cat-btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--r-pill);
+  background: var(--fill-1);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.qalam-cat-btn:hover {
+  background: var(--fill-2);
+  color: var(--ink-1);
+}
+.qalam-cat-btn[aria-pressed="true"] {
+  background: var(--solid);
+  color: var(--solid-ink);
+}
+
+.qalam-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(264px, 1fr));
+  gap: var(--sp-4);
+}
+.qalam-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--sp-4) var(--sp-4) var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.qalam-card:hover {
+  border-color: var(--line-2);
+  background: var(--bg-raised);
+}
+.qalam-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.qalam-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.qalam-disc-badge {
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+  background: var(--fill-1);
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+}
+.qalam-disc-badge [lang="ar"] {
+  font-size: 13px;
+  line-height: 1;
+}
+.qalam-src-badge {
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+}
+.qalam-src-badge.dl {
+  color: var(--known);
+  font-weight: 500;
+}
+.qalam-ar-title {
+  margin-top: 2px;
+  font-family: var(--ar);
+  font-size: var(--ar-row);
+  line-height: var(--ar-lh-row);
+  color: var(--ink-1);
+  font-weight: 400;
+}
+.qalam-en-title {
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  color: var(--ink-1);
+}
+.qalam-author {
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+.qalam-prog-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.qalam-prog-row .track {
+  flex: 1;
+}
+.qalam-sharh-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+  font-size: var(--text-xs);
+}
+.qalam-sharh-chip {
+  padding: 1px 7px;
+  border-radius: var(--r-xs);
+  background: var(--fill-1);
+  color: var(--ink-2);
+}
+.qalam-sharh-chip:hover {
+  background: var(--fill-2);
+  color: var(--ink-1);
+}
+.qalam-card-foot {
+  margin-top: auto;
+  padding-top: var(--sp-2);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.qalam-pdf-note {
+  margin-top: var(--sp-8);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.qalam-pdf-note summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--ink-1);
+}
+.qalam-pdf-note ul {
+  margin: var(--sp-2) 0 0 18px;
+  list-style: disc;
+  line-height: var(--lh-read);
+}
+
+/* ---------- Qalam Reader (#/qalam/:id/:page) ---------- */
+.qalam-reader-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding: var(--sp-2) var(--sp-6);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.qalam-pager-grp {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.qalam-page-inp {
+  width: 56px;
+  height: 28px;
+  text-align: center;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--line-2);
+  background: var(--bg-raised);
+  color: var(--ink-1);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.qalam-tools-grp {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.qalam-toc-panel {
+  max-height: 40vh;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-panel);
+  padding: var(--sp-2) var(--sp-6);
+}
+.qalam-chap-bar {
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--r-sm);
+  background: var(--fill-1);
+  color: var(--ink-1);
+  font-family: var(--ar);
+  font-size: var(--ar-ui);
+  line-height: var(--ar-lh-row);
+}
+.qalam-loading {
+  text-align: center;
+  padding: var(--sp-12) var(--sp-5);
+}
+.qalam-loading .big-ar {
+  font-family: var(--ar);
+  font-size: 36px;
+  line-height: 1.8;
+  color: var(--ink-1);
+}
+.qalam-foot-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-top: var(--sp-8);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- Cloud Grammar Controls in Tray & Inspector ---------- */
+.gt-bar .btn.sm,
+.hw-here-actions .btn.sm {
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--text-xs);
+}
+.gt-flag-btn {
+  color: var(--ink-3);
+}
+.gt-flag-btn:hover {
+  color: var(--miss);
+}
+.hw-here-actions {
+  display: none;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+  flex-wrap: wrap;
+}
+@media (max-width: 900px) {
+  .hw-here-actions {
+    display: flex;
+  }
+}
+
+/* ---------- Web Client PDF Mode switcher ---------- */
+.web-pdf-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-5) var(--sp-4);
+}
+.web-pdf-canvas {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  display: block;
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-sheet);
+  background: #ffffff;
+}
+.pdf-filter-sepia .web-pdf-canvas {
+  filter: sepia(0.32) brightness(0.96) contrast(0.95);
+}
+.pdf-filter-night .web-pdf-canvas {
+  filter: invert(0.88) hue-rotate(180deg) contrast(0.94);
+}
+
+@media (max-width: 760px) {
+  .qalam-grid {
+    grid-template-columns: 1fr;
+  }
+  .qalam-reader-bar {
+    padding: var(--sp-2) var(--sp-3);
+  }
+  .qalam-toc-panel {
+    padding: var(--sp-2) var(--sp-3);
+  }
+}
