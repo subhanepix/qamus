@@ -398,6 +398,33 @@
 }
 
 /* ---------- Cloud Grammar Controls in Tray & Inspector ---------- */
+.gt-bar {
+  gap: var(--sp-2);
+}
+.gt-note {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gt-note > span:not(.ar) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gt-note > .ar {
+  flex: none;
+  overflow: visible;
+}
+.gt-sec {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gt-rels li {
+  flex-wrap: wrap;
+}
+.reader {
+  padding-bottom: 220px;
+}
 .gt-bar .btn.sm,
 .hw-here-actions .btn.sm {
   height: 24px;

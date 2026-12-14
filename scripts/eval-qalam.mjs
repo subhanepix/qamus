@@ -6,12 +6,12 @@
 
 import assert from 'node:assert/strict';
 import {
-  DISCIPLINE_PROFILES, QALAM_BOOKS, PDF_ONLY_QALAM_TITLES,
+  DISCIPLINE_PROFILES, QALAM_BOOKS, PDF_ONLY_QALAM_TITLES, PARSER_VERSION,
   getQalamBookMeta, normalizeTurathBook, parseOpenITIBook, parseWikisourceBook, chapterHeadingForPage,
 } from '../mobile-claude/qalam-books.js';
 import {
   HARNESS_VERSION, SHARED_CACHE_URL,
-  detectGoverningPreposition, filterParsesWithPreposition,
+  detectImmediateGovernor, detectGoverningPreposition, filterParsesWithPreposition,
   preservePrintedHarakat, anchorAnalysis, analyzeWordHeadless,
 } from '../mobile-claude/claude-harness.js';
 
@@ -281,7 +281,64 @@ async function runStructuralChecks() {
   }, 'المرافق', { governingPreposition: 'إلى' });
   assert.equal(anchoredGen.vocalized, 'المَرافِقِ', 'Expected nominal nominative after إلى repaired to kasrah');
   assert.equal(preservePrintedHarakat('فَلَدَغَ', 'فلُدِغَ'), 'فَلُدِغَ');
-  console.log('  ✓ Harness guards OK: preposition detection, parse filtering, -تْ tense guard, genitive repair, harakat preservation.');
+
+  // qalam-v2.1: governor detection (inna sister, passive verb), cross-field reconciliation,
+  // modifiers vs following preposition cleanup, deduplicated args, untranslated clauseTranslation guard
+  const govInna = detectImmediateGovernor('اعلم أن منشور النصيحة يكتب', 'منشور', 1);
+  assert.equal(govInna?.kind, 'inna_sister', 'Expected إن/أن sister detection before منشور');
+  const govPassive = detectImmediateGovernor('ولا يتوهم تواطؤهم على الكذب', 'تواطؤهم', 1);
+  assert.equal(govPassive?.kind, 'passive_verb', 'Expected passive verb cue before تواطؤهم');
+
+  const anchoredV21 = anchorAnalysis({
+    vocalized: 'مَنْشُورُ',
+    vocalizedClause: 'أَنَّ مَنْشُورَ النَّصِيحَةِ يُكْتَبُ',
+    clauseTranslation: 'نقول في توحيد الله معتقدين',
+    posEnglish: 'Passive participle',
+    posArabic: 'اسم مفعول',
+    contextualMeaning: 'decree of counsel',
+    syntaxRole: 'Topic (مبتدأ مرفوع)',
+    modifiersActingOnIt: [
+      { particle: 'على', role: 'Prepositional complement', effect: 'follows word' },
+      { particle: 'ـه', role: 'None applicable', effect: 'hallucinated' },
+      { particle: 'أنَّ', role: 'Accusative particle', effect: 'renders accusative' },
+    ],
+    syntaxArguments: [
+      { relation: 'Mudaf ilayh', arabic: 'النصيحة', note: 'first' },
+      { relation: 'Mudaf ilayh duplicate', arabic: 'النَّصِيحَةِ', note: 'dup' },
+    ],
+    uncertaintyNote: 'parseIndex left null because Buckwalter...',
+  }, 'منشور', { sentence: 'أَنَّ منشور النصيحة يكتب على الورق', governor: govInna });
+  assert.equal(anchoredV21.vocalized, 'مَنْشُورَ', 'Expected مَنْشُورُ reconciled to مَنْشُورَ via clause + governor');
+  assert.ok(/اسم أن منصوب/i.test(anchoredV21.syntaxRole), `Expected اسم أن منصوب repair, got ${anchoredV21.syntaxRole}`);
+  assert.equal(anchoredV21.clauseTranslation, '', 'Expected untranslated Arabic clauseTranslation cleared');
+  assert.equal(anchoredV21.ambiguityNote, null, 'Expected parseIndex meta note cleared');
+  assert.equal(anchoredV21.actingOnIt.length, 1, 'Expected placeholder and following prep removed from actingOnIt');
+  assert.equal(anchoredV21.arguments.length, 2, 'Expected deduped النصيحة + promoted على');
+
+  // Book parser artifact cleanup (OpenITI CHECK & Wikisource __NOEDITSECTION__) + PARSER_VERSION
+  assert.equal(PARSER_VERSION, 3);
+  const oitClean = parseOpenITIBook('#META#Header#End#\n### | CHECK [متن المنار1]\nأما الكتاب فالقرآن', getQalamBookMeta('manar-anwar'));
+  assert.ok(!/CHECK/.test(oitClean.pages[0].text), 'OpenITI CHECK artifact should be stripped');
+  assert.equal(oitClean.parserVersion, PARSER_VERSION);
+  const wikiClean = parseWikisourceBook('__لاتحريرقسم__\nاعلم أيها الولد', getQalamBookMeta('ayyuha-walad'));
+  assert.ok(!/__/.test(wikiClean.pages[0].text), 'Wikisource __NOEDITSECTION__ artifact should be stripped');
+
+  // qalam-v2.2: double-tanwīn collapse, Five Verbs guard, non-governing modifier filter
+  assert.equal(preservePrintedHarakat('مُفْلِسًا', 'مُفْلِساً'), 'مُفْلِسًا');
+  const v5Anchored = anchorAnalysis({
+    vocalized: 'يَدْخُلَانِ',
+    posEnglish: 'present verb',
+    posArabic: 'فعل مضارع',
+    contextualMeaning: 'enter',
+    syntaxRole: 'Predicate verb (مرفوع بالألف لأنه مثنى)',
+    modifiersActingOnIt: [
+      { particle: 'وَ', role: 'conjunction', effect: 'joins the clause without affecting form' },
+    ],
+  }, 'يدخلان', { sentence: 'الكعبان يدخلان في الغسل' });
+  assert.ok(/ثبوت النون/.test(v5Anchored.syntaxRole), `Expected Five Verbs ثبوت النون repair, got ${v5Anchored.syntaxRole}`);
+  assert.equal(v5Anchored.actingOnIt.length, 0, 'Expected non-governing conjunction stripped from actingOnIt');
+
+  console.log('  ✓ Harness guards OK (qalam-v2.2): governors, cross-field iʿrāb, Five Verbs, double-tanwīn, actingOnIt/arg cleanup, OpenITI/Wikisource cleanup.');
 }
 
 async function runLiveSourceFetchChecks() {

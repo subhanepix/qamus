@@ -720,9 +720,14 @@ function buildModel(q, res) {
     gloss: [a.pre[2], (a.stem[2] || '').replace(/;/g, '; '), a.suf[2]].filter(Boolean).join(' + '),
   }));
 
+  const seenRootLetters = new Set();
   m.roots = roots.map(rid => {
     const r = state.byId.get(rid);
-    return r && { id: rid, letters: [...r[1]].join(' '), quran: r[5] || 0, words: (state.kids.get(rid)?.length || 0) + 1, forms: state.formsBy.get(rid)?.length || 0 };
+    if (!r) return null;
+    const letters = [...r[1]].join(' ');
+    if (seenRootLetters.has(letters)) return null;
+    seenRootLetters.add(letters);
+    return { id: rid, letters, quran: r[5] || 0, words: (state.kids.get(rid)?.length || 0) + 1, forms: state.formsBy.get(rid)?.length || 0 };
   }).filter(Boolean);
 
   // Lead answers: what the word means, before any wall of entries.
@@ -740,8 +745,15 @@ function buildModel(q, res) {
       m.answers.push({ source: 'form', key: `form:${matchedForm[0]}:${matchedForm[1]}`, head: matchedForm[2] || '', tr: '', label: `Form ${matchedForm[1]}`, html: defHtml(matchedForm[3]), gloss: shortGloss(matchedForm[3], 140), root: rootLetters(matchedForm[0]) });
     }
   }
-  // Keep the engine's hit order: it already leads with the reading the parse supports.
+  // Keep the engine's hit order, except when explicit إ appears on the token (e.g. الإمام -> إِمَام before أَمَامَ).
+  const rawNoAl = String(q || '').replace(/^(?:وال|فال|بال|كال|ال|و|ف|ب|ك)/, '');
   const hitEntries = [...hits].map(id => state.byId.get(id)).filter(Boolean);
+  if (rawNoAl.startsWith('إ')) {
+    hitEntries.sort((a, b) => {
+      const score = e => ((String(e[1] || '').startsWith('إ') || /^[iī]/i.test(String(e[6] || ''))) ? 0 : 1);
+      return score(a) - score(b);
+    });
+  }
   for (const e of hitEntries.slice(0, 3)) {
     const html = e[3] ? formICut(e) : stripHead(e);
     m.answers.push({ source: 'hw', key: 'hw:' + e[0], head: e[1], tr: e[6] || '', label: e[3] && verbal ? 'Form I' : 'Hans Wehr', html: defHtml(html), gloss: shortGloss(html, 140), root: rootLetters(e[4]) });
@@ -1566,8 +1578,10 @@ function renderGrammarTray() {
     // One pattern for a term: the English, then the Arabic beside it, quieter.
     const term = t => { const m = String(t).match(/^([^\u0600-\u06FF(]+)\s*\(([\u0600-\u06FF\s]+)\)$/); return m ? `<span class="gt-term">${esc(m[1].trim())} <span class="ar" lang="ar">${esc(m[2].trim())}</span></span>` : mixAr(t); };
     const rel = (ar, role, more) => { const what = plainCase(role); return `<li>${ar ? `<span class="ar" lang="ar">${esc(ar)}</span>` : ''}<span>${term(terms(what || more))}${what && more ? `<small class="muted">${mixAr(cap(terms(more)))}</small>` : ''}</span></li>`; };
-    // The sentence is repeated only where it adds something: over a scan, or when the passage has no vowels.
-    const quote = a.diacritizedLine && (route().name === 'book' || !hasTashkeel(ctx.sentence));
+    // Show the fully vocalized clause whenever source text differs from vocalizedClause and isn't already heavily vocalized (<75% harakat ratio).
+    const baseLetters = (String(ctx.sentence || '').match(/[\u0621-\u064A\u0671]/g) || []).length;
+    const harakatCount = (String(ctx.sentence || '').match(/[\u064B-\u065F\u0670]/g) || []).length;
+    const quote = a.diacritizedLine && a.diacritizedLine.trim() !== String(ctx.sentence || '').trim() && (route().name === 'book' || (baseLetters ? (harakatCount / baseLetters) < 0.75 : true));
     const acting = (a.actingOnIt || []).map(g => rel(g.particle, g.role, g.effect)).join('');
     const args = (a.arguments || []).map(g => rel(g.arabic, g.relation, g.note)).join('');
     const wait = '<span class="skel skel-lg"></span><span class="skel skel-sm"></span>';
@@ -3063,6 +3077,10 @@ async function renderQalamReader(arg) {
   }
 
   const prevSame = curQalam && curQalam.meta.id === meta.id;
+  if (!prevSame) {
+    resetPageLearningState();
+    cur = null; inspStack = []; renderInspector(); renderGrammarTray();
+  }
   setBar(esc(meta.titleAr), esc(meta.titleEn), `<button type="button" class="btn ghost sm" data-go="#/qalam">${ICON.back}<span class="lbl">Qalam</span></button>`, true);
 
   let bookData = prevSame ? curQalam.data : null;
@@ -3088,7 +3106,10 @@ async function renderQalamReader(arg) {
 
   const saved = getQalamProgress(meta.id);
   const page = Math.max(1, Math.min(bookData.pageCount, reqPage || saved?.page || 1));
-  if (!prevSame || curQalam.page !== page) resetPageLearningState();
+  if (prevSame && curQalam.page !== page) {
+    resetPageLearningState();
+    cur = null; inspStack = []; renderInspector(); renderGrammarTray();
+  }
   const pageObj = bookData.pages[page - 1] || { idx: page, vol: 1, printPage: page, text: '' };
   const pageText = pageObj.text || '';
   const chapter = chapterHeadingForPage(bookData, page);
@@ -5335,6 +5356,7 @@ document.addEventListener('click', e => {
   } else if (act === 'toggle-tray') {
     trayCollapsed = !trayShut();
     renderGrammarTray();
+    if (!trayCollapsed) keepWordVisible();
   } else if (act === 'analyze' && cur?.ctx?.sentence) {
     trayCollapsed = false;
     if (!native()) { runCloudAnalysis({ force: true }); return; }
