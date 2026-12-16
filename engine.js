@@ -682,6 +682,19 @@ function prefixedParticles(q) {
   return lookupParticles(m[2]).map(p => ({ ...p, _prefix: m[1] }));
 }
 
+const strongCons = r => norm(r).replace(/[\sاوي]/g, '');
+
+function rootFitsStem(rootText, stemText) {
+  const s = norm(stemText).replace(/\s+/g, '');
+  let i = 0;
+  for (const c of strongCons(rootText)) {
+    const pos = s.indexOf(c, i);
+    if (pos === -1) return false;
+    i = pos + 1;
+  }
+  return true;
+}
+
 export function lookupWord(q) {
   const n = norm(q);
   const direct = lookupParticles(q);
@@ -703,11 +716,39 @@ export function lookupWord(q) {
 
   const parses = analyze(q);
   const bwOnly = [];
+  const resolvedParses = [];
   for (const a of parses) {
-    if (a.stem[5].length) a.stem[5].forEach(addRoot);
-    else bwOnly.push(a);
+    const keys = [norm(a.stem[0]), norm(a.stem[4] || '')];
+    const hasStemHwMatch = a.stem[5].length > 0 && keys.some(k => (state.hwNorm.get(k) || []).some(e => a.stem[5].includes(e[4])));
+    let resolved = a;
+    if (a.stem[5].length && !hasStemHwMatch) {
+      const stemUnvoc = String(a.stem[0] || '').replace(DIAC, '').replace(/ٱ/g, 'ا');
+      const exactHw = (state.hwNorm.get(norm(a.stem[0])) || []).filter(e => {
+        if (e[1] !== stemUnvoc) return false;
+        const r = state.byId.get(e[4]);
+        return r && r[3] === 1 && !/\s/.test(r[1]) && rootFitsStem(r[1], stemUnvoc);
+      });
+      if (exactHw.length) {
+        const hwRootIds = [...new Set(exactHw.map(e => e[4]))];
+        const maxHwStrong = Math.max(...hwRootIds.map(id => strongCons(state.byId.get(id)?.[1] || '').length), 0);
+        const maxBwStrong = Math.max(
+          ...a.stem[5]
+            .map(id => state.byId.get(id)?.[1] || '')
+            .filter(r => r && rootFitsStem(r, stemUnvoc))
+            .map(r => strongCons(r).length),
+          0
+        );
+        exactHw.forEach(e => { hits.add(e[0]); addRoot(e[4]); });
+        if (maxHwStrong > maxBwStrong) {
+          resolved = { ...a, stem: [...a.stem.slice(0, 5), hwRootIds] };
+        }
+      }
+    }
+    resolvedParses.push(resolved);
+    if (resolved.stem[5].length) resolved.stem[5].forEach(addRoot);
+    else bwOnly.push(resolved);
   }
-  for (const a of parses) {
+  for (const a of resolvedParses) {
     for (const k of [norm(a.stem[0]), norm(a.stem[4] || '')]) {
       for (const e of state.hwNorm.get(k) || []) if (roots.includes(e[4])) hits.add(e[0]);
     }
@@ -727,6 +768,11 @@ export function lookupWord(q) {
       hits.clear();
       keep.forEach(id => hits.add(id));
     }
+  }
+
+  if (hits.size && roots.length > 1) {
+    const hitRootSet = new Set([...hits].map(id => state.byId.get(id)?.[4]));
+    roots.sort((a, b) => (hitRootSet.has(b) ? 1 : 0) - (hitRootSet.has(a) ? 1 : 0));
   }
 
   // Soft tashkeel-aware prioritization: never drops results on wrong tashkeel,
@@ -767,7 +813,7 @@ export function lookupWord(q) {
       exactHits,
       hitScores,
       forms,
-      parses: directHit && !parses.some(a => a.affixLen) ? [] : parses,
+      parses: directHit && !resolvedParses.some(a => a.affixLen) ? [] : resolvedParses,
       bwOnly,
       wikt,
       laneOnly,
